@@ -53,7 +53,10 @@
 
               <td>{{ rowdata.curriculumname }}</td>
               <td>{{ rowdata.gradename }}</td>
-              <td>{{ rowdata.levelname }}</td>
+              <td>
+                {{ rowdata.levelname }}
+                <nz-tag *ngIf="rowdata.level?.levelstatus === false" data-testid="level-off">Off</nz-tag>
+              </td>
               <td>{{ rowdata.lessonorder }}</td>
               <!-- <td style="overflow:hidden; white-space: wrap;"> -->
               <td style="width: 250px;">

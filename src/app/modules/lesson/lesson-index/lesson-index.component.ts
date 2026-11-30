@@ -187,8 +187,11 @@ export class LessonIndexComponent implements OnInit {
         map((res: any) => res.data)
       )
       .toPromise();
+    // A lesson of a module that is switched off is listed (the row says "Off" beside the module's name); a lesson that was
+    // deleted, or one whose module was, is not.
     this.data = tempdata.lessons.filter((lesson: any) => {
-      return lesson.isdeleted === false
+      const level = tempdata.levels.find((x: any) => x.levelid === lesson.levelid);
+      return lesson.isdeleted === false && !!level && level.isdeleted !== true;
     }).map((lesson: any) => {
       const level = tempdata.levels.find(
         (x: any) => x.levelid === lesson.levelid
@@ -256,11 +259,13 @@ export class LessonIndexComponent implements OnInit {
           gradename: tempc.gradename,
           curriculumname,
           levelstatus: x.levelstatus,
+          isdeleted: x.isdeleted,
           byDefault: this.filter.levelname.searchValue.includes(x.levelname),
         };
       })
       .filter((x: any) => {
-        if (!x.levelstatus || x.isdeleted) {
+        // a module that is switched off stays in the filter, so its lessons can be picked out; a deleted one does not
+        if (x.isdeleted) {
           return false;
         }
         if (
