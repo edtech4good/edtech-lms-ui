@@ -278,6 +278,26 @@ test.describe('the Level list', () => {
     });
   }
 
+  for (const [what, answer] of [
+    ['a 200', null],
+    ['a 400', { status: 400, body: { error: true, errormessage: "Some of the information isn't valid.", fields: [{ field: 'levelid', message: 'Not now.' }] } }],
+  ] as Array<[string, Answer | null]>) {
+    test(`focus goes back to the row's button after ${what}, even when it was moved while the request ran`, async ({ page }) => {
+      await openLevelList(page);
+      let release: (a: Answer | null) => void = () => undefined;
+      central.answer = () => new Promise<Answer | null>((resolve) => (release = resolve));
+      await switchOf(page, 'Module B').click();
+      await confirmButton(page).click();
+      await expect.poll(() => central.switches.length).toBe(1);
+      // the confirmation is closed and focus is somewhere else when the answer comes
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(switchOf(page, 'Module B')).not.toBeFocused();
+      release(answer);
+      await expect(notices(page)).toHaveCount(1);
+      await expect(switchOf(page, 'Module B')).toBeFocused();
+    });
+  }
+
   const refusals: Array<[string, Answer, string]> = [
     [
       'a 400 with the API sentence on the field',
