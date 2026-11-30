@@ -50,12 +50,14 @@ class Central {
   /** When set, answers a switch instead of the default 200 (which also changes the module). */
   answer: ((kind: 'on' | 'off', levelid: string) => Promise<Answer | null> | Answer | null) | null = null;
   unknown: string[] = [];
+  /** Modules the list does not hold (another page, or a search) though their points are in the grade's total. */
+  hidden = new Set<string>();
 
   private gradePoints = (gradeid: string) => this.modules.filter((m) => m.gradeid === gradeid && m.levelstatus && !m.isdeleted).reduce((n, m) => n + m.points, 0);
 
   rows() {
     return this.modules
-      .filter((m) => !m.isdeleted)
+      .filter((m) => !m.isdeleted && !this.hidden.has(m.levelid))
       .map((m) => {
         const grade = [HARBOUR, LANTERN].find((g) => g.gradeid === m.gradeid)!;
         return { ...m, gradename: grade.gradename, leveldescription: `${m.levelname} description`, gradepoints: this.gradePoints(m.gradeid), quiz_points: 0, passing_points: 0 };
@@ -144,7 +146,8 @@ async function signedIn(page: Page, central: Central, permissions: string[]): Pr
 const notices = (page: Page) => page.locator('.ant-notification-notice');
 const noticeText = (page: Page) => page.locator('.ant-notification-notice-description');
 const rowOf = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) });
-const switchOf = (page: Page, name: string): Locator => rowOf(page, name).getByRole('button', { name: /^Switch (on|off)$/ });
+// the button's accessible name says which module it switches
+const switchOf = (page: Page, name: string): Locator => rowOf(page, name).getByRole('button', { name: new RegExp(`^Switch (on|off) ${name}$`) });
 const popover = (page: Page) => page.locator('.ant-popover:not(.ant-popover-hidden)');
 const confirmButton = (page: Page) => popover(page).getByRole('button').nth(1);
 const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -185,11 +188,11 @@ test.describe('the Level list', () => {
     await expect(switchOf(page, 'Module Y')).toHaveText('Switch on');
   });
 
-  test('the only module on in its grade cannot be switched off, and the row says why in words a screen reader reaches', async ({ page }) => {
+  test('a switch off that would leave its grade worth 0 points is disabled, and the row says why in words a screen reader reaches', async ({ page }) => {
     await openLevelList(page);
     const lone = switchOf(page, 'Module X');
     await expect(lone).toBeDisabled();
-    const reason = 'The only module switched on in Lantern Programme. Switch another on first.';
+    const reason = 'Lantern Programme would be worth 0 points with this module off. Switch on another module that has lessons first.';
     await expect(rowOf(page, 'Module X')).toContainText(reason);
     const describedBy = await lone.getAttribute('aria-describedby');
     expect(describedBy, 'the button points at the reason').toBeTruthy();
@@ -199,6 +202,29 @@ test.describe('the Level list', () => {
     await expect(switchOf(page, 'Module B')).toBeEnabled();
     await expect(switchOf(page, 'Module Y')).toBeEnabled();
     await expect(page.locator('.switch-reason')).toHaveCount(1);
+  });
+
+  test('the disable follows the numbers, not the rows the list holds: another module on that is not listed still allows a switch off', async ({ page }) => {
+    central.hidden.add('m-b'); // Module B is on (3,800 of the 5,000) but not on this page
+    await openLevelList(page);
+    await expect(rowOf(page, 'Module B')).toHaveCount(0);
+    await expect(switchOf(page, 'Module A')).toBeEnabled();
+    await expect(switchOf(page, 'Module X')).toBeDisabled();
+  });
+
+  test('a module worth 0 points: its switch is allowed and the confirmation says the grade stays worth the same, both ways', async ({ page }) => {
+    central.modules.push({ levelid: 'm-w', levelname: 'Module W', levelorder: 4, levelstatus: true, points: 0, gradeid: LANTERN.gradeid });
+    central.modules.push({ levelid: 'm-v', levelname: 'Module V', levelorder: 5, levelstatus: false, points: 0, gradeid: LANTERN.gradeid });
+    await openLevelList(page);
+    await expect(switchOf(page, 'Module W')).toBeEnabled();
+    await switchOf(page, 'Module W').click();
+    await expect(popover(page)).toContainText("Switch off Module W? After you publish, learners won't see it. Lantern Programme stays worth 2,500 points.");
+    await expect(popover(page)).not.toContainText('overall percentage');
+    await page.keyboard.press('Escape');
+    await expect(popover(page)).toHaveCount(0);
+    await switchOf(page, 'Module V').click();
+    await expect(popover(page)).toContainText('Switch on Module V? After you publish, learners will see it. Lantern Programme stays worth 2,500 points.');
+    await expect(popover(page)).not.toContainText('overall percentage');
   });
 
   test('the reason goes when another module of the grade is switched on', async ({ page }) => {
@@ -373,14 +399,14 @@ test.describe('an account without update_level', () => {
     await signedIn(page, central, CANNOT_SWITCH);
     await openLevelList(page);
     await expect(rowOf(page, 'Module C').locator('nz-tag')).toHaveText('Off');
-    await expect(page.getByRole('button', { name: /^Switch (on|off)$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Switch (on|off)/ })).toHaveCount(0);
     await expect(page.locator('.switch-reason')).toHaveCount(0);
     expect(central.switches).toEqual([]);
   });
 });
 
 test.describe('the lesson list', () => {
-  test('shows the lessons of a module that is off, tagged Off, and still hides deleted lessons and deleted modules', async ({ page }) => {
+  test('lists the lessons of a module that is off (Off) and of one that was deleted (Module deleted), hides deleted lessons, and keeps a deleted module out of the Level filter', async ({ page }) => {
     const central = new Central();
     central.modules.push({ levelid: 'm-z', levelname: 'Module Z', levelorder: 4, levelstatus: true, points: 90, gradeid: HARBOUR.gradeid, isdeleted: true });
     central.lessons = [
@@ -388,6 +414,7 @@ test.describe('the lesson list', () => {
       { lessonid: 'ls-2', lessonname: 'Lesson on knots', levelid: 'm-c', isdeleted: false },
       { lessonid: 'ls-3', lessonname: 'Deleted lesson on sails', levelid: 'm-c', isdeleted: true },
       { lessonid: 'ls-4', lessonname: 'Lesson of a deleted module', levelid: 'm-z', isdeleted: false },
+      { lessonid: 'ls-5', lessonname: 'Lesson of a module the map lacks', levelid: 'm-gone', isdeleted: false },
     ];
     await signedIn(page, central, CAN_SWITCH);
     await page.goto('/lesson/index');
@@ -396,8 +423,15 @@ test.describe('the lesson list', () => {
     await expect(lesson('Lesson on knots')).toBeVisible();
     await expect(lesson('Lesson on knots').getByText('Off', { exact: true })).toBeVisible();
     await expect(lesson('Lesson on tides').getByText('Off', { exact: true })).toHaveCount(0);
+    await expect(lesson('Lesson on tides').getByText('Module deleted', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Deleted lesson on sails')).toHaveCount(0);
-    await expect(page.getByText('Lesson of a deleted module')).toHaveCount(0);
+    // a lesson of a deleted module is still listed, tagged beside the module's name
+    await expect(lesson('Lesson of a deleted module')).toBeVisible();
+    await expect(lesson('Lesson of a deleted module').getByText('Module deleted', { exact: true })).toBeVisible();
+    await expect(lesson('Lesson of a deleted module').getByText('Off', { exact: true })).toHaveCount(0);
+    // a lesson whose module the map does not hold does not break the list
+    await expect(lesson('Lesson of a module the map lacks')).toBeVisible();
+    await expect(lesson('Lesson of a module the map lacks').getByText('Module deleted', { exact: true })).toBeVisible();
     // the Level filter offers the module that is off, and not the deleted one
     await page.getByRole('columnheader', { name: 'Level' }).locator('nz-filter-trigger').click();
     const options = page.locator('.ant-table-filter-dropdown');

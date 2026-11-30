@@ -40,6 +40,8 @@ export function confirmText(row: ModuleRow, direction: SwitchDirection = directi
   const sees = direction === 'off' ? `After you publish, learners won't see it.` : 'After you publish, learners will see it.';
   const head = `Switch ${direction} ${row.levelname}? ${sees}`;
   if (!hasPoints(row)) return head;
+  // a module worth 0 points changes nothing: the grade's total, and so the percentage, stays as it is
+  if (row.points === 0) return `${head} ${row.gradename} stays worth ${formatPoints(row.gradepoints)} points.`;
   const after = formatPoints(pointsAfter(row, direction));
   return `${head} ${row.gradename} will be worth ${after} points instead of ${formatPoints(row.gradepoints)}, and learners' overall percentage will be worked out of ${after}.`;
 }
@@ -60,30 +62,16 @@ export function failureText(error: unknown): string {
   return word(b.errormessage) || SWITCH_FAILED_FALLBACK;
 }
 
-/** Why the last module of a grade cannot be switched off. */
-export const onlyOnReason = (gradename: string): string => `The only module switched on in ${gradename}. Switch another on first.`;
-
-/** What the list holds: its rows, the page and the filter it was asked for. */
-export interface ListView {
-  rows: ModuleRow[];
-  pageIndex: number;
-  pageSize: number;
-  total: number;
-  /** A search on the level name narrows the rows, so a grade's other modules may be out of sight. */
-  searching: boolean;
-}
-
 /**
- * True when `row` is the only module of its grade that the list shows as on AND the list shows every module of that grade.
- * The list is ordered by grade, then module, and paged (100 or 200 rows), so a page can start or end inside a grade; a search
- * on the name can hide the rest of it. A grade that may be cut is not claimed to be complete (the button stays on, and the API
- * refuses the last switch-off with its own sentence), because disabling a switch that is allowed would be the worse mistake.
+ * True when switching this module off would leave its grade worth 0 points or less: it is on, and the grade's total less the
+ * module's own points is not above 0. It reads only the two numbers the API's list carries, so it needs no other rows (no paging
+ * or search question); the API refuses the same switch with a 400 and stays the backstop.
  */
-export function isOnlyModuleOn(row: ModuleRow, view: ListView): boolean {
-  if (!row.levelstatus || view.searching) return false;
-  const first = view.rows[0];
-  const last = view.rows[view.rows.length - 1];
-  if (first && first.gradeid === row.gradeid && view.pageIndex > 1) return false;
-  if (last && last.gradeid === row.gradeid && view.pageIndex * view.pageSize < view.total) return false;
-  return !view.rows.some((r) => r.gradeid === row.gradeid && r.levelid !== row.levelid && r.levelstatus);
-}
+export const wouldBeWorthZero = (row: ModuleRow): boolean => row.levelstatus && hasPoints(row) && row.gradepoints - row.points <= 0;
+
+/** Why a module cannot be switched off: its grade would be worth 0 points. */
+export const zeroPointsReason = (gradename: string): string =>
+  `${gradename} would be worth 0 points with this module off. Switch on another module that has lessons first.`;
+
+/** The name a screen reader gives a row's switch: it says which module it switches. */
+export const switchLabel = (row: Pick<ModuleRow, 'levelname' | 'levelstatus'>): string => `Switch ${directionOf(row)} ${row.levelname}`;

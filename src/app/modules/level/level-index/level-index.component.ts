@@ -7,7 +7,7 @@ import { IFilter, IPaging } from 'src/app/models/IPaging';
 import { LevelService } from 'src/app/services/level.service';
 import { organisationOf, withOrganisationFilter } from 'src/app/shared/owner/owner-view';
 import { OwnerViewService } from 'src/app/shared/owner/owner-view.service';
-import { ModuleRow, SwitchDirection, confirmText, directionOf, failureText, isOnlyModuleOn, onlyOnReason, successText } from './module-switch';
+import { ModuleRow, SwitchDirection, confirmText, directionOf, failureText, successText, switchLabel, wouldBeWorthZero, zeroPointsReason } from './module-switch';
 
 @Component({
     selector: 'app-level-index',
@@ -92,19 +92,13 @@ export class LevelIndexComponent {
 
   trackByLevel = (_: number, row: { levelid: string }): string => row.levelid;
 
-  /** The list as it stands, for the one question that needs the other rows: is this the only module of its grade that is on? */
-  isOnlyOn = (row: ModuleRow): boolean =>
-    isOnlyModuleOn(row, {
-      rows: this.data,
-      pageIndex: this.pageIndex,
-      pageSize: this.pageSize,
-      total: this.total,
-      searching: this.filter.some((f) => f.key === 'levelname' && !!f.value),
-    });
+  /** True when switching the row off would leave its grade worth 0 points: read from the row's own two numbers. */
+  readonly isOnlyOn = wouldBeWorthZero;
 
   readonly switchConfirm = confirmText;
   readonly switchDirection = directionOf;
-  readonly onlyOnReason = onlyOnReason;
+  readonly zeroPointsReason = zeroPointsReason;
+  readonly switchLabel = switchLabel;
 
   /**
    * Switch one module on or off. The API's 200 reloads the list (the Status tag and the points come from it), then says so;

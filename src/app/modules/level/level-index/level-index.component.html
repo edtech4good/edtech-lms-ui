@@ -93,6 +93,7 @@
                   nzSize="small"
                   style="margin-left: 20px"
                   [id]="'level-switch-' + data.levelid"
+                  [attr.aria-label]="switchLabel(data)"
                   [attr.aria-busy]="switching.has(data.levelid) ? 'true' : null"
                   [attr.aria-describedby]="isOnlyOn(data) ? 'level-switch-reason-' + data.levelid : null"
                   [disabled]="isOnlyOn(data)"
@@ -105,7 +106,7 @@
                   (nzOnConfirm)="switchModule(data)"
                   >{{ data.levelstatus ? 'Switch off' : 'Switch on' }}</button
                 >
-                <span *ngIf="isOnlyOn(data)" class="switch-reason" [id]="'level-switch-reason-' + data.levelid">{{ onlyOnReason(data.gradename) }}</span>
+                <span *ngIf="isOnlyOn(data)" class="switch-reason" [id]="'level-switch-reason-' + data.levelid">{{ zeroPointsReason(data.gradename) }}</span>
               </ng-container>
             </td>
           </tr>

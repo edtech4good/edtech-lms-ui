@@ -5,10 +5,11 @@ import {
   confirmText,
   failureText,
   formatPoints,
-  isOnlyModuleOn,
-  onlyOnReason,
   pointsAfter,
   successText,
+  switchLabel,
+  wouldBeWorthZero,
+  zeroPointsReason,
 } from '../../src/app/modules/level/level-index/module-switch';
 
 /**
@@ -68,7 +69,7 @@ test.describe('the notices', () => {
   });
 
   test('a failure is the API sentence on the field, else its message, else the fallback', () => {
-    const sentence = 'This is the only module switched on in Programme One. Switch another module on first.';
+    const sentence = 'Programme One would be worth 0 points with Module 2 switched off. Switch on another module that has lessons first.';
     expect(failureText({ error: { errormessage: "Some of the information isn't valid.", fields: [{ field: 'levelid', message: sentence }] } })).toBe(sentence);
     expect(failureText({ error: { errormessage: 'The service is temporarily unavailable.' } })).toBe('The service is temporarily unavailable.');
     for (const e of [null, undefined, 'x', {}, { error: null }, { error: { errormessage: '  ' } }, { error: { fields: [null, { message: 3 }] } }]) {
@@ -77,39 +78,36 @@ test.describe('the notices', () => {
     expect(SWITCH_FAILED_FALLBACK).toBe('The module was not switched.');
   });
 
-  test('the reason the last module cannot go off names its grade', () => {
-    expect(onlyOnReason('Programme One')).toBe('The only module switched on in Programme One. Switch another on first.');
+});
+
+test.describe('a module worth 0 points', () => {
+  test('stays worth the same grade total, said in one sentence, whichever way it is switched', () => {
+    expect(confirmText(row({ points: 0 }))).toBe("Switch off Module 2? After you publish, learners won't see it. Programme One stays worth 5,000 points.");
+    expect(confirmText(row({ points: 0, levelstatus: false }))).toBe('Switch on Module 2? After you publish, learners will see it. Programme One stays worth 5,000 points.');
   });
 });
 
-test.describe('the last module on in its grade', () => {
-  const a = row({ levelid: 'a', gradeid: 'g1' });
-  const b = row({ levelid: 'b', gradeid: 'g1', levelstatus: false });
-  const c = row({ levelid: 'c', gradeid: 'g2' });
-  const whole = { pageIndex: 1, pageSize: 100, total: 3, searching: false };
-
-  test('is found from the rows the list holds', () => {
-    expect(isOnlyModuleOn(a, { ...whole, rows: [a, b, c] })).toBe(true);
-    expect(isOnlyModuleOn(c, { ...whole, rows: [a, b, c] })).toBe(true);
+test.describe('a switch off that would leave its grade worth 0 points', () => {
+  test('is found from the module and its grade total alone: on, and the total less its points is 0 or below', () => {
+    expect(wouldBeWorthZero(row({ points: 5000, gradepoints: 5000 }))).toBe(true);
+    expect(wouldBeWorthZero(row({ points: 5200, gradepoints: 5000 }))).toBe(true);
+    expect(wouldBeWorthZero(row({ points: 4999, gradepoints: 5000 }))).toBe(false);
+    expect(wouldBeWorthZero(row({ points: 1200, gradepoints: 5000 }))).toBe(false);
   });
 
-  test('is not found while another module of the grade is on, and never for a module that is off', () => {
-    const on = row({ levelid: 'd', gradeid: 'g1' });
-    expect(isOnlyModuleOn(a, { ...whole, rows: [a, b, on, c], total: 4 })).toBe(false);
-    expect(isOnlyModuleOn(b, { ...whole, rows: [a, b, c] })).toBe(false);
+  test('is not found for a module that is off, or when the API sent no numbers', () => {
+    expect(wouldBeWorthZero(row({ levelstatus: false, points: 5000, gradepoints: 5000 }))).toBe(false);
+    expect(wouldBeWorthZero(row({ points: undefined, gradepoints: undefined }))).toBe(false);
   });
 
-  test('a module on in another grade does not count', () => {
-    expect(isOnlyModuleOn(a, { ...whole, rows: [a, c] })).toBe(true);
+  test('has a reason that names the grade', () => {
+    expect(zeroPointsReason('Programme One')).toBe('Programme One would be worth 0 points with this module off. Switch on another module that has lessons first.');
   });
+});
 
-  test('is not claimed when the page may cut the grade, or a search hides part of it', () => {
-    // second page that opens with the grade: its earlier modules are on the first page
-    expect(isOnlyModuleOn(a, { ...whole, rows: [a, b], pageIndex: 2, total: 150 })).toBe(false);
-    // first page that ends with the grade, more pages follow
-    expect(isOnlyModuleOn(a, { ...whole, rows: [c, a, b], pageIndex: 1, pageSize: 3, total: 4 })).toBe(false);
-    // the same grade in the middle of a page is whole
-    expect(isOnlyModuleOn(a, { ...whole, rows: [c, a, b, row({ levelid: 'e', gradeid: 'g3' })], pageIndex: 2, pageSize: 4, total: 9 })).toBe(true);
-    expect(isOnlyModuleOn(a, { ...whole, rows: [a, b, c], searching: true })).toBe(false);
+test.describe('the switch button name', () => {
+  test('says which module it switches, and the direction', () => {
+    expect(switchLabel(row())).toBe('Switch off Module 2');
+    expect(switchLabel(row({ levelstatus: false }))).toBe('Switch on Module 2');
   });
 });

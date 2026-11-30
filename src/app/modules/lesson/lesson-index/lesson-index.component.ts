@@ -187,28 +187,22 @@ export class LessonIndexComponent implements OnInit {
         map((res: any) => res.data)
       )
       .toPromise();
-    // A lesson of a module that is switched off is listed (the row says "Off" beside the module's name); a lesson that was
-    // deleted, or one whose module was, is not.
-    this.data = tempdata.lessons.filter((lesson: any) => {
+    // Every lesson that is not deleted is listed, as on main: a lesson of a module that is switched off says "Off" beside the
+    // module's name, and a lesson of a module that was deleted (or that the map does not hold) says "Module deleted", because
+    // this list is the only admin route to those lessons. A lesson whose module, grade or curriculum is missing from the map
+    // is listed with blank names rather than breaking the load.
+    this.data = tempdata.lessons.filter((lesson: any) => lesson.isdeleted === false).map((lesson: any) => {
       const level = tempdata.levels.find((x: any) => x.levelid === lesson.levelid);
-      return lesson.isdeleted === false && !!level && level.isdeleted !== true;
-    }).map((lesson: any) => {
-      const level = tempdata.levels.find(
-        (x: any) => x.levelid === lesson.levelid
-      );
-      const grade = tempdata.grades.find(
-        (x: any) => x.gradeid === level.gradeid
-      );
-      const curriculum = tempdata.curriculums.find(
-        (x: any) => x.curriculumid === grade.curriculumid
-      );
+      const grade = level && tempdata.grades.find((x: any) => x.gradeid === level.gradeid);
+      const curriculum = grade && tempdata.curriculums.find((x: any) => x.curriculumid === grade.curriculumid);
 
       return {
         ...lesson,
-        levelname: level.levelname,
-        gradename: grade.gradename,
+        levelname: level?.levelname ?? '',
+        gradename: grade?.gradename ?? '',
         visible: true,
-        curriculumname: curriculum.curriculumname,
+        curriculumname: curriculum?.curriculumname ?? '',
+        leveldeleted: !level || level.isdeleted === true,
         level,
         grade,
         curriculum,
