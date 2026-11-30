@@ -100,6 +100,7 @@
                   [nzPopconfirmTitle]="switchConfirm(data)"
                   [nzOkText]="data.levelstatus ? 'Switch off' : 'Switch on'"
                   nzCancelText="Cancel"
+                  nzPopconfirmOverlayClassName="module-switch-confirm"
                   [nzPopconfirmTrigger]="switching.has(data.levelid) ? null : 'click'"
                   (nzOnConfirm)="switchModule(data)"
                   >{{ data.levelstatus ? 'Switch off' : 'Switch on' }}</button
