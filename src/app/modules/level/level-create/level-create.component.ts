@@ -58,7 +58,7 @@ export class LevelCreateComponent implements OnInit {
       levelorder: [null, [Validators.required, Validators.min(1), Validators.max(100)]],
       levelname: [null, [Validators.required]],
       leveldescription: [null, [Validators.maxLength(500)]],
-      quiz_points: [0, [Validators.required, Validators.min(0)]],
+      quiz_points: [100, [Validators.required, Validators.min(0)]],
       passing_points: [0, [Validators.required, Validators.min(0)]],
     });
     let tempPage = new IPaging();
