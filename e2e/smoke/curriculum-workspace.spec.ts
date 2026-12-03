@@ -397,10 +397,14 @@ test.describe('the Curricula workspace', () => {
 
   test('moving to another curriculum shows that one in the header and the breadcrumb', async ({ page }) => {
     await openWorkspace(page, 'c-co');
-    await page.evaluate(() => window.history.pushState({}, '', '/curriculum/workspace/c-sc'));
-    await page.goto('/curriculum/workspace/c-sc');
+    // a navigation inside the app (the router listens to popstate), so the same component is reused with a new id
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/curriculum/workspace/c-sc');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
     await expect(page.getByTestId('workspace-title')).toHaveText(SCHOOL_NAME);
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', SCHOOL_NAME]);
+    expect(central.treeReads).toEqual(['c-co', 'c-sc']);
   });
 
   test('a curriculum that is not there (a 404) is one in-page message with a way back, and no notice', async ({ page }) => {
