@@ -1,5 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { IPaging } from 'src/app/models/IPaging';
 import { CoreService } from 'src/app/services/core.service';
 
@@ -26,17 +27,23 @@ export class LevelService {
     );
   }
 
+  /**
+   * Switch a module on or off. The Level list says every failure itself (the interceptor's generic line for a 400 would hide
+   * the API's sentence), so these two calls opt out of the interceptor's notices.
+   */
   activate(levelid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}level/activate/${levelid}`,
-      this.coreService.jsonhttpOptions
+      {},
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
     );
   }
 
   deactivate(levelid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}level/deactivate/${levelid}`,
-      this.coreService.jsonhttpOptions
+      {},
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
     );
   }
 

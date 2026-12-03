@@ -34,12 +34,13 @@
             <th *ngIf="owner.active()" nzColumnKey="">Organisation</th>
             <th nzColumnKey="">Grade</th>
             <th nzColumnKey="">Order</th>
+            <th nzColumnKey="">Status</th>
             <th nzColumnKey="">Description</th>
             <th nzColumnKey="">Tools</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let data of data">
+          <tr *ngFor="let data of data; trackBy: trackByLevel">
             <td>{{ data.levelname }}</td>
             <td *ngIf="owner.active()"><app-owner-name [id]="data.organisationid"></app-owner-name></td>
             <td>
@@ -48,6 +49,9 @@
               }}</a>
             </td>
             <td>{{ data.levelorder }}</td>
+            <td>
+              <nz-tag [nzColor]="data.levelstatus ? 'success' : 'default'">{{ data.levelstatus ? 'On' : 'Off' }}</nz-tag>
+            </td>
             <td style="overflow: hidden; white-space: nowrap">
               <span title="{{ data.leveldescription }}">
                 {{ data.leveldescription }}</span
@@ -82,6 +86,28 @@
                 *ngxPermissionsOnly="['view_level_quiz']"
                 >Quiz</a
               >
+              <ng-container *ngxPermissionsOnly="['update_level']">
+                <button
+                  nz-button
+                  type="button"
+                  nzSize="small"
+                  style="margin-left: 20px"
+                  [id]="'level-switch-' + data.levelid"
+                  [attr.aria-label]="switchLabel(data)"
+                  [attr.aria-busy]="switching.has(data.levelid) ? 'true' : null"
+                  [attr.aria-describedby]="isOnlyOn(data) ? 'level-switch-reason-' + data.levelid : null"
+                  [disabled]="isOnlyOn(data)"
+                  nz-popconfirm
+                  [nzPopconfirmTitle]="switchConfirm(data)"
+                  [nzOkText]="data.levelstatus ? 'Switch off' : 'Switch on'"
+                  nzCancelText="Cancel"
+                  nzPopconfirmOverlayClassName="module-switch-confirm"
+                  [nzPopconfirmTrigger]="switching.has(data.levelid) ? null : 'click'"
+                  (nzOnConfirm)="switchModule(data)"
+                  >{{ data.levelstatus ? 'Switch off' : 'Switch on' }}</button
+                >
+                <span *ngIf="isOnlyOn(data)" class="switch-reason" [id]="'level-switch-reason-' + data.levelid">{{ zeroPointsReason(data.gradename) }}</span>
+              </ng-container>
             </td>
           </tr>
         </tbody>
