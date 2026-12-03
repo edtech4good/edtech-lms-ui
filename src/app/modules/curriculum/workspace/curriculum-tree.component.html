@@ -56,6 +56,7 @@
               [attr.title]="nameOf(row)"
               data-testid="tree-row"
               (click)="onRowClick(row)"
+              (focus)="focusKey.set(row.node.key)"
             >
               <span class="caret" aria-hidden="true" (click)="toggle(row, $event)">
                 @if (row.hasChildren) {

@@ -68,7 +68,8 @@ export class CurriculumTreeComponent {
   readonly expanded = computed(() => this.expandedOverride() ?? allExpandable(this.root()));
   readonly rows = computed(() => visibleRows(this.root(), this.expanded(), this.filter(), this.labels()));
   readonly noMatches = computed(() => this.filter().trim() !== '' && this.rows().length === 0);
-  private readonly focusKey = signal<string | null>(null);
+  /** The row that last had focus: it keeps the tab stop. */
+  protected readonly focusKey = signal<string | null>(null);
   /** The row with the tab stop: the one last focused, else the selected one, else the first. */
   readonly stop = computed(() => {
     const rows = this.rows();
