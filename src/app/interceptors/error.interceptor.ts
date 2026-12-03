@@ -10,6 +10,7 @@ import { CoreService } from '../services/core.service';
 import { TokenService } from '../services/token.service';
 import { unsetloadingAction } from '../store/appstate/appstate.action';
 import { appState } from '../store/appstate/appstate.reducer';
+import { badRequestNotice } from './refusal-text';
 import { FAILURES_SHOWN_BY_CALLER, FIELD_ERRORS_INLINE, FORBIDDEN_HANDLED, GATEWAY_HANDLED, ISSUES_TOKENS, NOT_FOUND_HANDLED } from './error-context';
 
 /** What a 404 says when the API gave no words of its own. */
@@ -93,7 +94,8 @@ export class ErrorInterceptor implements HttpInterceptor {
           toast('error', 'Too many attempts. Wait a minute and try again.');
         }
         if (error.status === 400 && !req.context.get(FIELD_ERRORS_INLINE)) {
-          toast('error', error.error.errormessage);
+          // The generic line is replaced by the API's own sentence from the field messages (refusal-text.ts).
+          toast('error', badRequestNotice(error?.error));
         }
         if (error.status === 403 && !req.context.get(FIELD_ERRORS_INLINE) && !req.context.get(FORBIDDEN_HANDLED)) {
           // The API refuses what the person's role does not allow with a 403. Most

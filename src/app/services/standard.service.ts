@@ -22,8 +22,9 @@ export class StandardService {
   }
 
   /**
-   * A class that still has learners is refused with a 400 whose sentence says how many. The error interceptor reduces a
-   * 400 to its generic line, so the class list says the refusal itself (400, 403 and 404 are then its to word).
+   * A class that still has learners is refused with a 400 whose sentence says how many. The class list says the refusal
+   * itself (400, 403 and 404 are its to word), so the request opts out of the error interceptor's notice for them and a
+   * refusal is one message, never two.
    */
   delete(standardid: string) {
     return this.http.delete(

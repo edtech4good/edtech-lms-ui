@@ -4,8 +4,7 @@ import { API_URL } from '../fixtures/env';
 
 /**
  * Deleting a class that still has learners shows the API's sentence, once. The delete request opts out of the error
- * interceptor's notices for 400, 403 and 404 (the interceptor reduces a 400 to "Some of the information isn't valid."), so
- * the class list words each of them. The answers here are mocked routes, in the shape the API sends (edtech-lms-api
+ * interceptor's notices for 400, 403 and 404, so the class list words each of them and a refusal is one message, never two. The answers here are mocked routes, in the shape the API sends (edtech-lms-api
  * standard-delete.guard.spec.ts pins the 400's whole body); the sign-in is real. The real API, the class and its learners
  * unchanged, is a manual run.
  */

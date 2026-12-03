@@ -28,8 +28,8 @@ export class LevelService {
   }
 
   /**
-   * Switch a module on or off. The Level list says every failure itself (the interceptor's generic line for a 400 would hide
-   * the API's sentence), so these two calls opt out of the interceptor's notices.
+   * Switch a module on or off. The Level list says every failure itself, so these two calls opt out of the interceptor's
+   * notices and a refusal is one message, never two.
    */
   activate(levelid: string) {
     return this.http.put(
