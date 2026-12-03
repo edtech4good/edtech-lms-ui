@@ -187,25 +187,22 @@ export class LessonIndexComponent implements OnInit {
         map((res: any) => res.data)
       )
       .toPromise();
-    this.data = tempdata.lessons.filter((lesson: any) => {
-      return lesson.isdeleted === false
-    }).map((lesson: any) => {
-      const level = tempdata.levels.find(
-        (x: any) => x.levelid === lesson.levelid
-      );
-      const grade = tempdata.grades.find(
-        (x: any) => x.gradeid === level.gradeid
-      );
-      const curriculum = tempdata.curriculums.find(
-        (x: any) => x.curriculumid === grade.curriculumid
-      );
+    // Every lesson that is not deleted is listed, as on main: a lesson of a module that is switched off says "Off" beside the
+    // module's name, and a lesson of a module that was deleted (or that the map does not hold) says "Module deleted", because
+    // this list is the only admin route to those lessons. A lesson whose module, grade or curriculum is missing from the map
+    // is listed with blank names rather than breaking the load.
+    this.data = tempdata.lessons.filter((lesson: any) => lesson.isdeleted === false).map((lesson: any) => {
+      const level = tempdata.levels.find((x: any) => x.levelid === lesson.levelid);
+      const grade = level && tempdata.grades.find((x: any) => x.gradeid === level.gradeid);
+      const curriculum = grade && tempdata.curriculums.find((x: any) => x.curriculumid === grade.curriculumid);
 
       return {
         ...lesson,
-        levelname: level.levelname,
-        gradename: grade.gradename,
+        levelname: level?.levelname ?? '',
+        gradename: grade?.gradename ?? '',
         visible: true,
-        curriculumname: curriculum.curriculumname,
+        curriculumname: curriculum?.curriculumname ?? '',
+        leveldeleted: !level || level.isdeleted === true,
         level,
         grade,
         curriculum,
@@ -256,11 +253,13 @@ export class LessonIndexComponent implements OnInit {
           gradename: tempc.gradename,
           curriculumname,
           levelstatus: x.levelstatus,
+          isdeleted: x.isdeleted,
           byDefault: this.filter.levelname.searchValue.includes(x.levelname),
         };
       })
       .filter((x: any) => {
-        if (!x.levelstatus || x.isdeleted) {
+        // a module that is switched off stays in the filter, so its lessons can be picked out; a deleted one does not
+        if (x.isdeleted) {
           return false;
         }
         if (
