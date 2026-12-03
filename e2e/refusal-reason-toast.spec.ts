@@ -128,10 +128,10 @@ test.describe('a refused change says why', () => {
     await expectOneNotice(page, 'First reason. Second reason.');
   });
 
-  test('five messages: three, then "and 2 more"', async ({ context }) => {
+  test('five messages: three, then "(and 2 more)"', async ({ context }) => {
     const fields = ['One.', 'Two.', 'Three.', 'Four.', 'Five.'].map((message, i) => ({ field: `f${i}`, message }));
     const { page } = await deleteQuestion(context, invalid(fields));
-    await expectOneNotice(page, 'One. Two. Three. and 2 more');
+    await expectOneNotice(page, 'One. Two. Three. (and 2 more)');
   });
 
   test('a message that quotes the value that was sent is never shown', async ({ context }) => {
@@ -151,6 +151,13 @@ test.describe('a refused change says why', () => {
   test('a 400 with its own message shows that message, not the fields', async ({ context }) => {
     const { page } = await deleteQuestion(context, invalid([{ field: 'x', message: 'Hidden reason.' }], { errormessage: 'That question is locked.' }));
     await expectOneNotice(page, 'That question is locked.');
+  });
+
+  test('the API\'s own message is text too: markup and an ampersand make no element', async ({ context }) => {
+    const said = 'Publish <b>Reading & Maths</b> first.';
+    const { page } = await deleteQuestion(context, invalid([{ field: 'x', message: 'Hidden.' }], { errormessage: said }));
+    await expectOneNotice(page, said);
+    expect(await page.locator('.ant-notification-notice-description b').count(), 'no element from the text').toBe(0);
   });
 
   test('a malformed body does not throw and still says something', async ({ context }) => {

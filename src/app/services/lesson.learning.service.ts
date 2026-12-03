@@ -5,7 +5,8 @@ import { CoreService } from 'src/app/services/core.service';
 
 /**
  * The create and update of a learning say why they refuse (a video item needs a video file) in the 400's field
- * messages, which the generic toast leaves out: the lesson-learning page shows them itself.
+ * messages. The lesson-learning page shows them itself, so these requests opt out of the interceptor's notice and a
+ * refusal is one message, never two.
  */
 const REFUSAL_SHOWN_BY_CALLER = { context: new HttpContext().set(FIELD_ERRORS_INLINE, true) };
 

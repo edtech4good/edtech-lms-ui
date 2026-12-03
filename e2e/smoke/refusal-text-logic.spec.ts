@@ -3,9 +3,9 @@ import {
   GENERIC_INVALID_MESSAGE,
   MAX_REFUSAL_MESSAGES,
   badRequestNotice,
-  escapeForNotice,
   refusalFieldText,
 } from '../../src/app/interceptors/refusal-text';
+import { escapeHtml } from '../../src/app/models/media-library';
 
 /**
  * What the notice for a 400 says (refusal-text.ts), in Node. Central answers a refused change with the catalogue's generic
@@ -45,9 +45,18 @@ test.describe('the field messages of a generic 400', () => {
   test('stop at three, then count the rest', () => {
     expect(MAX_REFUSAL_MESSAGES).toBe(3);
     const five = ['A.', 'B.', 'C.', 'D.', 'E.'].map((message) => ({ message }));
-    expect(refusalFieldText(body(five))).toBe('A. B. C. and 2 more');
-    expect(refusalFieldText(body(five.slice(0, 4)))).toBe('A. B. C. and 1 more');
+    expect(refusalFieldText(body(five))).toBe('A. B. C. (and 2 more)');
+    expect(refusalFieldText(body(five.slice(0, 4)))).toBe('A. B. C. (and 1 more)');
     expect(refusalFieldText(body(five.slice(0, 3)))).toBe('A. B. C.');
+  });
+
+  test('one message is exactly as sent; several each end like a sentence', () => {
+    expect(refusalFieldText(body([{ message: 'No stop here' }]))).toBe('No stop here');
+    expect(refusalFieldText(body([{ message: 'No stop here' }, { message: 'Ends well!' }, { message: 'Is it?' }]))).toBe('No stop here. Ends well! Is it?');
+    // A Khmer message already ends with its own full stop: none is added.
+    const khmer = 'សំណួរនេះត្រូវបានប្រើក្នុងកម្រងសំណួរ។';
+    expect(refusalFieldText(body([{ message: khmer }, { message: 'No stop here' }]))).toBe(`${khmer} No stop here.`);
+    expect(refusalFieldText(body([{ message: khmer }]))).toBe(khmer);
   });
 
   test('ignore blank and non-text messages, and give way to the generic line when none is left', () => {
@@ -71,21 +80,21 @@ test.describe('the field messages of a generic 400', () => {
   test('never throw on a body that is not an object', () => {
     for (const odd of [null, undefined, 'plain text', 7, true, [], '<html>bad gateway</html>']) {
       expect(refusalFieldText(odd)).toBeNull();
-      expect(badRequestNotice(odd)).toBe(GENERIC_INVALID_MESSAGE);
+      expect(badRequestNotice(odd)).toBe(escapeHtml(GENERIC_INVALID_MESSAGE));
     }
   });
 });
 
 test.describe('the notice for a 400', () => {
-  test('is the API\'s own message when it is not the generic one, unchanged', () => {
-    expect(badRequestNotice({ code: 'INVALID_INPUT', errormessage: "The request body isn't valid." })).toBe("The request body isn't valid.");
-    expect(badRequestNotice({ errormessage: 'Use <b>this</b> & that.' })).toBe('Use <b>this</b> & that.');
+  test('is the API\'s own message when it is not the generic one, escaped so it is text', () => {
+    expect(badRequestNotice({ code: 'INVALID_INPUT', errormessage: "The request body isn't valid." })).toBe('The request body isn&#39;t valid.');
+    expect(badRequestNotice({ errormessage: 'Use <b>this</b> & that.' })).toBe('Use &lt;b&gt;this&lt;/b&gt; &amp; that.');
   });
 
   test('is the generic line for a generic 400 without readable fields, or with no message at all', () => {
-    expect(badRequestNotice(body([]))).toBe(GENERIC_INVALID_MESSAGE);
-    expect(badRequestNotice({ errormessage: '  ' })).toBe(GENERIC_INVALID_MESSAGE);
-    expect(badRequestNotice({})).toBe(GENERIC_INVALID_MESSAGE);
+    expect(badRequestNotice(body([]))).toBe(escapeHtml(GENERIC_INVALID_MESSAGE));
+    expect(badRequestNotice({ errormessage: '  ' })).toBe(escapeHtml(GENERIC_INVALID_MESSAGE));
+    expect(badRequestNotice({})).toBe(escapeHtml(GENERIC_INVALID_MESSAGE));
   });
 
   test('shows a typed name as text, never as an element', () => {
@@ -96,6 +105,6 @@ test.describe('the notice for a 400', () => {
   });
 
   test('escaping leaves Khmer and plain text alone', () => {
-    expect(escapeForNotice('សុខា ចាន់ and Reading Basics.')).toBe('សុខា ចាន់ and Reading Basics.');
+    expect(escapeHtml('សុខា ចាន់ and Reading Basics.')).toBe('សុខា ចាន់ and Reading Basics.');
   });
 });
