@@ -385,11 +385,4 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-vis-state')).toHaveText('Hidden from learners');
     await expect(rowFor(page, 'grade:g2').locator('[aria-label="Hidden from learners"]')).toHaveCount(1);
   });
-
-  test('the old level list still has its switch', async ({ page }) => {
-    await page.goto('/level/index');
-    await expect(page.locator('body')).toBeVisible();
-    // the list is covered in module-switch.spec.ts (it signs in to a real API); here only that the page still loads its own route
-    await expect(page).toHaveURL(/\/level\/index$/);
-  });
 });
