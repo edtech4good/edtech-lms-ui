@@ -1,0 +1,59 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { SHELL_ICONS } from '../../shell/shell-icons';
+
+/** Paths the workspace needs beyond the shell's set, drawn on the same 24 grid (from CurriculumTree.dc.html). */
+const EXTRA = {
+  published: 'M20 6 9 17l-5-5',
+  changed: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  never: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  hidden:
+    'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
+  collapseAll: 'M7 20l5-5 5 5M7 4l5 5 5-5',
+  close: 'M18 6 6 18M6 6l12 12',
+  panelHide: 'M3 3h18v18H3zM15 3v18M8 10l2 2-2 2',
+  panelShow: 'M3 3h18v18H3zM15 3v18M10 10l-2 2 2 2',
+  caretRight: 'M9 6l6 6-6 6',
+  caretDown: 'M6 9l6 6 6-6',
+} as const;
+
+export type WorkspaceIconName = keyof typeof EXTRA | keyof typeof SHELL_ICONS;
+
+/**
+ * One inline icon. Decorative by default (the words are next to it); give `label` when the icon alone carries a meaning
+ * (a state, "Hidden from learners") and it becomes an image with that name.
+ */
+@Component({
+  selector: 'app-ws-icon',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<svg
+    [attr.width]="size()"
+    [attr.height]="size()"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    [attr.stroke-width]="stroke()"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    [attr.stroke-dasharray]="dash()"
+    [attr.role]="label() ? 'img' : null"
+    [attr.aria-label]="label() || null"
+    [attr.aria-hidden]="label() ? null : 'true'"
+    focusable="false"
+  >
+    <path [attr.d]="path()" />
+  </svg>`,
+  styles: [':host { display: inline-flex; flex-shrink: 0; line-height: 0; }'],
+})
+export class WorkspaceIconComponent {
+  readonly name = input.required<WorkspaceIconName>();
+  readonly size = input(16);
+  readonly stroke = input(2);
+  readonly dash = input<string | null>(null);
+  readonly label = input('');
+  readonly path = computed(() => {
+    const n = this.name();
+    return n in EXTRA ? EXTRA[n as keyof typeof EXTRA] : SHELL_ICONS[n as keyof typeof SHELL_ICONS];
+  });
+}

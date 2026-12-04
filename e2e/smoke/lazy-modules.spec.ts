@@ -18,6 +18,8 @@ const LAZY_ROUTES = [
   'questiontag',
   'subject',
   'curriculum',
+  // the Curricula workspace: an id the stack does not hold still mounts the page, which says the curriculum was not found
+  'curriculum/workspace/00000000-0000-0000-0000-000000000000',
   'grade',
   'level',
   'map',

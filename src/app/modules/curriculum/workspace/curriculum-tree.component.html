@@ -1,0 +1,104 @@
+@if (open()) {
+  <section class="panel">
+    <header class="panel-head">
+      <h2>Structure</h2>
+      <button type="button" class="icon-btn quiet" aria-label="Hide structure" title="Hide structure" aria-expanded="true" data-testid="tree-hide" (click)="setOpen(false)">
+        <app-ws-icon name="panelHide" [size]="18" />
+      </button>
+    </header>
+    <div class="tools">
+      <label class="filter">
+        <app-ws-icon name="search" />
+        <input
+          type="text"
+          [value]="filter()"
+          placeholder="Filter this curriculum"
+          aria-label="Filter this curriculum"
+          data-testid="tree-filter"
+          autocomplete="off"
+          (input)="onFilter($any($event.target).value)"
+        />
+        @if (filter() !== '') {
+          <button type="button" class="clear" aria-label="Clear filter" data-testid="tree-filter-clear" (click)="clearFilter()">
+            <app-ws-icon name="close" [size]="14" />
+          </button>
+        }
+      </label>
+      <button type="button" class="icon-btn" aria-label="Collapse all" title="Collapse all" data-testid="tree-collapse-all" (click)="collapseEverything()">
+        <app-ws-icon name="collapseAll" />
+      </button>
+    </div>
+    <div class="rows" #list>
+      @if (noMatches()) {
+        <p class="no-matches" role="status" data-testid="tree-no-matches">No matches</p>
+      } @else {
+        <div role="tree" aria-label="Curriculum structure" (keydown)="onKeydown($event)">
+          @for (row of rows(); track row.node.key) {
+            <div
+              role="treeitem"
+              class="row"
+              [class.selected]="row.node.key === selectedKey()"
+              [class.kind-curriculum]="row.node.tier === 'curriculum'"
+              [class.kind-grade]="row.node.tier === 'grade'"
+              [class.kind-level]="row.node.tier === 'level'"
+              [class.kind-lesson]="row.node.tier === 'lesson'"
+              [class.kind-quiz]="row.node.tier === 'quiz'"
+              [style.padding-left.px]="8 + (row.level - 1) * 20"
+              [attr.aria-level]="row.level"
+              [attr.aria-setsize]="row.setSize"
+              [attr.aria-posinset]="row.posInSet"
+              [attr.aria-expanded]="row.hasChildren ? row.expanded : null"
+              [attr.aria-selected]="row.node.key === selectedKey()"
+              [attr.tabindex]="row.node.key === stop() ? 0 : -1"
+              [attr.data-key]="row.node.key"
+              [attr.data-tier]="row.node.tier"
+              [attr.data-state]="row.node.state"
+              [attr.title]="nameOf(row)"
+              data-testid="tree-row"
+              (click)="onRowClick(row)"
+              (focus)="focusKey.set(row.node.key)"
+            >
+              <span class="caret" aria-hidden="true" (click)="toggle(row, $event)">
+                @if (row.hasChildren) {
+                  <app-ws-icon [name]="row.expanded ? 'caretDown' : 'caretRight'" [size]="14" [stroke]="2.4" />
+                }
+              </span>
+              <span class="tile" aria-hidden="true">{{ tileOf(row) }}</span>
+              <span class="name">
+                <span class="name-text" data-testid="tree-row-name">{{ nameOf(row) }}</span>
+                @if (metaOf(row); as meta) {
+                  <span class="meta">{{ meta }}</span>
+                }
+              </span>
+              @if (row.node.off) {
+                <app-ws-icon name="hidden" [size]="16" label="Hidden from learners" />
+              }
+              <span class="state" [class]="'st-' + row.node.state">
+                <app-ws-icon
+                  [name]="row.node.state === 'published' ? 'published' : row.node.state === 'changed' ? 'changed' : 'never'"
+                  [size]="16"
+                  [stroke]="2.4"
+                  [dash]="row.node.state === 'never' ? '3 3' : null"
+                  [label]="words(row.node.state)"
+                />
+              </span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+    <ul class="legend" aria-label="What the icons mean" data-testid="tree-legend">
+      <li class="st-published"><app-ws-icon name="published" [size]="14" [stroke]="2.6" />Published</li>
+      <li class="st-changed"><app-ws-icon name="changed" [size]="14" [stroke]="2.6" />Changed since publish</li>
+      <li class="st-never"><app-ws-icon name="never" [size]="14" [stroke]="2.6" dash="3 3" />Never published</li>
+      <li class="st-hidden"><app-ws-icon name="hidden" [size]="14" [stroke]="2.2" />Hidden from learners</li>
+    </ul>
+  </section>
+} @else {
+  <div class="strip">
+    <button type="button" class="icon-btn" aria-label="Show structure" title="Show structure" aria-expanded="false" data-testid="tree-show" (click)="setOpen(true)">
+      <app-ws-icon name="panelShow" [size]="18" />
+    </button>
+    <span class="strip-label" aria-hidden="true">Structure</span>
+  </div>
+}

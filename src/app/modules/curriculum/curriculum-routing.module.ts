@@ -1,6 +1,7 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { AuthGuard } from 'src/app/guards/auth-guard.service';
+import { requirePermission } from 'src/app/guards/permission.guard';
 import { Role } from 'src/app/models/enums/role.enum';
 import { CurriculumCreateComponent } from './curriculum-create/curriculum-create.component';
 import { CurriculumIndexComponent } from './curriculum-index/curriculum-index.component';
@@ -29,6 +30,16 @@ const routes: Routes = [
         canActivate: [AuthGuard],
         data: {
           crumb: 'New',
+          roles: [Role.admin, Role.superadmin, Role.user],
+        },
+      },
+      {
+        path: 'workspace/:curriculumid',
+        loadComponent: () =>
+          import('./workspace/curriculum-workspace.component').then((m) => m.CurriculumWorkspaceComponent),
+        canActivate: [AuthGuard, requirePermission('view_curriculum')],
+        data: {
+          group: 'Content',
           roles: [Role.admin, Role.superadmin, Role.user],
         },
       },

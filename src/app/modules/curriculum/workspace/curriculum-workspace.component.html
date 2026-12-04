@@ -1,0 +1,76 @@
+@switch (state()) {
+  @case ('loading') {
+    <p class="message" role="status" data-testid="workspace-loading">Loading the curriculum…</p>
+  }
+  @case ('ready') {
+    @let cur = curriculum()!;
+    @let top = root()!;
+    <div class="workspace" data-testid="workspace">
+      <div class="main-col">
+        <header class="head">
+          <div class="head-tile" aria-hidden="true">{{ tile() }}</div>
+          <div class="head-text">
+            <h1 data-testid="workspace-title">{{ cur.curriculumname }}</h1>
+            <div class="head-state">
+              @if (pill(); as p) {
+                <app-publication-pill [pill]="p" />
+              }
+              @if (lastPublished(); as day) {
+                <span data-testid="last-published">Last published {{ day }}</span>
+              }
+            </div>
+          </div>
+        </header>
+
+        <section class="card" aria-labelledby="settings-h">
+          <div class="card-head">
+            <h2 id="settings-h">Curriculum settings</h2>
+            <a
+              class="btn"
+              [routerLink]="['/curriculum', 'update', cur.curriculumid]"
+              data-testid="edit-settings"
+              *ngxPermissionsOnly="['update_curriculum']"
+              >Edit settings</a
+            >
+          </div>
+          <p class="description" data-testid="settings-description">{{ cur.curriculumdescription || 'No description.' }}</p>
+        </section>
+
+        <section class="card" aria-labelledby="children-h">
+          <h2 id="children-h">
+            {{ childrenHeading() }} <span class="count">· {{ children().length }}</span>
+          </h2>
+          @if (children().length === 0) {
+            <p class="description" data-testid="children-empty">Nothing here yet.</p>
+          } @else {
+            <ul class="children">
+              @for (child of children(); track child.key) {
+                <li class="child" [attr.data-key]="child.key" data-testid="child-row">
+                  <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ child.position }}</span>
+                  <div class="child-text">
+                    <span class="child-name" data-testid="child-name">{{ child.name }}</span>
+                    <span class="child-meta" data-testid="child-count">{{ summaryOf(child) }}</span>
+                  </div>
+                  <span class="child-state" [class]="'st-' + child.state" data-testid="child-state">{{ wordsOf(child) }}</span>
+                  <a class="btn small" [routerLink]="routeOf(child)" [attr.aria-label]="'Open ' + child.name" data-testid="child-open">Open</a>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+      <app-curriculum-tree [root]="top" [labels]="labels()" [selectedKey]="top.key" (activate)="openNode($event)" />
+    </div>
+  }
+  @default {
+    <div class="message error" role="alert" data-testid="workspace-error">
+      <p data-testid="workspace-error-text">{{ errorText() }}</p>
+      <p class="actions">
+        <a class="btn" routerLink="/curriculum/index" data-testid="workspace-back">Back to the curriculum list</a>
+        @if (state() === 'failed') {
+          <button type="button" class="btn" data-testid="workspace-retry" (click)="load()">Try again</button>
+        }
+      </p>
+    </div>
+  }
+}

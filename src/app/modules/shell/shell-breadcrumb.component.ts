@@ -1,6 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
+import { ShellCrumbOverrideService } from './shell-crumb-override.service';
 import { ShellNavService } from './shell-nav.service';
 
 export interface Crumb {
@@ -24,11 +25,14 @@ export interface Crumb {
   styleUrls: ['./shell-breadcrumb.component.less'],
 })
 export class ShellBreadcrumbComponent {
-  readonly crumbs = signal<Crumb[]>([]);
+  private readonly routeCrumbs = signal<Crumb[]>([]);
+  /** A page's own crumbs (shell-crumb-override.service.ts) win over the ones read from the routes. */
+  readonly crumbs = computed(() => this.override.crumbs() ?? this.routeCrumbs());
 
   constructor(
     private readonly router: Router,
     private readonly nav: ShellNavService,
+    private readonly override: ShellCrumbOverrideService,
   ) {
     this.update(this.router.url);
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
@@ -40,7 +44,7 @@ export class ShellBreadcrumbComponent {
 
   private update(url: string): void {
     if (this.nav.resolve(url)?.link.key === 'home') {
-      this.crumbs.set([{ label: 'Home' }]);
+      this.routeCrumbs.set([{ label: 'Home' }]);
       return;
     }
     let group: string | undefined;
@@ -62,6 +66,6 @@ export class ShellBreadcrumbComponent {
     if (crumbs.length) {
       delete crumbs[crumbs.length - 1].link;
     }
-    this.crumbs.set(crumbs);
+    this.routeCrumbs.set(crumbs);
   }
 }
