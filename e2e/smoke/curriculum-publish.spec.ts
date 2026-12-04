@@ -972,9 +972,10 @@ test.describe('the curriculum map, signed in as the organisation\'s admin', () =
     const c = await makeContent(oa);
     await page.goto('/map/index');
     await expect(nodePill(c)).toHaveText('Never published');
-    // opening a node keeps the tree in the session and goes to that record's editor
+    // opening a node keeps the tree in the session and goes to that record (a curriculum's old edit route redirects to its workspace)
     await page.locator('.folder-name', { hasText: `${c.curriculumName} (Curriculum)` }).first().click();
-    await expect(page).toHaveURL(/\/curriculum\/update\//);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/[^/]+$/);
+    await expect(page.getByTestId('workspace-title')).toHaveText(c.curriculumName);
     expect(await treeKey(), 'the tree was kept').not.toBeNull();
     await openList(page, c);
     await row(page, c).getByTestId('publish-row').click();
