@@ -21,7 +21,6 @@ import {
   stateWords,
   tierLabels,
 } from './curriculum-tree-logic';
-import { WorkspaceIconComponent } from './workspace-icon.component';
 
 export const NOT_FOUND_TEXT = 'This curriculum was not found. It may have been deleted, or it may belong to another organisation.';
 export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the connection and try again.';
@@ -34,7 +33,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, WorkspaceIconComponent],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -72,10 +71,9 @@ export class CurriculumWorkspaceComponent {
   });
 
   constructor() {
-    const owner = this;
     inject(DestroyRef).onDestroy(() => {
       this.read?.unsubscribe();
-      this.crumbs.clear(owner);
+      this.crumbs.clear(this);
     });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => this.load(params.get('curriculumid') ?? ''));
   }
