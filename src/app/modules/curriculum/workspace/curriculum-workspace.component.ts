@@ -22,6 +22,7 @@ import {
   tierLabels,
 } from './curriculum-tree-logic';
 
+/* A missing curriculum, or one of another organisation, is answered 400 (the tree read's validator); 404 is treated the same. */
 export const NOT_FOUND_TEXT = 'This curriculum was not found. It may have been deleted, or it may belong to another organisation.';
 export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the connection and try again.';
 
@@ -100,7 +101,7 @@ export class CurriculumWorkspaceComponent {
         ]);
         this.state.set('ready');
       },
-      error: (error: HttpErrorResponse) => this.state.set(error.status === 404 ? 'notfound' : 'failed'),
+      error: (error: HttpErrorResponse) => this.state.set(error.status === 400 || error.status === 404 ? 'notfound' : 'failed'),
     });
   }
 

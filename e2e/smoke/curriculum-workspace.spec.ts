@@ -110,6 +110,16 @@ const school = () => ({
 
 type Answer = { status: number; body: unknown };
 
+/** What central answers a tree read for an id that is not there (or is another organisation's): HTTP 400, the generic validation envelope. */
+const MISSING_400 = {
+  error: true,
+  code: 'INVALID_INPUT',
+  errormessage: "Some of the information isn't valid.",
+  hint: 'Check the highlighted fields.',
+  reference: 'ref-0001',
+  fields: [{ field: 'curriculumid', message: "That curriculum doesn't exist." }],
+};
+
 /** The invented central: the trees it holds, the reads it has had, and what it answers a tree read with when told to. */
 class Central {
   trees: Record<string, unknown> = { 'c-co': company(), 'c-sc': school() };
@@ -117,6 +127,8 @@ class Central {
   forced: Answer | null = null;
   /** When set, a tree read is answered with this node whatever id was asked for. */
   wrongNode: unknown = null;
+  /** How an unknown id is answered: central's real 400, or a 404. */
+  missingStatus: 400 | 404 = 400;
   unknown: string[] = [];
 
   async handle(route: Route): Promise<void> {
@@ -130,7 +142,8 @@ class Central {
       if (this.forced) return reply(json(this.forced.status, this.forced.body));
       if (this.wrongNode) return reply(json(200, { error: false, data: [this.wrongNode] }));
       const found = this.trees[tree[1]];
-      return found ? reply(json(200, { error: false, data: [found] })) : reply(json(404, { error: true, errormessage: 'not found' }));
+      if (!found) return reply(this.missingStatus === 400 ? json(400, MISSING_400) : json(404, { error: true, errormessage: 'not found' }));
+      return reply(json(200, { error: false, data: [found] }));
     }
     if (req.method() === 'POST' && path === '/curriculum') {
       const rows = Object.values(this.trees) as Array<{ curriculumid: string; curriculumname: string }>;
@@ -417,16 +430,26 @@ test.describe('the Curricula workspace', () => {
     expect(central.treeReads).toEqual(['c-co', 'c-sc']);
   });
 
-  test('a curriculum that is not there (a 404) is one in-page message with a way back, and no notice', async ({ page }) => {
+  test('a curriculum that is not there (central answers 400) is one in-page message with a way back, and no notice', async ({ page }) => {
     await page.goto('/curriculum/workspace/nope');
     await expect(page.getByTestId('workspace-error-text')).toHaveText('This curriculum was not found. It may have been deleted, or it may belong to another organisation.');
     await expect(page.getByTestId('workspace-back')).toHaveAttribute('href', '/curriculum/index');
     await settled(page);
     await expect(page.getByRole('alert')).toHaveCount(1);
+    await expect(page.getByTestId('workspace-retry'), 'a missing curriculum has no Try again').toHaveCount(0);
     expect(await notices(page).count(), 'no second message from the interceptor').toBe(0);
     expect(central.treeReads).toEqual(['nope']);
     await page.getByTestId('workspace-back').click();
     await expect(page).toHaveURL(/\/curriculum\/index$/);
+  });
+
+  test('a 404 for a missing curriculum says the same thing', async ({ page }) => {
+    central.missingStatus = 404;
+    await page.goto('/curriculum/workspace/nope');
+    await expect(page.getByTestId('workspace-error-text')).toHaveText('This curriculum was not found. It may have been deleted, or it may belong to another organisation.');
+    await expect(page.getByTestId('workspace-retry')).toHaveCount(0);
+    await settled(page);
+    expect(await notices(page).count()).toBe(0);
   });
 
   test('going from a loaded curriculum to one that is not there: the breadcrumb drops the name and reads exactly Content, Curricula', async ({ page }) => {
