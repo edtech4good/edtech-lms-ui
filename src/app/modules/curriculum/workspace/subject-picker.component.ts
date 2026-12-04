@@ -1,7 +1,9 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, model, signal, viewChild } from '@angular/core';
 import { NgxPermissionsService } from 'ngx-permissions';
+import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { SubjectService } from 'src/app/services/subject.service';
-import { SubjectOption, filterSubjects, offersAddSubject } from './curriculum-settings-logic';
+import { SubjectOption, conflictNotice, filterSubjects, offersAddSubject } from './curriculum-settings-logic';
 
 let nextId = 0;
 
@@ -38,37 +40,39 @@ let nextId = 0;
         (keydown)="onKey($event)"
       />
       @if (open()) {
-        <div class="list" role="listbox" [id]="listId" data-testid="subject-list" (mousedown)="$event.preventDefault()">
-          @for (s of shown(); track s.id; let i = $index) {
-            <div
-              role="option"
-              class="opt"
-              [id]="listId + '-' + i"
-              [class.active]="active() === i"
-              [attr.aria-selected]="s.id === value()"
-              data-testid="subject-option"
-              (click)="choose(s)"
-            >
-              {{ s.name }}
-            </div>
-          }
+        <div class="list" data-testid="subject-pop" (mousedown)="$event.preventDefault()">
+          <div role="listbox" class="options" [id]="listId" aria-label="Subjects" data-testid="subject-list">
+            @for (s of shown(); track s.id; let i = $index) {
+              <div
+                role="option"
+                class="opt"
+                [id]="listId + '-' + i"
+                [class.active]="active() === i"
+                [attr.aria-selected]="s.id === value()"
+                data-testid="subject-option"
+                (click)="choose(s)"
+              >
+                {{ s.name }}
+              </div>
+            }
+            @if (offerAdd()) {
+              <div
+                role="option"
+                class="opt add"
+                [id]="listId + '-add'"
+                [class.active]="active() === shown().length"
+                aria-selected="false"
+                data-testid="subject-add"
+                (click)="add()"
+              >
+                + Add "{{ text().trim() }}" as a new subject
+              </div>
+            }
+          </div>
           @if (shown().length === 0 && !offerAdd()) {
             <div class="none" data-testid="subject-none">No subject matches.</div>
           }
-          @if (offerAdd()) {
-            <div
-              role="option"
-              class="opt add"
-              [id]="listId + '-add'"
-              [class.active]="active() === shown().length"
-              aria-selected="false"
-              data-testid="subject-add"
-              (click)="add()"
-            >
-              + Add "{{ text().trim() }}" as a new subject
-            </div>
-          }
-          <p class="help">Learners see subjects at the top of their catalogue. Manage the full list in Administration › Subjects.</p>
+          <p class="help" data-testid="subject-help">Learners see subjects at the top of their catalogue. Manage the full list in Administration › Subjects.</p>
         </div>
       }
     </div>
@@ -87,8 +91,8 @@ let nextId = 0;
       .list {
         position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; background: #fff; border-radius: 20px; padding: 8px;
         box-shadow: inset 0 0 0 1.5px var(--color-field-edge), 0 16px 40px rgba(9, 16, 29, 0.12); max-height: 320px; overflow: auto;
-        display: flex; flex-direction: column; gap: 2px;
       }
+      .options { display: flex; flex-direction: column; gap: 2px; }
       .opt { padding: 9px 10px; border-radius: 12px; font: 500 14px/1.7 var(--font-body); cursor: pointer; overflow-wrap: anywhere; }
       .opt:hover, .opt.active { background: var(--color-paper); }
       .opt[aria-selected='true'] { font-weight: 700; }
@@ -100,6 +104,7 @@ let nextId = 0;
 export class SubjectPickerComponent {
   private readonly subjectsApi = inject(SubjectService);
   private readonly permissions = inject(NgxPermissionsService);
+  private readonly notification = inject(NzNotificationService);
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
 
   readonly value = model<string | null>(null);
@@ -118,7 +123,7 @@ export class SubjectPickerComponent {
   readonly text = computed(() => this.typed() ?? this.subjects().find((s) => s.id === this.value())?.name ?? '');
   readonly shown = computed(() => (this.typed() === null ? this.subjects() : filterSubjects(this.subjects(), this.typed() ?? '')));
   readonly offerAdd = computed(() => offersAddSubject(this.subjects(), this.text(), this.canCreate()) && this.typed() !== null);
-  readonly activeId = computed(() => (this.open() ? (this.active() === this.shown().length && this.offerAdd() ? `${this.listId}-add` : `${this.listId}-${this.active()}`) : null));
+  readonly activeId = computed(() => (this.open() && this.shown().length + (this.offerAdd() ? 1 : 0) > 0 ? (this.active() === this.shown().length && this.offerAdd() ? `${this.listId}-add` : `${this.listId}-${this.active()}`) : null));
 
   constructor() {
     this.subjectsApi.getall({ pageindex: 1, pagesize: 200 }).subscribe({
@@ -156,6 +161,11 @@ export class SubjectPickerComponent {
         if (!id) return;
         this.subjects.update((list) => [...list, { id, name: res.data.subjectname ?? name }]);
         this.choose({ id, name });
+      },
+      // A 400 or 403 is the interceptor's notice; a duplicate subject is a 409, which it has no words for. The typed text stays.
+      error: (e: HttpErrorResponse) => {
+        const said = conflictNotice(e.status, e.error, 'That subject already exists.');
+        if (said) this.notification.create('error', 'Error', said);
       },
     });
   }

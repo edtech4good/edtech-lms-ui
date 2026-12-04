@@ -181,8 +181,8 @@ export const isEmptyTree = (root: TreeNode): boolean => root.children.length ===
  * has no notice for; the caller says it. Returns the API's sentence for a 409 (a generic one when it sent none), null for any
  * other status (those are the interceptor's).
  */
-export function conflictNotice(status: number | undefined, body: unknown): string | null {
+export function conflictNotice(status: number | undefined, body: unknown, fallback = 'That curriculum already exists.'): string | null {
   if (status !== 409) return null;
   const said = typeof body === 'object' && body !== null ? (body as { errormessage?: unknown }).errormessage : undefined;
-  return typeof said === 'string' && said.trim() !== '' ? said.trim() : 'That curriculum already exists.';
+  return typeof said === 'string' && said.trim() !== '' ? said.trim() : fallback;
 }

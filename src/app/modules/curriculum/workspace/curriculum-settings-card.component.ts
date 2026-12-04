@@ -1,6 +1,7 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs/operators';
 import { ReactiveFormsModule, UntypedFormControl, UntypedFormGroup } from '@angular/forms';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { NzFormModule } from 'ng-zorro-antd/form';
@@ -54,7 +55,7 @@ export class CurriculumSettingsCardComponent {
     graderecognition: new UntypedFormControl(null),
     curriculumrecognition: new UntypedFormControl(null),
   });
-  private readonly recognitionValue = toSignal(this.recognitionForm.valueChanges, { initialValue: this.recognitionForm.value });
+  private readonly recognitionValue = toSignal(this.recognitionForm.valueChanges.pipe(map(() => this.recognitionForm.getRawValue())), { initialValue: this.recognitionForm.getRawValue() });
 
   private readonly original = signal<SettingsValues | null>(null);
   readonly current = computed<SettingsValues>(() => {
@@ -73,7 +74,7 @@ export class CurriculumSettingsCardComponent {
     const o = this.original();
     return o !== null && Object.keys(changedFields(o, this.current())).length > 0;
   });
-  readonly errors = computed<SettingsErrors>(() => validateSettings(this.current(), this.original()?.subjectid != null));
+  readonly errors = computed<SettingsErrors>(() => validateSettings(this.current(), true));
   readonly shownErrors = computed<SettingsErrors>(() => {
     const e = this.errors();
     const all = this.attempted();
@@ -81,21 +82,30 @@ export class CurriculumSettingsCardComponent {
       name: all || this.nameTouched() ? e.name : undefined,
       description: e.description,
       countries: all ? e.countries : undefined,
-      subject: all ? e.subject : undefined,
+      // always said, not only after a try: a curriculum with no subject cannot be saved until one is chosen
+      subject: e.subject,
     };
   });
+  /** No subject chosen: Save stays disabled (central refuses a curriculum with none). */
+  readonly noSubject = computed(() => this.subject() === null);
   readonly heldCountries = computed(() => this.original()?.countryid ?? []);
 
   constructor() {
     void this.permissions.hasPermission(['update_curriculum']).then((ok) => this.canEdit.set(ok));
+    // Without update_curriculum the card is read-only, the recognition selects included.
+    effect(() => {
+      if (this.canEdit()) this.recognitionForm.enable({ emitEvent: false });
+      else this.recognitionForm.disable({ emitEvent: false });
+    });
     effect(() => {
       const id = this.curriculumid();
       this.load(id);
     });
   }
 
-  private load(id: string): void {
-    this.state.set('loading');
+  /** `quiet`: after a save, read again without putting the card back into its loading state, and put focus on the heading. */
+  private load(id: string, quiet = false): void {
+    if (!quiet) this.state.set('loading');
     this.service.get(id, new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true)).subscribe({
       next: (res: any) => {
         const row = res?.data;
@@ -114,8 +124,11 @@ export class CurriculumSettingsCardComponent {
         });
         this.reset();
         this.state.set('ready');
+        if (quiet) this.heading().nativeElement.focus({ preventScroll: true });
       },
-      error: () => this.state.set('failed'),
+      error: () => {
+        if (!quiet) this.state.set('failed');
+      },
     });
   }
 
@@ -150,7 +163,7 @@ export class CurriculumSettingsCardComponent {
         this.saving.set(false);
         this.notification.create('success', 'Success', 'Changes saved');
         this.attempted.set(false);
-        this.load(this.curriculumid());
+        this.load(this.curriculumid(), true);
         this.saved.emit();
       },
       // The interceptor says the API's reason once (a 400, a 403); a 409 (a taken name) it has no words for, so it is said here.

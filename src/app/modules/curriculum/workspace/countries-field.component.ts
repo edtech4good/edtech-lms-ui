@@ -14,7 +14,7 @@ let nextId = 0;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <fieldset [attr.aria-describedby]="describedBy() || null" [attr.aria-invalid]="invalid() ? 'true' : null" [disabled]="disabled()" data-testid="countries">
+    <fieldset [attr.aria-describedby]="describedBy() || null" [disabled]="disabled()" data-testid="countries">
       <legend>Countries <span class="req" aria-hidden="true">*</span></legend>
       @if (options().length > 8) {
         <input type="search" class="find" placeholder="Filter countries" aria-label="Filter countries" [value]="find()" (input)="find.set($any($event.target).value)" data-testid="countries-filter" />

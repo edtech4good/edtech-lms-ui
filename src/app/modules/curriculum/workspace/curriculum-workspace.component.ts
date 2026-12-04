@@ -100,7 +100,9 @@ export class CurriculumWorkspaceComponent {
     return r !== null && publishReady(r);
   });
   readonly blockedReason = PUBLISH_BLOCKED_REASON;
+  /** Counted only for a curriculum that is published: for any other, everything is waiting and a number would mislead. */
   readonly waiting = computed(() => {
+    if (this.curriculum()?.publicationstatus !== 'published') return null;
     const n = changesWaiting(this.overview());
     return n === null ? null : changesWaitingText(n);
   });

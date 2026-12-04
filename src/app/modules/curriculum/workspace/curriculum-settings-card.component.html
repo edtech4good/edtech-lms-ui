@@ -38,7 +38,7 @@
           }
         </div>
         <div class="field">
-          <label for="settings-subject">Subject</label>
+          <label for="settings-subject">Subject <span class="req" aria-hidden="true">*</span></label>
           <app-subject-picker
             inputId="settings-subject"
             [value]="subject()"
@@ -87,8 +87,8 @@
       </div>
       @if (canEdit()) {
         <div class="actions">
-          <button type="button" class="btn" [disabled]="!changed() || saving()" (click)="reset()" data-testid="settings-discard">Discard</button>
-          <button type="button" class="btn primary" [disabled]="!changed() || saving()" (click)="save()" data-testid="settings-save">
+          <button type="button" class="btn" [disabled]="!changed()" (click)="reset()" data-testid="settings-discard">Discard</button>
+          <button type="button" class="btn primary" [disabled]="!changed() || noSubject()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="settings-save">
             {{ saving() ? 'Saving…' : 'Save changes' }}
           </button>
         </div>

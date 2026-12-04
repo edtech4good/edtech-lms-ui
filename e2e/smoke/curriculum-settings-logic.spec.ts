@@ -163,6 +163,7 @@ test('conflictNotice words only a 409, with the API\'s sentence or a plain one',
   expect(conflictNotice(409, { errormessage: 'That curriculum already exists.' })).toBe('That curriculum already exists.');
   expect(conflictNotice(409, {})).toBe('That curriculum already exists.');
   expect(conflictNotice(409, null)).toBe('That curriculum already exists.');
+  expect(conflictNotice(409, {}, 'That subject already exists.')).toBe('That subject already exists.');
   expect(conflictNotice(400, { errormessage: 'x' })).toBeNull();
   expect(conflictNotice(500, undefined)).toBeNull();
   expect(conflictNotice(undefined, undefined)).toBeNull();

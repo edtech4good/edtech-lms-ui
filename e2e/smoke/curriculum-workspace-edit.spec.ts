@@ -57,6 +57,7 @@ class Central {
   rows: Record<string, any> = {
     'c-full': base('c-full', NAME, { grades: [grade('g1', [level('m1', [lesson('s1')])])] }),
     'c-nolesson': base('c-nolesson', 'គ្មានមេរៀន', { grades: [grade('g2', [level('m2', [])])] }),
+    'c-nosub': base('c-nosub', 'គ្មានមុខវិជ្ជា', { grades: [grade('g4', [level('m4', [lesson('s4')])])], subjectid: null }),
     'c-empty': base('c-empty', 'ទទេ', { grades: [], labels: labels(false) }),
     'c-hidden-empty': base('c-hidden-empty', 'ទទេលាក់', { grades: [grade('g3', [])], labels: labels(true) }),
   };
@@ -70,6 +71,7 @@ class Central {
     { countryid: 'k-2', countryname: 'Otherland' },
   ];
   patchAnswer: { status: number; body: unknown } | null = null;
+  subjectAnswer: { status: number; body: unknown } | null = null;
   createAnswer: { status: number; body: unknown } | null = null;
   overview: { status: number; body: unknown } | null = null;
   preset: string | null = 'company';
@@ -131,6 +133,7 @@ class Central {
     if (method === 'POST' && path === '/subject') return reply(json(200, { error: false, data: { data: this.subjects } }));
     if (method === 'POST' && path === '/subject/create') {
       this.calls.push({ method, path, body: body() });
+      if (this.subjectAnswer) return reply(json(this.subjectAnswer.status, this.subjectAnswer.body));
       const row = { subjectid: 's-new', subjectname: body().subjectname };
       this.subjects.push(row);
       return reply(json(200, { error: false, data: row }));
@@ -313,7 +316,7 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await page.getByTestId('subject-input').fill('Coaching');
     await expect(page.getByTestId('subject-none')).toHaveText('No subject matches.');
     await expect(page.getByTestId('subject-add')).toHaveCount(0);
-    await expect(page.getByTestId('subject-list')).toContainText('Administration › Subjects');
+    await expect(page.getByTestId('subject-help')).toContainText('Administration › Subjects');
   });
 
   test('the subject picker works from the keyboard', async ({ page }) => {
@@ -367,6 +370,7 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
         },
       },
     };
+    central.rows['c-full'] = { ...central.rows['c-full'], publicationstatus: 'published', state: 'changed', publishedat: '2026-10-14T12:00:00.000Z' };
     await open(page, 'c-full');
     await expect(page.getByTestId('changes-waiting')).toHaveText('4 changes waiting');
     central.overview = { status: 500, body: { error: true, errormessage: 'The state is not available.' } };
@@ -375,6 +379,111 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await settled(page);
     await expect(page.getByTestId('changes-waiting')).toHaveCount(0);
     expect(await notices(page).count(), 'a failed overview read says nothing').toBe(0);
+  });
+
+  test('a never-published curriculum shows no change count even when the overview carries one', async ({ page }) => {
+    central.overview = {
+      status: 200,
+      body: {
+        error: false,
+        data: {
+          curriculumid: 'c-full', publicationstatus: 'never', publishedat: null, changedsincepublish: false, problem: null, publicationid: null, latest: null, translationcoverage: null,
+          pending: { previous: null, counts: {}, changes: { lessons: { added: 5, changed: 0, removed: 0 } }, affected: { lessons: { added: [], removed: [], changed: [] }, questions: { added: [], removed: [], changed: [] }, truncated: false }, shared: [] },
+        },
+      },
+    };
+    await open(page, 'c-full');
+    await expect(page.getByTestId('publication-pill')).toHaveText('Never published');
+    await settled(page);
+    await expect(page.getByTestId('changes-waiting')).toHaveCount(0);
+  });
+
+  test('a curriculum with no subject shows it as required, and Save stays disabled until one is chosen; the save then carries the subject', async ({ page }) => {
+    await open(page, 'c-nosub');
+    await expect(page.getByTestId('subject-input')).toHaveValue('');
+    await expect(page.getByTestId('settings-subject-error')).toHaveText('Choose a subject.');
+    await expect(page.getByTestId('subject-input')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByTestId('settings-name').fill(NAME2);
+    await expect(save(page)).toBeDisabled();
+    await page.getByTestId('subject-input').click();
+    await page.getByTestId('subject-option').first().click();
+    await expect(page.getByTestId('settings-subject-error')).toHaveCount(0);
+    await expect(save(page)).toBeEnabled();
+    await save(page).click();
+    await expect.poll(() => central.calls.filter((c) => c.method === 'PATCH').length).toBe(1);
+    expect(central.calls.find((c) => c.method === 'PATCH')!.body).toEqual({ curriculumname: NAME2, subjectid: 's-1' });
+  });
+
+  test('a duplicate subject (409) is one notice with its sentence, the typed text stays and nothing is selected', async ({ page }) => {
+    central.subjectAnswer = { status: 409, body: { error: true, code: 'ALREADY_EXISTS', errormessage: 'That subject already exists.' } };
+    await open(page, 'c-full');
+    const input = page.getByTestId('subject-input');
+    await input.click();
+    await input.fill('Coaching');
+    await page.getByTestId('subject-add').click();
+    await expect(notices(page)).toHaveCount(1);
+    await expect(notices(page)).toContainText('That subject already exists.');
+    await settled(page);
+    expect(await notices(page).count(), 'one notice, not two').toBe(1);
+    await expect(input).toHaveValue('Coaching');
+    await expect(page.getByTestId('subject-add')).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+  });
+
+  test('without update_curriculum the card is read-only: every field and the recognition selects are disabled, and there is no Save or Discard', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await signedIn(page, central, PERMS.filter((p) => p !== 'update_curriculum'));
+    await open(page, 'c-full');
+    await expect(page.getByTestId('recognition-section')).toBeVisible();
+    await expect(page.getByTestId('settings-name')).toBeDisabled();
+    await expect(page.getByTestId('settings-description')).toBeDisabled();
+    await expect(page.getByTestId('subject-input')).toBeDisabled();
+    await expect(page.getByTestId('country-option').locator('input').first()).toBeDisabled();
+    await expect(page.getByTestId('country-option').locator('input').nth(1)).toBeDisabled();
+    for (const field of ['levelrecognition', 'graderecognition', 'curriculumrecognition']) {
+      await expect(page.getByTestId(`recognition-${field}`)).toHaveClass(/ant-select-disabled/);
+    }
+    await expect(save(page)).toHaveCount(0);
+    await expect(page.getByTestId('settings-discard')).toHaveCount(0);
+  });
+
+  test('the subject list: no active descendant when it has no option, and the help text is outside the listbox', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await signedIn(page, central, PERMS.filter((p) => p !== 'create_subject'));
+    await open(page, 'c-full');
+    const input = page.getByTestId('subject-input');
+    await input.click();
+    await expect(input).toHaveAttribute('aria-activedescendant', /subject-list-\d+-0/);
+    await input.fill('zzz');
+    await expect(page.getByTestId('subject-none')).toBeVisible();
+    await expect(input).not.toHaveAttribute('aria-activedescendant', /.*/);
+    await expect(page.getByTestId('subject-list').getByTestId('subject-help')).toHaveCount(0);
+    await expect(page.getByTestId('subject-list')).not.toContainText('Learners see subjects');
+    await expect(page.getByTestId('subject-help')).toBeVisible();
+    expect(await page.getByTestId('subject-list').locator(':scope > :not([role="option"])').count(), 'only options inside the listbox').toBe(0);
+  });
+
+  test('the countries group carries its error by description, not aria-invalid on the fieldset', async ({ page }) => {
+    await open(page, 'c-full');
+    await page.getByTestId('country-option').filter({ hasText: 'Testland' }).locator('input').uncheck();
+    await save(page).click();
+    await expect(page.getByTestId('settings-countries-error')).toBeVisible();
+    await expect(page.getByTestId('countries')).not.toHaveAttribute('aria-invalid', /.*/);
+    await expect(page.getByTestId('countries')).toHaveAttribute('aria-describedby', 'settings-countries-error');
+  });
+
+  test('after a save the card stays on screen (never the loading state) and focus is on its heading, not the page', async ({ page }) => {
+    await open(page, 'c-full');
+    await page.getByTestId('settings-name').fill(NAME2);
+    await page.evaluate(() => {
+      (window as any).__loading = false;
+      new MutationObserver(() => { if (document.querySelector('[data-testid="settings-loading"]')) (window as any).__loading = true; }).observe(document.body, { childList: true, subtree: true });
+    });
+    await save(page).click();
+    await expect(page.getByTestId('workspace-title')).toHaveText(NAME2);
+    await expect(save(page)).toBeDisabled();
+    await expect(page.getByTestId('settings-heading')).toBeFocused();
+    expect(await page.evaluate(() => (window as any).__loading), 'the card never showed its loading state').toBe(false);
   });
 
   test('an empty curriculum: the state card, its words in the organisation\'s labels, the add link and the settings button', async ({ page }) => {
@@ -409,6 +518,7 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     test.skip(!process.env.WS_SHOTS, 'set WS_SHOTS to a folder to write the screenshots');
     const dir = process.env.WS_SHOTS as string;
     mkdirSync(dir, { recursive: true });
+    central.rows['c-full'] = { ...central.rows['c-full'], publicationstatus: 'published', state: 'changed', publishedat: '2026-10-14T12:00:00.000Z' };
     central.overview = {
       status: 200,
       body: { error: false, data: { curriculumid: 'c-full', publicationstatus: 'published', publishedat: '2026-10-14T12:00:00.000Z', changedsincepublish: true, problem: null, publicationid: 'p0', latest: null, translationcoverage: null, pending: { previous: 'p0', counts: {}, changes: { lessons: { added: 1, changed: 2, removed: 0 } }, affected: { lessons: { added: [], removed: [], changed: [] }, questions: { added: [], removed: [], changed: [] }, truncated: false }, shared: [] } } },
