@@ -1,0 +1,98 @@
+<section class="card" aria-labelledby="settings-h" data-testid="settings-card">
+  <div class="card-head">
+    <h2 id="settings-h" #heading tabindex="-1" data-testid="settings-heading">Curriculum settings</h2>
+    @if (state() === 'ready' && row()) {
+      <app-translations-panel tablename="curriculums" [rowid]="row()!['curriculumid']" [row]="row()" what="Curriculum" />
+    }
+  </div>
+
+  @switch (state()) {
+    @case ('loading') {
+      <p class="note" role="status" data-testid="settings-loading">Loading the settings…</p>
+    }
+    @case ('failed') {
+      <p class="note" role="alert" data-testid="settings-failed">
+        The settings could not be loaded.
+        <button type="button" class="btn small" (click)="retry()" data-testid="settings-retry">Try again</button>
+      </p>
+    }
+    @default {
+      <div class="grid">
+        <div class="field">
+          <label for="settings-name">Name <span class="req" aria-hidden="true">*</span></label>
+          <input
+            id="settings-name"
+            type="text"
+            class="input"
+            [value]="name()"
+            [disabled]="!canEdit()"
+            [attr.aria-invalid]="shownErrors().name ? 'true' : null"
+            [attr.aria-describedby]="shownErrors().name ? 'settings-name-error' : null"
+            required
+            data-testid="settings-name"
+            (input)="name.set($any($event.target).value)"
+            (blur)="nameTouched.set(true)"
+          />
+          @if (shownErrors().name) {
+            <p class="error" id="settings-name-error" data-testid="settings-name-error">{{ shownErrors().name }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="settings-subject">Subject</label>
+          <app-subject-picker
+            inputId="settings-subject"
+            [value]="subject()"
+            (valueChange)="subject.set($event)"
+            [disabled]="!canEdit()"
+            [invalid]="!!shownErrors().subject"
+            [describedBy]="shownErrors().subject ? 'settings-subject-error' : ''"
+          />
+          @if (shownErrors().subject) {
+            <p class="error" id="settings-subject-error" data-testid="settings-subject-error">{{ shownErrors().subject }}</p>
+          }
+        </div>
+        <div class="field wide">
+          <label for="settings-description">Description</label>
+          <textarea
+            id="settings-description"
+            class="input area"
+            rows="3"
+            [value]="description()"
+            [disabled]="!canEdit()"
+            [attr.aria-invalid]="shownErrors().description ? 'true' : null"
+            [attr.aria-describedby]="shownErrors().description ? 'settings-description-error' : null"
+            data-testid="settings-description"
+            (input)="description.set($any($event.target).value)"
+          ></textarea>
+          @if (shownErrors().description) {
+            <p class="error" id="settings-description-error" data-testid="settings-description-error">{{ shownErrors().description }}</p>
+          }
+        </div>
+        <div class="field wide">
+          <app-countries-field
+            [value]="countries()"
+            (valueChange)="countries.set($event)"
+            [held]="heldCountries()"
+            [disabled]="!canEdit()"
+            [invalid]="!!shownErrors().countries"
+            [describedBy]="shownErrors().countries ? 'settings-countries-error' : ''"
+          />
+          @if (shownErrors().countries) {
+            <p class="error" id="settings-countries-error" data-testid="settings-countries-error">{{ shownErrors().countries }}</p>
+          }
+        </div>
+        <div class="field wide" nz-form data-testid="settings-recognition">
+          <app-curriculum-recognition-section [form]="recognitionForm" placeholder="Not set" />
+        </div>
+      </div>
+      @if (canEdit()) {
+        <div class="actions">
+          <button type="button" class="btn" [disabled]="!changed() || saving()" (click)="reset()" data-testid="settings-discard">Discard</button>
+          <button type="button" class="btn primary" [disabled]="!changed() || saving()" (click)="save()" data-testid="settings-save">
+            {{ saving() ? 'Saving…' : 'Save changes' }}
+          </button>
+        </div>
+      }
+    }
+  }
+</section>

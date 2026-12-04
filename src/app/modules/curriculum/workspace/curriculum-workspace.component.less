@@ -187,3 +187,49 @@ h1 {
     margin: 0;
   }
 }
+
+.publish {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  .reason {
+    font: 400 12px/1.5 var(--font-body);
+    color: var(--color-text-2-dark);
+  }
+}
+.btn.big {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+.btn.primary {
+  background: var(--color-action);
+  color: #fff;
+  box-shadow: 0 3px 0 var(--color-action-press);
+  &:hover {
+    background: var(--color-action-hover);
+  }
+  &:disabled {
+    background: #e2e8f0;
+    color: #64748b;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+}
+.empty {
+  align-items: center;
+  text-align: center;
+  padding: 40px 28px;
+  .description {
+    max-width: 420px;
+  }
+}
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}

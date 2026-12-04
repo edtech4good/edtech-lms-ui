@@ -1,0 +1,91 @@
+<div class="scrim" (mousedown)="$event.target === $event.currentTarget && close()" data-testid="new-curriculum-scrim">
+  <div
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="new-curriculum-title"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    (keydown)="onKey($event)"
+    data-testid="new-curriculum"
+  >
+    <div class="head">
+      <h2 id="new-curriculum-title">New curriculum</h2>
+      <button type="button" class="x" aria-label="Close" (click)="close()" data-testid="new-curriculum-close">×</button>
+    </div>
+    <div class="cols">
+      <div class="col">
+        <div class="field">
+          <label for="new-name">Name <span class="req" aria-hidden="true">*</span></label>
+          <input
+            #nameBox
+            id="new-name"
+            type="text"
+            class="input"
+            placeholder="For example, Coaching conversations"
+            [value]="name()"
+            [attr.aria-invalid]="shown().name ? 'true' : null"
+            [attr.aria-describedby]="shown().name ? 'new-name-error' : null"
+            required
+            data-testid="new-name"
+            (input)="name.set($any($event.target).value)"
+            (blur)="nameTouched.set(true)"
+          />
+          @if (shown().name) {
+            <p class="error" id="new-name-error" data-testid="new-name-error">{{ shown().name }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="new-subject">Subject <span class="req" aria-hidden="true">*</span></label>
+          <app-subject-picker
+            inputId="new-subject"
+            [value]="subject()"
+            (valueChange)="subject.set($event)"
+            [invalid]="!!shown().subject"
+            [describedBy]="shown().subject ? 'new-subject-error' : ''"
+          />
+          @if (shown().subject) {
+            <p class="error" id="new-subject-error" data-testid="new-subject-error">{{ shown().subject }}</p>
+          }
+        </div>
+      </div>
+      <div class="col">
+        <div class="field">
+          <label for="new-description">Description</label>
+          <textarea
+            id="new-description"
+            class="input area"
+            rows="4"
+            placeholder="What will learners be able to do when they finish?"
+            [value]="description()"
+            [attr.aria-invalid]="shown().description ? 'true' : null"
+            [attr.aria-describedby]="shown().description ? 'new-description-error' : null"
+            data-testid="new-description"
+            (input)="description.set($any($event.target).value)"
+          ></textarea>
+          @if (shown().description) {
+            <p class="error" id="new-description-error" data-testid="new-description-error">{{ shown().description }}</p>
+          }
+        </div>
+        <div class="field">
+          <app-countries-field
+            [value]="countries()"
+            (valueChange)="countries.set($event)"
+            [invalid]="!!shown().countries"
+            [describedBy]="shown().countries ? 'new-countries-error' : ''"
+          />
+          @if (shown().countries) {
+            <p class="error" id="new-countries-error" data-testid="new-countries-error">{{ shown().countries }}</p>
+          }
+        </div>
+      </div>
+    </div>
+    <p class="note" data-testid="new-curriculum-note">It starts as a draft. Learners see nothing until you publish.</p>
+    <div class="foot">
+      <button type="button" class="btn" (click)="close()" data-testid="new-curriculum-cancel">Cancel</button>
+      <button type="button" class="btn primary" [disabled]="saving()" (click)="create()" data-testid="new-curriculum-create">
+        {{ saving() ? 'Creating…' : 'Create curriculum' }}
+      </button>
+    </div>
+  </div>
+</div>

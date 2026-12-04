@@ -51,6 +51,7 @@ export interface ApiCurriculum extends ApiRow {
   curriculumname: string;
   curriculumdescription?: string | null;
   curriculumstatus?: boolean | number;
+  organisationid?: string | null;
   publicationstatus?: 'never' | 'published' | 'withdrawn';
   publishedat?: string | null;
   grades?: ApiGrade[];

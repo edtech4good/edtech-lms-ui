@@ -1,0 +1,167 @@
+import { HttpContext } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ReactiveFormsModule, UntypedFormControl, UntypedFormGroup } from '@angular/forms';
+import { NgxPermissionsService } from 'ngx-permissions';
+import { NzFormModule } from 'ng-zorro-antd/form';
+import { NzNotificationService } from 'ng-zorro-antd/notification';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
+import { CurriculumService } from 'src/app/services/curriculum.service';
+import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
+import { CurriculumRecognitionSectionComponent } from '../curriculum-recognition-section.component';
+import { storedRecognition } from '../curriculum-recognition';
+import { CountriesFieldComponent } from './countries-field.component';
+import { SettingsErrors, SettingsValues, changedFields, validateSettings } from './curriculum-settings-logic';
+import { SubjectPickerComponent } from './subject-picker.component';
+
+/**
+ * The curriculum node's settings (design w4): name, subject, description, countries, recognition and translations, with one
+ * "Save changes". A save sends only what changed (PATCH). A refusal is the interceptor's one notice with the API's reason; a
+ * success is one notice. The card reads the curriculum itself (`GET curriculum/:id` carries the countries, subject and
+ * recognition that the tree does not).
+ */
+@Component({
+  selector: 'app-curriculum-settings-card',
+  standalone: true,
+  imports: [ReactiveFormsModule, NzFormModule, SubjectPickerComponent, CountriesFieldComponent, CurriculumRecognitionSectionComponent, TranslationsPanelComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './curriculum-settings-card.component.html',
+  styleUrl: './curriculum-settings-card.component.less',
+})
+export class CurriculumSettingsCardComponent {
+  private readonly service = inject(CurriculumService);
+  private readonly notification = inject(NzNotificationService);
+  private readonly permissions = inject(NgxPermissionsService);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+
+  readonly curriculumid = input.required<string>();
+  /** A save went through: the page reads the tree and the overview again. */
+  readonly saved = output<void>();
+
+  readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
+  readonly row = signal<Record<string, any> | null>(null);
+  readonly canEdit = signal(false);
+  readonly saving = signal(false);
+  readonly attempted = signal(false);
+  readonly nameTouched = signal(false);
+
+  readonly name = signal('');
+  readonly description = signal('');
+  readonly countries = signal<string[]>([]);
+  readonly subject = signal<string | null>(null);
+  readonly recognitionForm = new UntypedFormGroup({
+    levelrecognition: new UntypedFormControl(null),
+    graderecognition: new UntypedFormControl(null),
+    curriculumrecognition: new UntypedFormControl(null),
+  });
+  private readonly recognitionValue = toSignal(this.recognitionForm.valueChanges, { initialValue: this.recognitionForm.value });
+
+  private readonly original = signal<SettingsValues | null>(null);
+  readonly current = computed<SettingsValues>(() => {
+    const r = this.recognitionValue();
+    return {
+      curriculumname: this.name(),
+      curriculumdescription: this.description(),
+      countryid: this.countries(),
+      subjectid: this.subject(),
+      levelrecognition: r['levelrecognition'] ?? null,
+      graderecognition: r['graderecognition'] ?? null,
+      curriculumrecognition: r['curriculumrecognition'] ?? null,
+    };
+  });
+  readonly changed = computed(() => {
+    const o = this.original();
+    return o !== null && Object.keys(changedFields(o, this.current())).length > 0;
+  });
+  readonly errors = computed<SettingsErrors>(() => validateSettings(this.current(), this.original()?.subjectid != null));
+  readonly shownErrors = computed<SettingsErrors>(() => {
+    const e = this.errors();
+    const all = this.attempted();
+    return {
+      name: all || this.nameTouched() ? e.name : undefined,
+      description: e.description,
+      countries: all ? e.countries : undefined,
+      subject: all ? e.subject : undefined,
+    };
+  });
+  readonly heldCountries = computed(() => this.original()?.countryid ?? []);
+
+  constructor() {
+    void this.permissions.hasPermission(['update_curriculum']).then((ok) => this.canEdit.set(ok));
+    effect(() => {
+      const id = this.curriculumid();
+      this.load(id);
+    });
+  }
+
+  private load(id: string): void {
+    this.state.set('loading');
+    this.service.get(id, new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true)).subscribe({
+      next: (res: any) => {
+        const row = res?.data;
+        if (!row || row.curriculumid !== id) {
+          this.state.set('failed');
+          return;
+        }
+        this.row.set(row);
+        const stored = storedRecognition(row);
+        this.original.set({
+          curriculumname: row.curriculumname ?? '',
+          curriculumdescription: row.curriculumdescription ?? '',
+          countryid: Array.isArray(row.countryid) ? [...row.countryid] : [],
+          subjectid: row.subjectid ?? null,
+          ...stored,
+        });
+        this.reset();
+        this.state.set('ready');
+      },
+      error: () => this.state.set('failed'),
+    });
+  }
+
+  retry(): void {
+    this.load(this.curriculumid());
+  }
+
+  /** Puts the fields back to what was loaded. */
+  reset(): void {
+    const o = this.original();
+    if (!o) return;
+    this.name.set(o.curriculumname);
+    this.description.set(o.curriculumdescription);
+    this.countries.set([...o.countryid]);
+    this.subject.set(o.subjectid);
+    this.recognitionForm.setValue({ levelrecognition: o.levelrecognition, graderecognition: o.graderecognition, curriculumrecognition: o.curriculumrecognition });
+    this.attempted.set(false);
+    this.nameTouched.set(false);
+  }
+
+  save(): void {
+    const o = this.original();
+    if (!o || this.saving()) return;
+    this.attempted.set(true);
+    const errors = this.errors();
+    if (Object.keys(errors).length > 0) return;
+    const body = changedFields(o, this.current());
+    if (Object.keys(body).length === 0) return;
+    this.saving.set(true);
+    this.service.patch(this.curriculumid(), body).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.notification.create('success', 'Success', 'Changes saved');
+        this.attempted.set(false);
+        this.load(this.curriculumid());
+        this.saved.emit();
+      },
+      // The interceptor says the API's reason, once.
+      error: () => this.saving.set(false),
+    });
+  }
+
+  /** Moves focus to the card (the empty state's "Curriculum settings" button). */
+  focusCard(): void {
+    const el = this.heading().nativeElement;
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    el.focus();
+  }
+}
