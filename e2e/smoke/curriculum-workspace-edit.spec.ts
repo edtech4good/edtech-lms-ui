@@ -483,6 +483,7 @@ test.describe('the new-curriculum form, the old routes and the menu', () => {
     };
     await page.goto('/curriculum/index');
     await create(page).click();
+    await expect(page.getByTestId('new-name')).toBeFocused(); // the focus trap has settled
     await page.getByTestId('new-name').fill(NAME2);
     await page.getByTestId('subject-input').fill('Design');
     await page.getByTestId('subject-option').first().click();
@@ -500,6 +501,7 @@ test.describe('the new-curriculum form, the old routes and the menu', () => {
     central.createAnswer = { status: 409, body: { error: true, code: 'ALREADY_EXISTS', errormessage: 'That curriculum already exists.' } };
     await page.goto('/curriculum/index');
     await create(page).click();
+    await expect(page.getByTestId('new-name')).toBeFocused(); // the focus trap has settled
     await page.getByTestId('new-name').fill(NAME2);
     await page.getByTestId('subject-input').fill('Design');
     await page.getByTestId('subject-option').first().click();
@@ -534,12 +536,25 @@ test.describe('the new-curriculum form, the old routes and the menu', () => {
   test('with a subject list open, Escape closes the list first and the form second', async ({ page }) => {
     await page.goto('/curriculum/index');
     await create(page).click();
+    await expect(page.getByTestId('new-name')).toBeFocused(); // the focus trap has settled
     await page.getByTestId('subject-input').click();
     await expect(page.getByTestId('subject-list')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('subject-list')).toHaveCount(0);
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test('a click in a field of the form puts the cursor there (a press inside the dialog is not swallowed), and a press on the dimmed area closes it', async ({ page }) => {
+    await page.goto('/curriculum/index');
+    await create(page).click();
+    await expect(page.getByTestId('new-name')).toBeFocused();
+    await page.getByTestId('new-description').click();
+    await expect(page.getByTestId('new-description')).toBeFocused();
+    await page.getByTestId('subject-input').click();
+    await expect(page.getByTestId('subject-input')).toBeFocused();
+    await page.mouse.click(5, 5);
     await expect(dialog(page)).toHaveCount(0);
   });
 

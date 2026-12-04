@@ -131,6 +131,7 @@ async function choose(page: Page, field: string, label: string): Promise<void> {
 async function fillNew(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(page.getByTestId('new-curriculum')).toBeVisible();
+  await expect(page.getByTestId('new-name')).toBeFocused(); // the focus trap has settled
   await page.getByTestId('new-name').fill(name);
   await page.getByTestId('subject-input').click();
   await page.getByTestId('subject-option').first().click();

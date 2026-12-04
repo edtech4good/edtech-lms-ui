@@ -88,6 +88,11 @@ export class NewCurriculumModalComponent {
     if (!this.saving()) this.closed.emit();
   }
 
+  /** A press on the dimmed area (not on the dialog) closes the form. A method, not an inline `&&`: a handler that returns false cancels the press, and the fields would never take focus. */
+  onScrim(e: MouseEvent): void {
+    if (e.target === e.currentTarget) this.close();
+  }
+
   onKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
       e.preventDefault();
