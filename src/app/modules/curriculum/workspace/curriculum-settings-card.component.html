@@ -25,7 +25,7 @@
             type="text"
             class="input"
             [value]="name()"
-            [disabled]="!canEdit()"
+            [disabled]="!canEdit() || saving()"
             [attr.aria-invalid]="shownErrors().name ? 'true' : null"
             [attr.aria-describedby]="shownErrors().name ? 'settings-name-error' : null"
             required
@@ -43,7 +43,7 @@
             inputId="settings-subject"
             [value]="subject()"
             (valueChange)="subject.set($event)"
-            [disabled]="!canEdit()"
+            [disabled]="!canEdit() || saving()"
             [invalid]="!!shownErrors().subject"
             [describedBy]="shownErrors().subject ? 'settings-subject-error' : ''"
           />
@@ -58,7 +58,7 @@
             class="input area"
             rows="3"
             [value]="description()"
-            [disabled]="!canEdit()"
+            [disabled]="!canEdit() || saving()"
             [attr.aria-invalid]="shownErrors().description ? 'true' : null"
             [attr.aria-describedby]="shownErrors().description ? 'settings-description-error' : null"
             data-testid="settings-description"
@@ -73,7 +73,7 @@
             [value]="countries()"
             (valueChange)="countries.set($event)"
             [held]="heldCountries()"
-            [disabled]="!canEdit()"
+            [disabled]="!canEdit() || saving()"
             [invalid]="!!shownErrors().countries"
             [describedBy]="shownErrors().countries ? 'settings-countries-error' : ''"
           />
@@ -87,8 +87,8 @@
       </div>
       @if (canEdit()) {
         <div class="actions">
-          <button type="button" class="btn" [disabled]="!changed()" (click)="reset()" data-testid="settings-discard">Discard</button>
-          <button type="button" class="btn primary" [disabled]="!changed() || noSubject()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="settings-save">
+          <button type="button" class="btn" [disabled]="!changed() || saving()" (click)="reset()" data-testid="settings-discard">Discard</button>
+          <button type="button" class="btn primary" #saveButton [disabled]="!changed() || noSubject() || saving()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="settings-save">
             {{ saving() ? 'Saving…' : 'Save changes' }}
           </button>
         </div>

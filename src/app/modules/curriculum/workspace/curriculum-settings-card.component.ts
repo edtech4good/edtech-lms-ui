@@ -34,6 +34,7 @@ export class CurriculumSettingsCardComponent {
   private readonly notification = inject(NzNotificationService);
   private readonly permissions = inject(NgxPermissionsService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly saveButton = viewChild<ElementRef<HTMLButtonElement>>('saveButton');
 
   readonly curriculumid = input.required<string>();
   /** A save went through: the page reads the tree and the overview again. */
@@ -94,7 +95,8 @@ export class CurriculumSettingsCardComponent {
     void this.permissions.hasPermission(['update_curriculum']).then((ok) => this.canEdit.set(ok));
     // Without update_curriculum the card is read-only, the recognition selects included.
     effect(() => {
-      if (this.canEdit()) this.recognitionForm.enable({ emitEvent: false });
+      // read-only too while a save is being finished (the PATCH and the read after it)
+      if (this.canEdit() && !this.saving()) this.recognitionForm.enable({ emitEvent: false });
       else this.recognitionForm.disable({ emitEvent: false });
     });
     effect(() => {
@@ -124,10 +126,18 @@ export class CurriculumSettingsCardComponent {
         });
         this.reset();
         this.state.set('ready');
-        if (quiet) this.heading().nativeElement.focus({ preventScroll: true });
+        if (quiet) {
+          this.saving.set(false);
+          this.heading().nativeElement.focus({ preventScroll: true });
+        }
       },
       error: () => {
         if (!quiet) this.state.set('failed');
+        // after a save the values just saved stay; the person can go on
+        else {
+          this.saving.set(false);
+          this.heading().nativeElement.focus({ preventScroll: true });
+        }
       },
     });
   }
@@ -158,9 +168,14 @@ export class CurriculumSettingsCardComponent {
     const body = changedFields(o, this.current());
     if (Object.keys(body).length === 0) return;
     this.saving.set(true);
+    // Save is disabled from here to the end of the read after it: keep the keyboard on the card, not on the page.
+    this.heading().nativeElement.focus({ preventScroll: true });
     this.service.patch(this.curriculumid(), body).subscribe({
       next: () => {
-        this.saving.set(false);
+        // What was saved is what is stored: nothing reads as changed, so a second press has nothing to send. `saving` stays true,
+        // and the fields stay read-only, until the read after it has answered.
+        const now = this.current();
+        this.original.set({ ...now, curriculumname: now.curriculumname.trim(), curriculumdescription: now.curriculumdescription.trim() });
         this.notification.create('success', 'Success', 'Changes saved');
         this.attempted.set(false);
         this.load(this.curriculumid(), true);
@@ -169,6 +184,7 @@ export class CurriculumSettingsCardComponent {
       // The interceptor says the API's reason once (a 400, a 403); a 409 (a taken name) it has no words for, so it is said here.
       error: (e: HttpErrorResponse) => {
         this.saving.set(false);
+        queueMicrotask(() => this.saveButton()?.nativeElement.focus({ preventScroll: true }));
         const said = conflictNotice(e.status, e.error);
         if (said) this.notification.create('error', 'Error', said);
       },

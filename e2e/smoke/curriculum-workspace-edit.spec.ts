@@ -72,6 +72,8 @@ class Central {
   ];
   patchAnswer: { status: number; body: unknown } | null = null;
   subjectAnswer: { status: number; body: unknown } | null = null;
+  /** Milliseconds the single-curriculum read waits before answering (the read after a save). */
+  getDelay = 0;
   createAnswer: { status: number; body: unknown } | null = null;
   overview: { status: number; body: unknown } | null = null;
   preset: string | null = 'company';
@@ -115,6 +117,7 @@ class Central {
       return reply(json(200, { error: false, data: { publicationid: 'p-1', push: { status: 'sent' } } }));
     }
     const one = /^\/curriculum\/([^/]+)$/.exec(path);
+    if (method === 'GET' && one && this.rows[one[1]] && this.getDelay) await new Promise((done) => setTimeout(done, this.getDelay));
     if (method === 'GET' && one && this.rows[one[1]]) return reply(json(200, { error: false, data: this.rows[one[1]] }));
     if (method === 'PATCH' && one) {
       this.calls.push({ method, path, body: body() });
@@ -484,6 +487,35 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(save(page)).toBeDisabled();
     await expect(page.getByTestId('settings-heading')).toBeFocused();
     expect(await page.evaluate(() => (window as any).__loading), 'the card never showed its loading state').toBe(false);
+  });
+
+  test('while the read after a save is in flight, Save and the fields are locked: no second PATCH, one notice, then the saved values and a disabled Save', async ({ page }) => {
+    await open(page, 'c-full');
+    await page.getByTestId('settings-name').fill(NAME2);
+    central.getDelay = 2000;
+    await save(page).click();
+    await expect(notices(page)).toHaveCount(1);
+    await expect(notices(page)).toContainText('Changes saved');
+    // the window: the PATCH is done, the read is not
+    await expect(save(page)).toBeDisabled();
+    await expect(save(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByTestId('settings-name')).toBeDisabled();
+    await expect(page.getByTestId('settings-description')).toBeDisabled();
+    await expect(page.getByTestId('subject-input')).toBeDisabled();
+    await expect(page.getByTestId('country-option').locator('input').first()).toBeDisabled();
+    await expect(page.getByTestId('recognition-levelrecognition')).toHaveClass(/ant-select-disabled/);
+    await save(page).click({ force: true });
+    await page.getByTestId('settings-name').press('Enter').catch(() => undefined);
+    // after it: the saved values, an editable form, Save disabled until a new change
+    await expect(page.getByTestId('settings-name')).toBeEnabled({ timeout: 8000 });
+    await expect(page.getByTestId('settings-name')).toHaveValue(NAME2);
+    await expect(save(page)).toBeDisabled();
+    await expect(save(page)).not.toHaveAttribute('aria-busy', /.*/);
+    expect(central.calls.filter((c) => c.method === 'PATCH'), 'one PATCH').toHaveLength(1);
+    expect(await notices(page).count(), 'one notice').toBe(1);
+    central.getDelay = 0;
+    await page.getByTestId('settings-name').fill('ឈ្មោះថ្មីទៀត');
+    await expect(save(page)).toBeEnabled();
   });
 
   test('an empty curriculum: the state card, its words in the organisation\'s labels, the add link and the settings button', async ({ page }) => {
