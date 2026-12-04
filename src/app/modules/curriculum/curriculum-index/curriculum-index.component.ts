@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnDestroy, ViewChild, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { NzModalService } from 'ng-zorro-antd/modal';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { NzTableQueryParams } from 'ng-zorro-antd/table';
@@ -33,8 +34,25 @@ export type RowState = { kind: 'loading' } | { kind: 'ready'; overview: Publicat
     styleUrls: ['./curriculum-index.component.less'],
     standalone: false
 })
-export class CurriculumIndexComponent implements OnDestroy {
+export class CurriculumIndexComponent implements OnInit, OnDestroy {
   readonly owner = inject(OwnerViewService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  /** The new-curriculum form is open (the list's create action, or /curriculum/create which redirects here with ?new=1). */
+  readonly showNew = signal(false);
+  openNew(): void {
+    this.showNew.set(true);
+  }
+  closeNew(): void {
+    this.showNew.set(false);
+  }
+  ngOnInit(): void {
+    if (this.route.snapshot.queryParamMap.get('new') === '1') {
+      this.showNew.set(true);
+      // the flag is spent: a reload does not open the form again
+      void this.router.navigate([], { queryParams: { new: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+  }
   /** The organisation the platform view is narrowed to (null: all). */
   get organisationFilter(): string | null {
     return organisationOf(this.filter);

@@ -84,18 +84,7 @@ export class CurriculumService {
     );
   }
 
-  update(curriculum: any) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}curriculum/${curriculum.curriculumid}`,
-      {
-        curriculumname: curriculum.curriculumname,
-        curriculumdescription: curriculum.curriculumdescription,
-        countryid: curriculum.countryid,
-        subjectid: curriculum.subjectid,
-      },
-      this.coreService.jsonhttpOptions
-    );
-  }
+  /** A refusal is the interceptor's one notice with the API's reason. */
   create(curriculumname: string, curriculumdescription: string, countryid: [string], subjectid: string) {
     return this.http.post(
       `${this.coreService.CORE_API()}curriculum/create`,
@@ -108,11 +97,19 @@ export class CurriculumService {
       this.coreService.jsonhttpOptions
     );
   }
-  get(curriculumid: string) {
+  /** `context` lets a screen that words its own failure (the workspace's settings card) opt out of the interceptor's notices. */
+  get(curriculumid: string, context?: HttpContext) {
     return this.http.get(
       `${this.coreService.CORE_API()}curriculum/${curriculumid}`,
-      this.coreService.jsonhttpOptions
+      context ? { ...this.coreService.jsonhttpOptions, context } : this.coreService.jsonhttpOptions
     );
+  }
+
+  /**
+   * Changes only the fields named (PATCH). A refusal is the interceptor's one notice (the API's own reason), so the caller adds none.
+   */
+  patch(curriculumid: string, body: Record<string, unknown>) {
+    return this.http.patch(`${this.coreService.CORE_API()}curriculum/${curriculumid}`, body, this.coreService.jsonhttpOptions);
   }
   getByCountryid(countryid: string) {
     return this.http.get(

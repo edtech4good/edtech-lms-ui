@@ -1,11 +1,9 @@
-import { NgModule } from '@angular/core';
-import { RouterModule, Routes } from '@angular/router';
+import { NgModule, inject } from '@angular/core';
+import { Router, RouterModule, Routes } from '@angular/router';
 import { AuthGuard } from 'src/app/guards/auth-guard.service';
 import { requirePermission } from 'src/app/guards/permission.guard';
 import { Role } from 'src/app/models/enums/role.enum';
-import { CurriculumCreateComponent } from './curriculum-create/curriculum-create.component';
 import { CurriculumIndexComponent } from './curriculum-index/curriculum-index.component';
-import { CurriculumUpdateComponent } from './curriculum-update/curriculum-update.component';
 
 const routes: Routes = [
   {
@@ -25,13 +23,10 @@ const routes: Routes = [
         },
       },
       {
+        // The old add form is the new-curriculum form over the list.
         path: 'create',
-        component: CurriculumCreateComponent,
-        canActivate: [AuthGuard],
-        data: {
-          crumb: 'New',
-          roles: [Role.admin, Role.superadmin, Role.user],
-        },
+        pathMatch: 'full',
+        redirectTo: () => inject(Router).createUrlTree(['/curriculum', 'index'], { queryParams: { new: '1' } }),
       },
       {
         path: 'workspace/:curriculumid',
@@ -44,14 +39,11 @@ const routes: Routes = [
         },
       },
       {
+        // The old edit form is the settings card of the workspace.
         path: 'update/:curriculumid',
-        component: CurriculumUpdateComponent,
-        canActivate: [AuthGuard],
-        data: {
-          crumb: 'Edit',
-          roles: [Role.admin, Role.superadmin, Role.user],
-        },
-      }
+        pathMatch: 'full',
+        redirectTo: ({ params }) => `/curriculum/workspace/${params['curriculumid']}`,
+      },
     ],
   },
 ];

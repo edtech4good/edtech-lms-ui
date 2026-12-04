@@ -149,6 +149,14 @@ class Central {
       const rows = Object.values(this.trees) as Array<{ curriculumid: string; curriculumname: string }>;
       return reply(json(200, { error: false, data: { data: rows.map((r) => ({ ...r, countryid: [], subjectid: '' })), total: rows.length, pageindex: 1, pagesize: 10 } }));
     }
+    const one = /^\/curriculum\/([^/]+)$/.exec(path);
+    if (req.method() === 'GET' && one && this.trees[one[1]]) {
+      const { grades: _grades, labels: _labels, ...row } = this.trees[one[1]] as Record<string, unknown>;
+      return reply(json(200, { error: false, data: { ...row, countryid: ['k-1'], subjectid: 's-1', organisationid: 'o-1', levelrecognition: 'award', graderecognition: 'none', curriculumrecognition: 'certificate' } }));
+    }
+    if (req.method() === 'POST' && (path === '/country' || path === '/subject')) {
+      return reply(json(200, { error: false, data: { data: path === '/country' ? [{ countryid: 'k-1', countryname: 'Testland' }] : [{ subjectid: 's-1', subjectname: 'Design' }] } }));
+    }
     if (req.method() === 'GET' && /^\/curriculum\/publication\//.test(path)) {
       return reply(
         json(200, { error: false, data: { curriculumid: 'x', publicationstatus: 'never', publishedat: null, changedsincepublish: false, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }),
@@ -274,8 +282,8 @@ test.describe('the Curricula workspace', () => {
     await expect(page.getByTestId('workspace-title')).toHaveText(COMPANY_NAME);
     await expect(page.getByTestId('publication-pill')).toHaveText('Changed since publish');
     await expect(page.getByTestId('last-published')).toHaveText(`Last published ${PUBLISHED_DAY}`);
-    await expect(page.getByTestId('settings-description')).toHaveText('ជំនាញមូលដ្ឋានសម្រាប់បុគ្គលិកផ្នែកទំនាក់ទំនងអតិថិជន');
-    await expect(page.getByTestId('edit-settings')).toHaveAttribute('href', '/curriculum/update/c-co');
+    await expect(page.getByTestId('settings-description')).toHaveValue('ជំនាញមូលដ្ឋានសម្រាប់បុគ្គលិកផ្នែកទំនាក់ទំនងអតិថិជន');
+    await expect(page.getByTestId('settings-name')).toHaveValue(COMPANY_NAME);
     // the children are the levels (the grade is hidden), each with a count, a state and an Open link to its old edit screen
     await expect(page.locator('#children-h')).toContainText('Modules');
     await expect(page.getByTestId('child-name')).toHaveText(['ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
@@ -287,7 +295,7 @@ test.describe('the Curricula workspace', () => {
     await openWorkspace(page, 'c-sc');
     await expect(page.getByTestId('publication-pill')).toHaveText('Never published');
     await expect(page.getByTestId('last-published')).toHaveCount(0);
-    await expect(page.getByTestId('settings-description')).toHaveText('No description.');
+    await expect(page.getByTestId('settings-description')).toHaveValue('');
     await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', '/grade/update/g-a');
   });
 
@@ -485,11 +493,12 @@ test.describe('the Curricula workspace', () => {
     expect(central.treeReads).toEqual(['c-co', 'c-co']);
   });
 
-  test('the list has an Open link on each row to the workspace, and keeps Edit', async ({ page }) => {
+  test('the list has one Open link on each row, to the workspace, and no Edit', async ({ page }) => {
     await page.goto('/curriculum/index');
     const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: COMPANY_NAME, exact: true }) });
     await expect(row.getByTestId('open-row')).toHaveAttribute('href', '/curriculum/workspace/c-co');
-    await expect(row.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/curriculum/update/c-co');
+    await expect(row.getByRole('link')).toHaveCount(1);
+    await expect(row.getByRole('link', { name: 'Edit' })).toHaveCount(0);
     await row.getByTestId('open-row').click();
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co$/);
     await expect(page.getByTestId('workspace-title')).toHaveText(COMPANY_NAME);

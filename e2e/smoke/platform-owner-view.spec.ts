@@ -359,7 +359,8 @@ test.describe('acting in an organisation', () => {
     await menu(page).getByRole('menuitemradio', { name: new RegExp(`^${escapeRe(openedRecord!.ownerName)}`) }).click();
     await expect(chip(page)).toHaveAccessibleName(new RegExp(`^Organisation: ${escapeRe(openedRecord!.ownerName)}`));
     await page.goto(`/${openedRecord!.path}`);
-    await expect(page.locator('form').first()).toBeVisible();
+    // (the curriculum's old edit route redirects to the workspace, which has no form around its title)
+    await expect(page.getByTestId('workspace-title')).toBeVisible();
     await expect(page.getByTestId('owned-by')).toHaveCount(0);
   });
 

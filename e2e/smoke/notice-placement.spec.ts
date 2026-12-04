@@ -75,7 +75,7 @@ test.describe('notices sit at the bottom left', () => {
     const page = await open(context, () => json(500, { error: true, errormessage: REFUSED }));
     await pressSyncContent(page);
     await expectBottomLeft(page, REFUSED);
-    for (const button of [page.getByTestId('sync-content'), page.getByRole('link', { name: /create/i }).first()]) {
+    for (const button of [page.getByTestId('sync-content'), page.getByRole('button', { name: /create/i }).first()]) {
       const b = (await button.boundingBox())!;
       const at = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.ant-notification') !== null, [b.x + b.width / 2, b.y + b.height / 2]);
       expect(at, 'a notice is not over the button').toBe(false);
