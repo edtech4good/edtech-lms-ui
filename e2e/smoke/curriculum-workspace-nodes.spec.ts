@@ -222,7 +222,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-quiz')).toHaveValue('200');
     await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,200 points');
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', CUR, G1, M1]);
-    await expect(page.getByTestId('child-name')).toHaveText(['មេរៀន m1-s1', 'Module quiz']);
+    await expect(page.getByTestId('child-name')).toHaveText(['មេរៀន m1', 'Module quiz']);
     await expect(page.getByTestId('child-count')).toHaveText(['', '2 questions']);
     await shot(page, '2a-module-card');
     // a crumb goes back to its node, and the curriculum crumb to the curriculum
