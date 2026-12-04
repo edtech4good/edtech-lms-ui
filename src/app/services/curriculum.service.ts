@@ -137,10 +137,11 @@ export class CurriculumService {
     );
   }
 
-  curriculumtree(curriculumid: string) {
+  /** `context` lets a screen that words its own failures (the Curricula workspace) opt out of the interceptor's notices. */
+  curriculumtree(curriculumid: string, context?: HttpContext) {
     return this.http.get(
       `${this.coreService.CORE_API()}curriculum/tree/${curriculumid}`,
-      this.coreService.jsonhttpOptions
+      context ? { ...this.coreService.jsonhttpOptions, context } : this.coreService.jsonhttpOptions
     );
   }
 
