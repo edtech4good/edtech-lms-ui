@@ -417,6 +417,7 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await page.getByTestId('subject-input').click();
     await page.screenshot({ path: `${dir}/1b-w4-filled.png` });
     await page.keyboard.press('Escape');
+    await nav(page).screenshot({ path: `${dir}/1b-nav.png` });
     await open(page, 'c-empty');
     await page.screenshot({ path: `${dir}/1b-w5-empty.png` });
     await page.goto('/curriculum/index');
