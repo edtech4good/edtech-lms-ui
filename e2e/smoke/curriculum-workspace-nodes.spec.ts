@@ -203,7 +203,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await open(page, 'c-school');
     await expect(rowFor(page, 'cur:c-school')).toHaveAttribute('aria-selected', 'true');
     await rowFor(page, 'grade:g1').click();
-    await expect(page).toHaveURL(/\?node=grade%3Ag1$/);
+    await expect(page).toHaveURL(/\?node=grade:g1$/);
     await expect(rowFor(page, 'grade:g1')).toHaveAttribute('aria-selected', 'true');
     await expect(rowFor(page, 'cur:c-school')).toHaveAttribute('aria-selected', 'false');
     await expect(page.getByTestId('workspace-title')).toHaveText(G1);
@@ -217,7 +217,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('child-count')).toHaveText(['1 Lesson + Module quiz', '1 Lesson']);
     await shot(page, '2a-grade-card');
     await page.getByTestId('child-open').first().click();
-    await expect(page).toHaveURL(/\?node=level%3Am1$/);
+    await expect(page).toHaveURL(/\?node=level:m1$/);
     await expect(page.getByTestId('workspace-title')).toHaveText(M1);
     await expect(page.getByTestId('node-quiz')).toHaveValue('200');
     await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,200 points');
@@ -234,27 +234,27 @@ test.describe('the workspace: grade and module nodes', () => {
   });
 
   test('a reload with ?node= lands on the node; an unknown key falls back to the curriculum without a notice', async ({ page }) => {
-    await open(page, 'c-school', '?node=level%3Am3');
+    await open(page, 'c-school', '?node=level:m3');
     await expect(page.getByTestId('workspace-title')).toHaveText(M3);
     await expect(rowFor(page, 'level:m3')).toHaveAttribute('aria-selected', 'true');
     await page.reload();
     await expect(page.getByTestId('workspace-title')).toHaveText(M3);
-    await open(page, 'c-school', '?node=grade%3Anope');
+    await open(page, 'c-school', '?node=grade:nope');
     await expect(page.getByTestId('workspace-title')).toHaveText(CUR);
     await expect(page.getByTestId('settings-card')).toBeVisible();
     await settled(page);
     expect(await notices(page).count()).toBe(0);
-    await open(page, 'c-school', '?node=lesson%3Am1-s1');
+    await open(page, 'c-school', '?node=lesson:m1-s1');
     await expect(page.getByTestId('workspace-title')).toHaveText(CUR);
   });
 
   test('with the single grade hidden the module crumb follows the curriculum crumb', async ({ page }) => {
-    await open(page, 'c-hidden', '?node=level%3Am9');
+    await open(page, 'c-hidden', '?node=level:m9');
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', CUR, M1]);
   });
 
   test('lesson and quiz rows still open their old screens', async ({ page }) => {
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', '/lesson/update/m1-s1');
     await expect(page.getByTestId('child-open').nth(1)).toHaveAttribute('href', '/level/quiz/m1');
     await rowFor(page, 'lesson:m1-s1').click();
@@ -262,7 +262,7 @@ test.describe('the workspace: grade and module nodes', () => {
   });
 
   test('saving a name sends only the name, locks until the re-read, and shows the new name', async ({ page }) => {
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await expect(page.getByTestId('node-save')).toBeDisabled();
     await page.getByTestId('node-name').fill('ម៉ូឌុលថ្មី');
     await page.getByTestId('node-save').click();
@@ -273,7 +273,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-save')).toBeDisabled();
     await expect(rowFor(page, 'level:m1').getByTestId('tree-row-name')).toHaveText('ម៉ូឌុលថ្មី');
     // a grade sends grade field names
-    await open(page, 'c-school', '?node=grade%3Ag2');
+    await open(page, 'c-school', '?node=grade:g2');
     await page.getByTestId('node-pass').fill('800');
     await page.getByTestId('node-save').click();
     await expect(notices(page).first()).toContainText('Changes saved');
@@ -281,7 +281,7 @@ test.describe('the workspace: grade and module nodes', () => {
   });
 
   test('a pass mark above the points is refused in the form, with the reason, and nothing is sent', async ({ page }) => {
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await page.getByTestId('node-pass').fill('1201');
     await page.getByTestId('node-save').click();
     await expect(page.getByTestId('node-pass-error')).toHaveText("The pass mark can't be more than the module's 1,200 points.");
@@ -300,7 +300,7 @@ test.describe('the workspace: grade and module nodes', () => {
 
   test('a taken name (409) is said once, and a refused quiz-points change shows the API reason once', async ({ page }) => {
     central.patchAnswer = { status: 409, body: { error: true, code: 'ALREADY_EXISTS', errormessage: 'That module already exists.' } };
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await page.getByTestId('node-name').fill(M2);
     await page.getByTestId('node-save').click();
     await expect(notices(page)).toHaveCount(1);
@@ -321,7 +321,7 @@ test.describe('the workspace: grade and module nodes', () => {
   test('without update permission the card is read-only and has no switch action', async ({ page }) => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await signedIn(page, central, ['view_curriculum']);
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await expect(page.getByTestId('node-name')).toBeDisabled();
     await expect(page.getByTestId('node-pass')).toBeDisabled();
     await expect(page.getByTestId('node-save')).toHaveCount(0);
@@ -329,7 +329,7 @@ test.describe('the workspace: grade and module nodes', () => {
   });
 
   test('a module is switched off after a confirmation, then back on; the selection stays', async ({ page }) => {
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await expect(page.getByTestId('node-vis-state')).toHaveText('Visible to learners');
     await page.getByTestId('node-switch').click();
     await expect(page.getByTestId('node-confirm-text')).toHaveText(
@@ -348,7 +348,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-vis-state')).toHaveText('Hidden from learners');
     await expect(page.getByTestId('node-hidden')).toBeVisible();
     await expect(rowFor(page, 'level:m1').locator('[aria-label="Hidden from learners"]')).toHaveCount(1);
-    await expect(page).toHaveURL(/\?node=level%3Am1$/);
+    await expect(page).toHaveURL(/\?node=level:m1$/);
     await page.getByTestId('node-switch').click();
     await expect(page.getByTestId('node-confirm-text')).toContainText(`Switch on ${M1}? After you publish, learners will see it.`);
     await page.getByTestId('node-confirm-ok').click();
@@ -356,7 +356,7 @@ test.describe('the workspace: grade and module nodes', () => {
   });
 
   test('a module that holds all its grade\'s points cannot be switched off, and says why', async ({ page }) => {
-    await open(page, 'c-hidden', '?node=level%3Am9');
+    await open(page, 'c-hidden', '?node=level:m9');
     await expect(page.getByTestId('node-vis-reason')).toHaveText(`${G1} would be worth 0 points with this module off. Switch on another module that has lessons first.`);
     await expect(page.getByTestId('node-switch').locator('button')).toBeDisabled();
     await expect(page.getByTestId('node-switch').locator('button')).toHaveAttribute('aria-describedby', 'node-vis-reason');
@@ -365,7 +365,7 @@ test.describe('the workspace: grade and module nodes', () => {
 
   test('a refused module switch is the API reason, once', async ({ page }) => {
     central.switchAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: 'x', fields: [{ field: 'levelid', message: 'The grade would be worth 0 points.' }] } };
-    await open(page, 'c-school', '?node=level%3Am1');
+    await open(page, 'c-school', '?node=level:m1');
     await page.getByTestId('node-switch').click();
     await page.getByTestId('node-confirm-ok').click();
     await expect(notices(page)).toHaveCount(1);
@@ -376,7 +376,7 @@ test.describe('the workspace: grade and module nodes', () => {
   });
 
   test('a grade is switched off with its own confirmation, with no points in it', async ({ page }) => {
-    await open(page, 'c-school', '?node=grade%3Ag2');
+    await open(page, 'c-school', '?node=grade:g2');
     await page.getByTestId('node-switch').click();
     await expect(page.getByTestId('node-confirm-text')).toHaveText(`Switch off ${G2}? After you publish, learners won't see this track or anything in it.`);
     await page.getByTestId('node-confirm-ok').click();

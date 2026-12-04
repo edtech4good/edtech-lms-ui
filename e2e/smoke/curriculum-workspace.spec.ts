@@ -290,13 +290,13 @@ test.describe('the Curricula workspace', () => {
     await expect(page.getByTestId('child-count')).toHaveText(['2 Lessons + Module quiz', '2 Lessons', '0 Lessons']);
     await expect(page.getByTestId('child-state')).toHaveText(['Published', 'Changed since publish', 'Never published']);
     await expect(page.getByTestId('child-open')).toHaveCount(3);
-    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=level%3Am-1$/);
+    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=level:m-1$/);
     // a curriculum that was never published says so and has no last-published line
     await openWorkspace(page, 'c-sc');
     await expect(page.getByTestId('publication-pill')).toHaveText('Never published');
     await expect(page.getByTestId('last-published')).toHaveCount(0);
     await expect(page.getByTestId('settings-description')).toHaveValue('');
-    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=grade%3Ag-a$/);
+    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=grade:g-a$/);
   });
 
   test('the filter shows matches with the rows above them, says No matches, and clears', async ({ page }) => {
@@ -402,7 +402,7 @@ test.describe('the Curricula workspace', () => {
     await openWorkspace(page, 'c-sc');
     // a grade or a module is selected in place (slice 2a); only a lesson or a quiz row still opens its old screen
     await rowFor(page, 'grade:g-b').click();
-    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-sc\?node=grade%3Ag-b$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-sc\?node=grade:g-b$/);
     await expect(rowFor(page, 'grade:g-b')).toHaveAttribute('aria-selected', 'true');
   });
 

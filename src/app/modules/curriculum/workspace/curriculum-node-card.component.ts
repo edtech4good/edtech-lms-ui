@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, afterRenderEffect, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, afterRenderEffect, ElementRef, computed, effect, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
@@ -47,6 +47,7 @@ import { TierLabels, TreeNode } from './curriculum-tree-logic';
   styleUrl: './curriculum-node-card.component.less',
 })
 export class CurriculumNodeCardComponent {
+  private readonly injector = inject(Injector);
   private readonly grades = inject(GradeService);
   private readonly levels = inject(LevelService);
   private readonly notification = inject(NzNotificationService);
@@ -174,7 +175,7 @@ export class CurriculumNodeCardComponent {
   askSwitch(): void {
     if (!this.canEdit() || this.busy() || this.blocked()) return;
     this.confirming.set(true);
-    queueMicrotask(() => this.confirmButton()?.nativeElement.focus());
+    afterNextRender(() => this.confirmButton()?.nativeElement.focus(), { injector: this.injector });
   }
 
   cancelSwitch(): void {
