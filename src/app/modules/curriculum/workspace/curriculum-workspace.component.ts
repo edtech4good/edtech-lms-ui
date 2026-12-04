@@ -87,7 +87,7 @@ export class CurriculumWorkspaceComponent {
     this.read = this.service.curriculumtree(id, new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true)).subscribe({
       next: (res: unknown) => {
         const list = (res as { data?: ApiCurriculum[] } | null)?.data;
-        const found = Array.isArray(list) ? list.find((c) => c.curriculumid === id) ?? list[0] : undefined;
+        const found = Array.isArray(list) ? list.find((c) => c.curriculumid === id) : undefined;
         if (!found) {
           this.state.set('notfound');
           return;

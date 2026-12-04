@@ -115,6 +115,8 @@ class Central {
   trees: Record<string, unknown> = { 'c-co': company(), 'c-sc': school() };
   treeReads: string[] = [];
   forced: Answer | null = null;
+  /** When set, a tree read is answered with this node whatever id was asked for. */
+  wrongNode: unknown = null;
   unknown: string[] = [];
 
   async handle(route: Route): Promise<void> {
@@ -126,6 +128,7 @@ class Central {
     if (req.method() === 'GET' && tree) {
       this.treeReads.push(tree[1]);
       if (this.forced) return reply(json(this.forced.status, this.forced.body));
+      if (this.wrongNode) return reply(json(200, { error: false, data: [this.wrongNode] }));
       const found = this.trees[tree[1]];
       return found ? reply(json(200, { error: false, data: [found] })) : reply(json(404, { error: true, errormessage: 'not found' }));
     }
@@ -179,6 +182,7 @@ async function signedIn(page: Page, central: Central, permissions: string[] = PE
 
 const notices = (page: Page) => page.locator('.ant-notification-notice');
 const rows = (page: Page) => page.locator('[data-testid="tree-row"]');
+const names = (page: Page) => page.locator('[data-testid="tree-row-name"]');
 const rowNames = (page: Page) => page.locator('[data-testid="tree-row-name"]').allInnerTexts();
 const rowFor = (page: Page, key: string) => page.locator(`[data-testid="tree-row"][data-key="${key}"]`);
 const crumbs = (page: Page) => page.getByRole('navigation', { name: 'Breadcrumb' });
@@ -222,6 +226,8 @@ test.describe('the Curricula workspace', () => {
     for (const gone of ['ផ្លូវសិក្សាតែមួយ', 'ផ្លូវសិក្សាដែលបានលុប', 'ម៉ូឌុលដែលបានលុប', 'មេរៀនដែលបានលុប', 'ម៉ូឌុលក្នុងផ្លូវលុប', 'មេរៀនក្រោមម៉ូឌុលលុប']) expect(body).not.toContain(gone);
     await expect(page.locator('[data-tier="grade"]')).toHaveCount(0);
     await expect(page.getByTestId('tree-row').first()).toHaveAttribute('aria-selected', 'true');
+    // the name "Curriculum structure" is on the tree alone, not also on a wrapper
+    await expect(page.locator('[aria-label="Curriculum structure"]')).toHaveCount(1);
     await expect(rowFor(page, 'quiz:m-1').locator('.meta')).toHaveText('4 questions');
   });
 
@@ -275,14 +281,14 @@ test.describe('the Curricula workspace', () => {
   test('the filter shows matches with the rows above them, says No matches, and clears', async ({ page }) => {
     await openWorkspace(page, 'c-co');
     await page.getByTestId('tree-filter').fill('ទីពីរ');
-    expect(await rowNames(page)).toEqual([COMPANY_NAME, 'ម៉ូឌុលទីពីរ']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីពីរ']);
     await page.getByTestId('tree-filter').fill('GIVING');
     await expect(page.getByTestId('tree-no-matches')).toHaveText('No matches');
     await expect(rows(page)).toHaveCount(0);
     await page.getByTestId('tree-filter').fill('module QUIZ');
-    expect(await rowNames(page)).toEqual([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'Module quiz']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'Module quiz']);
     await page.getByTestId('tree-filter').fill('មតិ');
-    expect(await rowNames(page)).toEqual([COMPANY_NAME, 'ម៉ូឌុលទីពីរ', 'ការផ្តល់មតិ']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីពីរ', 'ការផ្តល់មតិ']);
     await page.getByTestId('tree-filter-clear').click();
     await expect(page.getByTestId('tree-filter')).toHaveValue('');
     await expect(rows(page)).toHaveCount(9);
@@ -292,11 +298,11 @@ test.describe('the Curricula workspace', () => {
   test('Collapse all closes everything under the curriculum; a caret opens one row', async ({ page }) => {
     await openWorkspace(page, 'c-co');
     await page.getByTestId('tree-collapse-all').click();
-    expect(await rowNames(page)).toEqual([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
     await expect(rowFor(page, 'level:m-1')).toHaveAttribute('aria-expanded', 'false');
     await expect(rowFor(page, 'level:m-3')).not.toHaveAttribute('aria-expanded', /.*/);
     await rowFor(page, 'level:m-1').locator('.caret').click();
-    expect(await rowNames(page)).toEqual([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ការស្វាគមន៍អតិថិជន', 'ការស្តាប់ដោយយកចិត្តទុកដាក់', 'Module quiz', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ការស្វាគមន៍អតិថិជន', 'ការស្តាប់ដោយយកចិត្តទុកដាក់', 'Module quiz', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co$/);
   });
 
@@ -308,8 +314,11 @@ test.describe('the Curricula workspace', () => {
     const open = await page.locator('app-curriculum-tree').boundingBox();
     expect(open!.width).toBeGreaterThan(300);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll with the tree open').toBe(true);
+    await expect(page.getByTestId('tree-hide')).toHaveAttribute('aria-expanded', 'true');
     await page.getByTestId('tree-hide').click();
     await expect(page.getByTestId('tree-show')).toBeVisible();
+    await expect(page.getByTestId('tree-show'), 'focus moves to the button that replaced the one clicked').toBeFocused();
+    await expect(page.getByTestId('tree-show')).toHaveAttribute('aria-expanded', 'false');
     await expect(tree).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('lms.admin.curriculumWorkspace.treePanel'))).toBe('closed');
     await expect.poll(async () => (await page.locator('app-curriculum-tree').boundingBox())!.width).toBeLessThan(80);
@@ -320,6 +329,7 @@ test.describe('the Curricula workspace', () => {
     await expect(tree).toHaveCount(0);
     await page.getByTestId('tree-show').click();
     await expect(tree).toBeVisible();
+    await expect(page.getByTestId('tree-hide'), 'and back again').toBeFocused();
     await page.reload();
     await expect(tree).toBeVisible();
     await expect(page.getByTestId('tree-show')).toHaveCount(0);
@@ -415,9 +425,28 @@ test.describe('the Curricula workspace', () => {
     await expect(page.getByRole('alert')).toHaveCount(1);
     expect(await notices(page).count(), 'no second message from the interceptor').toBe(0);
     expect(central.treeReads).toEqual(['nope']);
-    await expect(crumbs(page)).not.toContainText('nope');
     await page.getByTestId('workspace-back').click();
     await expect(page).toHaveURL(/\/curriculum\/index$/);
+  });
+
+  test('going from a loaded curriculum to one that is not there: the breadcrumb drops the name and reads exactly Content, Curricula', async ({ page }) => {
+    await openWorkspace(page, 'c-co');
+    await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', COMPANY_NAME]);
+    await page.evaluate(() => {
+      window.history.pushState({}, '', '/curriculum/workspace/nope');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByTestId('workspace-error')).toBeVisible();
+    await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula']);
+    await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
+  });
+
+  test('an answer that holds no node with the id asked for is not found, not another curriculum', async ({ page }) => {
+    central.wrongNode = school();
+    await page.goto('/curriculum/workspace/c-co');
+    await expect(page.getByTestId('workspace-error-text')).toHaveText('This curriculum was not found. It may have been deleted, or it may belong to another organisation.');
+    await expect(page.getByTestId('workspace-title')).toHaveCount(0);
+    await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula']);
   });
 
   test('another failure (a 500) is the in-page message with Try again, and no notice; Try again reads the tree again', async ({ page }) => {

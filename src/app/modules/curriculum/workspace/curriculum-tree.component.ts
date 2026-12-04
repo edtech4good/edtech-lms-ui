@@ -53,6 +53,7 @@ function writePanelOpen(open: boolean): void {
 })
 export class CurriculumTreeComponent {
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly root = input.required<TreeNode>();
   readonly labels = input.required<TierLabels>();
@@ -84,9 +85,14 @@ export class CurriculumTreeComponent {
   readonly tileOf = (row: ViewRow) => (row.node.tier === 'curriculum' ? initialsOf(row.node.name) : row.node.tier === 'quiz' ? 'Q' : String(row.node.position));
   readonly words = (s: NodeState) => stateWords(s);
 
+  /** Opening or closing destroys the button that was focused, so focus goes to the other one. */
   setOpen(open: boolean): void {
     this.open.set(open);
     writePanelOpen(open);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>(open ? '[data-testid="tree-hide"]' : '[data-testid="tree-show"]')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   onFilter(value: string): void {

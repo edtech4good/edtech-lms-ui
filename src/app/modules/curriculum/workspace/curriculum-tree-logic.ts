@@ -22,7 +22,7 @@ export interface ApiLabels {
   hideSingleItemTiers?: boolean;
 }
 interface ApiRow {
-  isdeleted?: boolean;
+  isdeleted?: boolean | number | string;
   state?: string;
 }
 export interface ApiLesson extends ApiRow {
@@ -119,7 +119,10 @@ const isOff = (status: unknown): boolean => status === false || status === 0 || 
 
 const stateOf = (value: unknown): NodeState => (value === 'published' || value === 'changed' ? value : 'never');
 
-const live = <T extends { isdeleted?: boolean }>(rows: T[] | undefined): T[] => (rows ?? []).filter((r) => r.isdeleted !== true);
+/** A flag as the API may send it: true, 1 or '1' all mean set (the same reading as `isOff`). */
+const isSet = (flag: unknown): boolean => flag === true || flag === 1 || flag === '1';
+
+const live = <T extends { isdeleted?: boolean | number | string }>(rows: T[] | undefined): T[] => (rows ?? []).filter((r) => !isSet(r.isdeleted));
 
 /** A stable sort by an order column; rows with no number keep their place after the numbered ones. */
 function inOrder<T>(rows: T[], order: (row: T) => number | undefined): T[] {
@@ -271,17 +274,15 @@ export function activationRoute(node: TreeNode): string[] | null {
   }
 }
 
-/** One or two letters for the curriculum's tile: the first letter (grapheme) of its first two words. */
+/** One letter for the curriculum's tile: the first grapheme cluster of its name (a Khmer cluster stays whole). */
 export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
-  const first = (w: string): string => {
-    const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
-    if (Segmenter) {
-      for (const part of new Segmenter(undefined, { granularity: 'grapheme' }).segment(w)) return part.segment;
-    }
-    return Array.from(w)[0] ?? '';
-  };
-  return words.map(first).join('').toUpperCase();
+  const trimmed = name.trim();
+  if (trimmed === '') return '';
+  const Segmenter = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
+  if (Segmenter) {
+    for (const part of new Segmenter(undefined, { granularity: 'grapheme' }).segment(trimmed)) return part.segment.toUpperCase();
+  }
+  return (Array.from(trimmed)[0] ?? '').toUpperCase();
 }
 
 // ---- Rows on screen: expansion and the filter --------------------------------------------------------
@@ -315,10 +316,10 @@ export function collapseAll(root: TreeNode): Set<string> {
   return root.children.length > 0 ? new Set([root.key]) : new Set();
 }
 
-/** Case-insensitive substring on the name. Khmer has no case, so it matches by substring as it is written. */
+/** Case-insensitive substring on the name, both sides in NFC (so a decomposed é matches é). Khmer has no case: substring as written. */
 export function matches(name: string, filter: string): boolean {
-  const needle = filter.trim().toLowerCase();
-  return needle !== '' && name.toLowerCase().includes(needle);
+  const needle = filter.trim().normalize('NFC').toLowerCase();
+  return needle !== '' && name.normalize('NFC').toLowerCase().includes(needle);
 }
 
 /**

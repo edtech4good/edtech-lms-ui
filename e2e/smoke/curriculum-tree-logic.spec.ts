@@ -76,6 +76,17 @@ test.describe('buildTree', () => {
     expect(keys).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3']);
   });
 
+  test('a row deleted as 1 or "1" is left out like one deleted as true', async () => {
+    const c = curriculum({ labels: { hideSingleItemTiers: false, ...KM_LABELS } });
+    c.grades![0].levels![0].lessons![0].isdeleted = 1;
+    c.grades![0].levels![1].isdeleted = '1';
+    c.grades!.push(grade('g2', 'កម្មវិធីលុប', 2, [], { isdeleted: 1 }));
+    expect(keysOf(buildTree(c))).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s2', 'quiz:l1']);
+    // 0 and '0' are not deleted
+    c.grades![0].levels![1].isdeleted = 0;
+    expect(keysOf(buildTree(c))).toContain('level:l2');
+  });
+
   test('a deleted level with questions in its quiz draws no quiz row', async () => {
     const c = curriculum({ labels: { hideSingleItemTiers: false, ...KM_LABELS } });
     c.grades![0].levels![0].isdeleted = true;
@@ -195,12 +206,12 @@ test.describe('activation and tiles', () => {
     expect(activationRoute(l.children[2])).toEqual(['/level', 'quiz', 'l1']);
   });
 
-  test('initials are the first grapheme of the first two words, Khmer clusters kept whole', async () => {
-    expect(initialsOf('Customer care basics')).toBe('CC');
+  test('the initial is the first grapheme of the name, a Khmer cluster kept whole', async () => {
+    expect(initialsOf('Customer care basics')).toBe('C');
     expect(initialsOf('leadership')).toBe('L');
     expect(initialsOf('  ')).toBe('');
-    // a Khmer word's first cluster (base consonant, subscript, vowel) is kept whole, not cut to a bare consonant
-    expect(initialsOf('ស្រីមុំ ថ្មី')).toBe('ស្រីថ្មី');
+    // base consonant, subscript and vowel stay together, not cut to a bare consonant
+    expect(initialsOf('ស្រីមុំ ថ្មី')).toBe('ស្រី');
   });
 });
 
@@ -233,6 +244,15 @@ test.describe('filter, expansion', () => {
     expect(matches('Giving Feedback', 'feedBACK')).toBe(true);
     expect(matches('Giving Feedback', ' ')).toBe(false);
     expect(keys(visibleRows(r, new Set(), 'feedback', labelsOf(latin)))).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s1']);
+  });
+
+  test('the filter compares in NFC: a decomposed Latin name matches a composed query and the other way round', async () => {
+    const decomposed = 'Cafe\u0301 service'; // e + combining acute
+    const composed = 'Caf\u00e9';
+    expect(matches(decomposed, composed)).toBe(true);
+    expect(matches('Caf\u00e9 service', 'Cafe\u0301')).toBe(true);
+    expect(matches(decomposed, 'CAFÉ')).toBe(true);
+    expect(matches(decomposed, 'cafe ')).toBe(false);
   });
 
   test('a Khmer filter matches by substring and shows the match with its ancestors open, even when collapsed', async () => {

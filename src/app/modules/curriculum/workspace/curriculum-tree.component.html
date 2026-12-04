@@ -1,8 +1,8 @@
 @if (open()) {
-  <section class="panel" aria-label="Curriculum structure">
+  <section class="panel">
     <header class="panel-head">
       <h2>Structure</h2>
-      <button type="button" class="icon-btn quiet" aria-label="Hide structure" title="Hide structure" data-testid="tree-hide" (click)="setOpen(false)">
+      <button type="button" class="icon-btn quiet" aria-label="Hide structure" title="Hide structure" aria-expanded="true" data-testid="tree-hide" (click)="setOpen(false)">
         <app-ws-icon name="panelHide" [size]="18" />
       </button>
     </header>
@@ -96,7 +96,7 @@
   </section>
 } @else {
   <div class="strip">
-    <button type="button" class="icon-btn" aria-label="Show structure" title="Show structure" data-testid="tree-show" (click)="setOpen(true)">
+    <button type="button" class="icon-btn" aria-label="Show structure" title="Show structure" aria-expanded="false" data-testid="tree-show" (click)="setOpen(true)">
       <app-ws-icon name="panelShow" [size]="18" />
     </button>
     <span class="strip-label" aria-hidden="true">Structure</span>
