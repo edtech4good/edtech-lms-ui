@@ -322,15 +322,14 @@ export const SHELL_GROUPS: ShellNavGroup[] = [
     ],
   },
   group('content', 'Content', 'content', [
-    // TEMPORARY: the Curricula workspace will replace these five screens with one
-    // entry. Until then Curricula expands in place, like Administration.
-    expander('curricula', 'Curricula', 'curricula', [
-      link('curriculum', 'Curriculum list', '/curriculum/index', ['view_curriculum']),
-      link('grade', 'Grades', '/grade/index', ['view_grade']),
-      link('level', 'Levels', '/level/index', ['view_level']),
-      link('lesson', 'Lessons', '/lesson/index', ['view_lesson']),
-      link('map', 'Map', '/map/index', ['view_map']),
-    ]),
+    // One entry for the Curricula workspace. It stays the current page on the old Grades, Levels, Lessons and Map screens
+    // (their routes remain until the workspace replaces them), and it is offered to anyone who held any of those entries.
+    item(
+      'curricula',
+      link('curriculum', 'Curricula', '/curriculum/index', ['view_curriculum', 'view_grade', 'view_level', 'view_lesson', 'view_map'], {
+        match: ['/curriculum', '/grade', '/level', '/lesson', '/map'],
+      }),
+    ),
     item('questions', link('question', 'Questions', '/question/index', ['view_question'])),
     item('media', link('document', 'Media', '/document/index', ['view_document'])),
     item(

@@ -108,21 +108,12 @@
 
               <a
                 nz-button
+                nzType="primary"
                 nzSize="small"
-                style="margin-right: 12px"
                 data-testid="open-row"
                 [routerLink]="['/curriculum', 'workspace', data.curriculumid]"
                 [attr.aria-label]="'Open ' + data.curriculumname"
                 >Open</a
-              >
-
-              <a
-                nz-button
-                [routerLink]="['/curriculum', 'update', data.curriculumid]"
-                nzType="primary"
-                nzSize="small"
-                *ngxPermissionsOnly="['update_curriculum']"
-                >Edit</a
               >
             </td>
           </tr>
@@ -130,7 +121,7 @@
       </nz-table>
     </nz-card>
     <ng-template #extraTemplate>
-      <app-create-action link="/curriculum/create" *ngxPermissionsOnly="['create_curriculum']"></app-create-action>
+      <app-create-action [link]="null" (activated)="openNew()" *ngxPermissionsOnly="['create_curriculum']"></app-create-action>
       <!-- Whoever holds sync_content (an Admin or Organisation Admin, for their own organisation) or the platform account
            (superadmin) re-pushes the published set; the tooltip is on a wrapper because the popconfirm already owns the
            button's overlay. -->
@@ -176,5 +167,8 @@
     </nz-dropdown-menu>
   </div>
 </div>
+@if (showNew()) {
+  <app-new-curriculum-modal *ngxPermissionsOnly="['create_curriculum']" (closed)="closeNew()"></app-new-curriculum-modal>
+}
 <app-publish-drawer (published)="onPublished($event)" (missing)="onMissing()"></app-publish-drawer>
 <ng-template #totalTemplate> Total : {{ total }} </ng-template>

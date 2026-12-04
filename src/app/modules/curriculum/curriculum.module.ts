@@ -4,24 +4,20 @@ import { NgxPermissionsModule } from 'ngx-permissions';
 import { PublicationPillComponent } from 'src/app/shared/publication/publication-pill.component';
 import { PublishDrawerComponent } from 'src/app/shared/publication/publish-drawer.component';
 import { SharedModule } from 'src/app/shared/shared.module';
-import { CurriculumCreateComponent } from './curriculum-create/curriculum-create.component';
 import { CurriculumIndexComponent } from './curriculum-index/curriculum-index.component';
-import { CurriculumRecognitionSectionComponent } from './curriculum-recognition-section.component';
 import { CurriculumRoutingModule } from './curriculum-routing.module';
-import { CurriculumUpdateComponent } from './curriculum-update/curriculum-update.component';
+import { NewCurriculumModalComponent } from './workspace/new-curriculum-modal.component';
 
 @NgModule({
   declarations: [
     CurriculumIndexComponent,
-    CurriculumCreateComponent,
-    CurriculumUpdateComponent,
   ],
   imports: [
     CommonModule,
     SharedModule,
     PublicationPillComponent,
     PublishDrawerComponent,
-    CurriculumRecognitionSectionComponent,
+    NewCurriculumModalComponent,
     // NgxPermissionsModule.forChild(),
     CurriculumRoutingModule,
   ],

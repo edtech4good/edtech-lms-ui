@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, map } from 'rxjs';
-import { FAILURES_SHOWN_BY_CALLER, FIELD_ERRORS_INLINE } from 'src/app/interceptors/error-context';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { IPaging } from 'src/app/models/IPaging';
 import { CoreService } from 'src/app/services/core.service';
 import { Recognition } from 'src/app/modules/curriculum/curriculum-recognition';
@@ -85,20 +85,7 @@ export class CurriculumService {
     );
   }
 
-  /** `recognition` carries only the tiers named; a 400 on one is shown beside its select, so the interceptor does not toast it. */
-  update(curriculum: any, recognition: Partial<Recognition> = {}) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}curriculum/${curriculum.curriculumid}`,
-      {
-        curriculumname: curriculum.curriculumname,
-        curriculumdescription: curriculum.curriculumdescription,
-        countryid: curriculum.countryid,
-        subjectid: curriculum.subjectid,
-        ...recognition,
-      },
-      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FIELD_ERRORS_INLINE, true) }
-    );
-  }
+  /** `recognition` carries only the tiers named. A refusal is the interceptor's one notice with the API's reason. */
   create(curriculumname: string, curriculumdescription: string, countryid: [string], subjectid: string, recognition: Partial<Recognition> = {}) {
     return this.http.post(
       `${this.coreService.CORE_API()}curriculum/create`,
@@ -109,14 +96,22 @@ export class CurriculumService {
         subjectid,
         ...recognition,
       },
-      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FIELD_ERRORS_INLINE, true) }
-    );
-  }
-  get(curriculumid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}curriculum/${curriculumid}`,
       this.coreService.jsonhttpOptions
     );
+  }
+  /** `context` lets a screen that words its own failure (the workspace's settings card) opt out of the interceptor's notices. */
+  get(curriculumid: string, context?: HttpContext) {
+    return this.http.get(
+      `${this.coreService.CORE_API()}curriculum/${curriculumid}`,
+      context ? { ...this.coreService.jsonhttpOptions, context } : this.coreService.jsonhttpOptions
+    );
+  }
+
+  /**
+   * Changes only the fields named (PATCH). A refusal is the interceptor's one notice (the API's own reason), so the caller adds none.
+   */
+  patch(curriculumid: string, body: Record<string, unknown>) {
+    return this.http.patch(`${this.coreService.CORE_API()}curriculum/${curriculumid}`, body, this.coreService.jsonhttpOptions);
   }
   getByCountryid(countryid: string) {
     return this.http.get(
