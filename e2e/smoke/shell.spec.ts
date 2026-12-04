@@ -41,7 +41,7 @@ async function panelWidth(): Promise<number> {
   return Math.round(box?.width ?? -1);
 }
 
-/** Open an expander (Curricula / Administration) if it is closed. */
+/** Open an expander (Administration) if it is closed. */
 async function ensureOpen(name: string): Promise<void> {
   const expander = nav.getByRole('button', { name, exact: true });
   if ((await expander.getAttribute('aria-expanded')) !== 'true') {
@@ -101,6 +101,7 @@ test('every link navigates and becomes the one current page', async () => {
   const top: Array<[string, RegExp]> = [
     ['Home', /\/dashboard\/index$/],
     ['Organisations', /\/organisation$/],
+    ['Curricula', /\/curriculum\/index$/],
     ['Questions', /\/question\/index(\?|$)/],
     ['Media', /\/document\/index$/],
     ['Assessments', /\/baseline-curriculum\/index$/],
@@ -112,11 +113,6 @@ test('every link navigates and becomes the one current page', async () => {
     ['Reports', /\/report$/],
   ];
   const sub: Array<[string, string, RegExp]> = [
-    ['Curricula', 'Curriculum list', /\/curriculum\/index$/],
-    ['Curricula', 'Grades', /\/grade\/index$/],
-    ['Curricula', 'Levels', /\/level\/index$/],
-    ['Curricula', 'Lessons', /\/lesson\/index$/],
-    ['Curricula', 'Map', /\/map\/index$/],
     ['Administration', 'Staff accounts', /\/user\/index$/],
     ['Administration', 'Roles', /\/role-perm\/index$/],
     ['Administration', 'Subjects', /\/subject\/index$/],
@@ -154,29 +150,21 @@ test('a child page keeps its parent active and shows the breadcrumb', async () =
   await page.goto('/lesson/index');
   const crumbs = page.locator('nav[aria-label="Breadcrumb"] li');
   await expect(crumbs).toHaveText(['Content', 'Lessons']);
+  // The Grades, Levels, Lessons and Map screens have no menu entry of their own: Curricula is the current item.
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Curricula');
+  await expect(nav.getByRole('link', { name: 'Lessons', exact: true })).toHaveCount(0);
 
   // The demo seed has lessons; open the first one's Quiz page.
   await page.locator('main a[href*="/lesson/quiz/"]').first().click();
   await expect(page).toHaveURL(/\/lesson\/quiz\//);
 
-  // Still "Lessons", the only current item, and Curricula stays open around it.
-  await expect(nav.locator('[aria-current="page"]')).toHaveText('Lessons');
-  await expect(nav.getByRole('button', { name: 'Curricula', exact: true })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
+  // Still Curricula, and the only current item.
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Curricula');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 
   // Content > Lessons > Quiz; the middle crumb links back to the list.
   await expect(crumbs).toHaveText(['Content', 'Lessons', 'Quiz']);
   await expect(page.locator('nav[aria-label="Breadcrumb"] a')).toHaveAttribute('href', '/lesson/index');
-
-  // Close the sub-list: its current child is out of sight, so the expander
-  // itself becomes the one current item.
-  const curricula = nav.getByRole('button', { name: 'Curricula', exact: true });
-  await curricula.click();
-  await expect(curricula).toHaveAttribute('aria-expanded', 'false');
-  await expect(curricula).toHaveAttribute('aria-current', 'page');
-  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 });
 
 test('the collapsed rail persists across a reload', async () => {
@@ -345,11 +333,8 @@ test.describe('shell, signed in as a role-limited user', () => {
   // menu's permissions cannot quietly rewrite what this test expects.
   const LINKS: Array<{ label: string; keys: string[]; parent?: string }> = [
     { label: 'Organisations', keys: ['view_organisation'] },
-    { label: 'Curriculum list', keys: ['view_curriculum'], parent: 'Curricula' },
-    { label: 'Grades', keys: ['view_grade'], parent: 'Curricula' },
-    { label: 'Levels', keys: ['view_level'], parent: 'Curricula' },
-    { label: 'Lessons', keys: ['view_lesson'], parent: 'Curricula' },
-    { label: 'Map', keys: ['view_map'], parent: 'Curricula' },
+    // One entry for the Curricula workspace; it is offered to anyone who held any of the five old entries.
+    { label: 'Curricula', keys: ['view_curriculum', 'view_grade', 'view_level', 'view_lesson', 'view_map'] },
     { label: 'Questions', keys: ['view_question'] },
     { label: 'Media', keys: ['view_document'] },
     { label: 'Assessments', keys: ['view_baseline-endline'] },
@@ -379,8 +364,8 @@ test.describe('shell, signed in as a role-limited user', () => {
       });
       const held = new Set(jwtClaims(token).permissions as string[]);
 
-      // Open both expanders (when present) so every child is in the DOM.
-      for (const parent of ['Curricula', 'Administration']) {
+      // Open the expander (when present) so every child is in the DOM.
+      for (const parent of ['Administration']) {
         const button = side.getByRole('button', { name: parent, exact: true });
         if ((await button.count()) && (await button.getAttribute('aria-expanded')) !== 'true') await button.click();
       }
@@ -426,7 +411,7 @@ test.describe('shell, signed in as a role-limited user', () => {
       for (const label of ['Platform', 'Content', 'People', 'Reports and settings']) {
         await expect(side.getByText(label, { exact: true })).toHaveCount(0);
       }
-      await expect(side.getByRole('button', { name: 'Curricula', exact: true })).toHaveCount(0);
+      await expect(side.getByRole('link', { name: 'Curricula', exact: true })).toHaveCount(0);
       await expect(side.getByRole('button', { name: 'Administration', exact: true })).toHaveCount(0);
       await expect(side.getByRole('link')).toHaveCount(1);
     } finally {

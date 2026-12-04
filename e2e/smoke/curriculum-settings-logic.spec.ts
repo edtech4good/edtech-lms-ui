@@ -3,6 +3,7 @@ import {
   SettingsValues,
   changedFields,
   changesWaiting,
+  conflictNotice,
   changesWaitingText,
   createRouteFor,
   emptyBody,
@@ -156,4 +157,13 @@ test.describe('the empty curriculum', () => {
     expect(emptyBody(company, 'level')).toBe('Start with a module, then add lessons inside it. You can publish once there is at least one lesson.');
     expect(emptyBody(tierLabels(undefined), 'grade')).toBe('Start with a grade. Inside it you add levels, and inside those, lessons. You can publish once there is at least one lesson.');
   });
+});
+
+test('conflictNotice words only a 409, with the API\'s sentence or a plain one', () => {
+  expect(conflictNotice(409, { errormessage: 'That curriculum already exists.' })).toBe('That curriculum already exists.');
+  expect(conflictNotice(409, {})).toBe('That curriculum already exists.');
+  expect(conflictNotice(409, null)).toBe('That curriculum already exists.');
+  expect(conflictNotice(400, { errormessage: 'x' })).toBeNull();
+  expect(conflictNotice(500, undefined)).toBeNull();
+  expect(conflictNotice(undefined, undefined)).toBeNull();
 });

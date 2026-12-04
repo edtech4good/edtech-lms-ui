@@ -1,12 +1,14 @@
 import { A11yModule } from '@angular/cdk/a11y';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { first } from 'rxjs/operators';
 import { CurriculumService } from 'src/app/services/curriculum.service';
 import { OrganisationService } from '../../organisation/organisation.service';
 import { recognitionDefaultsFor, recognitionToCreate } from '../curriculum-recognition';
 import { CountriesFieldComponent } from './countries-field.component';
-import { SettingsErrors, validateSettings } from './curriculum-settings-logic';
+import { SettingsErrors, conflictNotice, validateSettings } from './curriculum-settings-logic';
 import { SubjectPickerComponent } from './subject-picker.component';
 
 /**
@@ -27,6 +29,7 @@ export class NewCurriculumModalComponent {
   private readonly service = inject(CurriculumService);
   private readonly organisations = inject(OrganisationService);
   private readonly router = inject(Router);
+  private readonly notification = inject(NzNotificationService);
 
   readonly closed = output<void>();
 
@@ -72,7 +75,12 @@ export class NewCurriculumModalComponent {
           this.closed.emit();
           if (id) void this.router.navigate(['/curriculum', 'workspace', id]);
         },
-        error: () => this.saving.set(false),
+        // a 400 or 403 is the interceptor's notice; a 409 (a taken name) it has no words for, so it is said here
+        error: (e: HttpErrorResponse) => {
+          this.saving.set(false);
+          const said = conflictNotice(e.status, e.error);
+          if (said) this.notification.create('error', 'Error', said);
+        },
       });
   }
 

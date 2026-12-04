@@ -173,3 +173,16 @@ export function emptyBody(labels: TierLabels, tier: 'grade' | 'level'): string {
 
 /** True when the tree holds nothing under the curriculum. */
 export const isEmptyTree = (root: TreeNode): boolean => root.children.length === 0;
+
+// ---- Refusals the interceptor does not word ---------------------------------------------------------
+
+/**
+ * A duplicate curriculum name is central's 409 ALREADY_EXISTS ("That curriculum already exists."), which the error interceptor
+ * has no notice for; the caller says it. Returns the API's sentence for a 409 (a generic one when it sent none), null for any
+ * other status (those are the interceptor's).
+ */
+export function conflictNotice(status: number | undefined, body: unknown): string | null {
+  if (status !== 409) return null;
+  const said = typeof body === 'object' && body !== null ? (body as { errormessage?: unknown }).errormessage : undefined;
+  return typeof said === 'string' && said.trim() !== '' ? said.trim() : 'That curriculum already exists.';
+}

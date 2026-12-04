@@ -263,6 +263,19 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(save(page)).toBeEnabled();
   });
 
+  test('a taken name is central\'s 409: one notice with its sentence, nothing saved, the form keeps what was typed', async ({ page }) => {
+    central.patchAnswer = { status: 409, body: { error: true, code: 'ALREADY_EXISTS', errormessage: 'That curriculum already exists.' } };
+    await open(page, 'c-full');
+    await page.getByTestId('settings-name').fill(NAME2);
+    await save(page).click();
+    await expect(notices(page)).toHaveCount(1);
+    await expect(notices(page)).toContainText('That curriculum already exists.');
+    await settled(page);
+    expect(await notices(page).count(), 'one notice, not two').toBe(1);
+    await expect(page.getByTestId('settings-name')).toHaveValue(NAME2);
+    await expect(save(page)).toBeEnabled();
+  });
+
   test('a name with special characters is refused before anything is sent; Discard puts the fields back', async ({ page }) => {
     await open(page, 'c-full');
     await page.getByTestId('settings-name').fill('Skills & more');
@@ -481,6 +494,22 @@ test.describe('the new-curriculum form, the old routes and the menu', () => {
     expect(await notices(page).count()).toBe(1);
     await expect(dialog(page)).toBeVisible();
     await expect(page.getByTestId('new-name')).toHaveValue(NAME2);
+  });
+
+  test('a taken name on create is one notice with the API\'s sentence and the form stays open', async ({ page }) => {
+    central.createAnswer = { status: 409, body: { error: true, code: 'ALREADY_EXISTS', errormessage: 'That curriculum already exists.' } };
+    await page.goto('/curriculum/index');
+    await create(page).click();
+    await page.getByTestId('new-name').fill(NAME2);
+    await page.getByTestId('subject-input').fill('Design');
+    await page.getByTestId('subject-option').first().click();
+    await page.getByTestId('country-option').first().locator('input').check();
+    await page.getByTestId('new-curriculum-create').click();
+    await expect(notices(page)).toHaveCount(1);
+    await expect(notices(page)).toContainText('That curriculum already exists.');
+    await settled(page);
+    expect(await notices(page).count()).toBe(1);
+    await expect(dialog(page)).toBeVisible();
   });
 
   test('Escape closes the form and focus goes back to the Create button; Tab stays inside the dialog', async ({ page }) => {

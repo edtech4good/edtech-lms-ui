@@ -1,4 +1,4 @@
-import { HttpContext } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, UntypedFormControl, UntypedFormGroup } from '@angular/forms';
@@ -11,7 +11,7 @@ import { TranslationsPanelComponent } from 'src/app/shared/translations/translat
 import { CurriculumRecognitionSectionComponent } from '../curriculum-recognition-section.component';
 import { storedRecognition } from '../curriculum-recognition';
 import { CountriesFieldComponent } from './countries-field.component';
-import { SettingsErrors, SettingsValues, changedFields, validateSettings } from './curriculum-settings-logic';
+import { SettingsErrors, SettingsValues, changedFields, conflictNotice, validateSettings } from './curriculum-settings-logic';
 import { SubjectPickerComponent } from './subject-picker.component';
 
 /**
@@ -153,8 +153,12 @@ export class CurriculumSettingsCardComponent {
         this.load(this.curriculumid());
         this.saved.emit();
       },
-      // The interceptor says the API's reason, once.
-      error: () => this.saving.set(false),
+      // The interceptor says the API's reason once (a 400, a 403); a 409 (a taken name) it has no words for, so it is said here.
+      error: (e: HttpErrorResponse) => {
+        this.saving.set(false);
+        const said = conflictNotice(e.status, e.error);
+        if (said) this.notification.create('error', 'Error', said);
+      },
     });
   }
 
