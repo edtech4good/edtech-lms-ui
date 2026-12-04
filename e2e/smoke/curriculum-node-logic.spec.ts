@@ -26,7 +26,7 @@ const level = (id: string, order: number, extra: Record<string, unknown> = {}) =
   lessons: [lesson(`${id}-s1`, 1)],
   ...extra,
 });
-const grade = (id: string, order: number, levels: unknown[], extra: Record<string, unknown> = {}) => ({
+const grade = (id: string, order: number, levels: any[], extra: Record<string, unknown> = {}) => ({
   gradeid: id,
   gradename: `ថ្នាក់ ${id}`,
   gradeorder: order,
