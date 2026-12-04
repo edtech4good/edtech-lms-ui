@@ -55,6 +55,11 @@ export class GradeService {
     );
   }
 
+  /** Changes only the fields named (PATCH). A refusal is the interceptor's one notice, so the caller adds none. */
+  patch(gradeid: string, body: Record<string, unknown>) {
+    return this.http.patch(`${this.coreService.CORE_API()}grade/${gradeid}`, body, this.coreService.jsonhttpOptions);
+  }
+
   update(grade: any) {
     return this.http.put(
       `${this.coreService.CORE_API()}grade/${grade.gradeid}`, {

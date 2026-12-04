@@ -36,6 +36,10 @@ export interface ApiLevel extends ApiRow {
   levelname: string;
   levelorder?: number;
   levelstatus?: boolean | number;
+  leveldescription?: string | null;
+  points?: number | null;
+  quiz_points?: number | null;
+  passing_points?: number | null;
   lessons?: ApiLesson[];
   levelquiz?: { questioncount?: number; activequestioncount?: number };
 }
@@ -44,6 +48,9 @@ export interface ApiGrade extends ApiRow {
   gradename: string;
   gradeorder?: number;
   gradestatus?: boolean | number;
+  gradedescription?: string | null;
+  points?: number | null;
+  passing_points?: number | null;
   levels?: ApiLevel[];
 }
 export interface ApiCurriculum extends ApiRow {
@@ -112,9 +119,23 @@ export interface TreeNode {
   off: boolean;
   /** A module quiz row: how many questions it holds. */
   questions?: number;
+  /** Grade and level rows: the stored description, and the points the API worked out and the pass mark set. */
+  description?: string;
+  points?: number | null;
+  passingPoints?: number | null;
+  /** Level rows only: the module quiz's own points. */
+  quizPoints?: number | null;
+  /** Level rows only: the grade it sits in (kept even when that grade tier is not drawn), its name and its points. */
+  gradeId?: string;
+  gradeName?: string;
+  gradePoints?: number | null;
+  /** The curriculum row only: the id of the single grade when the grade tier is not drawn (a later slice needs it). */
+  hiddenGradeId?: string;
   parentKey: string | null;
   children: TreeNode[];
 }
+
+const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 const isOff = (status: unknown): boolean => status === false || status === 0 || status === '0';
 
@@ -193,7 +214,7 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
     return lessons;
   };
 
-  const levelNodes = (levels: ApiLevel[] | undefined, parent: TreeNode): TreeNode[] =>
+  const levelNodes = (levels: ApiLevel[] | undefined, parent: TreeNode, grade: ApiGrade): TreeNode[] =>
     inOrder(live(levels), (l) => l.levelorder).map((level, i) => {
       const node: TreeNode = {
         key: `level:${level.levelid}`,
@@ -203,6 +224,13 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         position: i + 1,
         state: stateOf(level.state),
         off: isOff(level.levelstatus),
+        description: level.leveldescription ?? '',
+        points: num(level.points),
+        passingPoints: num(level.passing_points),
+        quizPoints: num(level.quiz_points),
+        gradeId: grade.gradeid,
+        gradeName: grade.gradename,
+        gradePoints: num(grade.points),
         parentKey: parent.key,
         children: [],
       };
@@ -212,7 +240,8 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
 
   const grades = inOrder(live(curriculum.grades), (g) => g.gradeorder);
   if (hidesGradeTier(curriculum)) {
-    root.children = levelNodes(grades[0].levels, root);
+    root.hiddenGradeId = grades[0].gradeid;
+    root.children = levelNodes(grades[0].levels, root, grades[0]);
   } else {
     root.children = grades.map((grade, i) => {
       const node: TreeNode = {
@@ -223,10 +252,13 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         position: i + 1,
         state: stateOf(grade.state),
         off: isOff(grade.gradestatus),
+        description: grade.gradedescription ?? '',
+        points: num(grade.points),
+        passingPoints: num(grade.passing_points),
         parentKey: root.key,
         children: [],
       };
-      node.children = levelNodes(grade.levels, node);
+      node.children = levelNodes(grade.levels, node, grade);
       return node;
     });
   }
