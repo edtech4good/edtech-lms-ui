@@ -284,19 +284,19 @@ test.describe('the Curricula workspace', () => {
     await expect(page.getByTestId('last-published')).toHaveText(`Last published ${PUBLISHED_DAY}`);
     await expect(page.getByTestId('settings-description')).toHaveValue('ជំនាញមូលដ្ឋានសម្រាប់បុគ្គលិកផ្នែកទំនាក់ទំនងអតិថិជន');
     await expect(page.getByTestId('settings-name')).toHaveValue(COMPANY_NAME);
-    // the children are the levels (the grade is hidden), each with a count, a state and an Open link to its old edit screen
+    // the children are the levels (the grade is hidden), each with a count, a state and an Open link that selects it
     await expect(page.locator('#children-h')).toContainText('Modules');
     await expect(page.getByTestId('child-name')).toHaveText(['ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
     await expect(page.getByTestId('child-count')).toHaveText(['2 Lessons + Module quiz', '2 Lessons', '0 Lessons']);
     await expect(page.getByTestId('child-state')).toHaveText(['Published', 'Changed since publish', 'Never published']);
     await expect(page.getByTestId('child-open')).toHaveCount(3);
-    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', '/level/update/m-1');
+    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=level%3Am-1$/);
     // a curriculum that was never published says so and has no last-published line
     await openWorkspace(page, 'c-sc');
     await expect(page.getByTestId('publication-pill')).toHaveText('Never published');
     await expect(page.getByTestId('last-published')).toHaveCount(0);
     await expect(page.getByTestId('settings-description')).toHaveValue('');
-    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', '/grade/update/g-a');
+    await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=grade%3Ag-a$/);
   });
 
   test('the filter shows matches with the rows above them, says No matches, and clears', async ({ page }) => {
@@ -400,11 +400,10 @@ test.describe('the Curricula workspace', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/level\/quiz\/m-1$/);
     await openWorkspace(page, 'c-sc');
+    // a grade or a module is selected in place (slice 2a); only a lesson or a quiz row still opens its old screen
     await rowFor(page, 'grade:g-b').click();
-    await expect(page).toHaveURL(/\/grade\/update\/g-b$/);
-    await openWorkspace(page, 'c-sc');
-    await page.getByTestId('child-open').nth(1).click();
-    await expect(page).toHaveURL(/\/grade\/update\/g-b$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-sc\?node=grade%3Ag-b$/);
+    await expect(rowFor(page, 'grade:g-b')).toHaveAttribute('aria-selected', 'true');
   });
 
   test('the breadcrumb shows Content, Curricula (a link to the list) and the curriculum name, and is the usual one on any other screen', async ({ page }) => {
