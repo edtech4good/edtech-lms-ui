@@ -1,5 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { first } from 'rxjs/operators';
 import { CurriculumService } from 'src/app/services/curriculum.service';
@@ -27,7 +27,6 @@ export class NewCurriculumModalComponent {
   private readonly service = inject(CurriculumService);
   private readonly organisations = inject(OrganisationService);
   private readonly router = inject(Router);
-  private readonly nameBox = viewChild.required<ElementRef<HTMLInputElement>>('nameBox');
 
   readonly closed = output<void>();
 
@@ -55,7 +54,6 @@ export class NewCurriculumModalComponent {
       .mine()
       .pipe(first())
       .subscribe({ next: (org) => this.preset.set(org ? org.organisationpreset : undefined), error: () => this.preset.set(undefined) });
-    afterNextRender(() => this.nameBox().nativeElement.focus());
   }
 
   create(): void {
