@@ -65,7 +65,7 @@ export class LevelService {
       this.coreService.jsonhttpOptions
     );
   }
-  create(levelname: string, leveldescription: string, gradeid: string, levelorder: number, quiz_points: number, passing_points: number) {
+  create(levelname: string, leveldescription: string | undefined, gradeid: string, levelorder: number, quiz_points: number, passing_points: number) {
     return this.http.post(
       `${this.coreService.CORE_API()}level/create`, {
       levelname,

@@ -5,7 +5,6 @@ import {
   changesWaiting,
   conflictNotice,
   changesWaitingText,
-  createRouteFor,
   emptyBody,
   filterSubjects,
   isEmptyTree,
@@ -144,11 +143,11 @@ test('changesWaiting sums every table of pending, and is null when there is noth
 test.describe('the empty curriculum', () => {
   test('the top tier is the grade, or the level when the single grade is hidden', () => {
     expect(topTier(cur([]))).toBe('grade');
-    expect(topTier(cur([], { hideSingleItemTiers: true }))).toBe('grade');
+    // an organisation that hides single tiers says "module" for none or one grade, and "grade" from two
+    expect(topTier(cur([], { hideSingleItemTiers: true }))).toBe('level');
+    expect(topTier(cur([grade('g1', []), grade('g2', [])], { hideSingleItemTiers: true }))).toBe('grade');
     expect(topTier(cur([grade('g', [])], { hideSingleItemTiers: true }))).toBe('level');
     expect(topTier(cur([grade('g', [])]))).toBe('grade');
-    expect(createRouteFor('grade')).toEqual(['/grade', 'create']);
-    expect(createRouteFor('level')).toEqual(['/level', 'create']);
   });
   test('isEmptyTree, and the words in the organisation\'s tier labels', () => {
     expect(isEmptyTree(buildTree(cur([])))).toBe(true);

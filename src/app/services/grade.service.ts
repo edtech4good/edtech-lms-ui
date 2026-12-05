@@ -74,7 +74,7 @@ export class GradeService {
       this.coreService.jsonhttpOptions
     );
   }
-  create(gradename: string, gradedescription: string, curriculumid: string, gradeorder: number, passing_points: number) {
+  create(gradename: string, gradedescription: string | undefined, curriculumid: string, gradeorder: number, passing_points: number) {
     return this.http.post(
       `${this.coreService.CORE_API()}grade/create`, {
       gradename,

@@ -62,17 +62,27 @@
         </header>
 
         @if (onNode()) {
-          <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" />
+          <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (openChild)="onBlockerChosen($event)" />
           <section class="card" aria-labelledby="children-h" data-testid="node-children">
-            <h2 id="children-h">
-              {{ kidsHeading() }} <span class="count">· {{ kids().length }}</span>
-            </h2>
+            <div class="card-head">
+              <h2 id="children-h">
+                {{ kidsHeading() }} <span class="count">· {{ kidsCount() }}</span>
+              </h2>
+              @if (adders().get(sel.key); as words) {
+                <button type="button" class="btn small" [disabled]="refreshing()" (click)="openAdd(sel.key, 'header')" data-testid="add-header">{{ words }}</button>
+              }
+            </div>
+            @if (adding(); as a) {
+              @if (a.origin === 'header' && a.parentKey === sel.key) {
+                <app-curriculum-add-row [label]="addFormLabel()" idSuffix="header" [busy]="addBusy()" [locked]="refreshing()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
+              }
+            }
             @if (kids().length === 0) {
               <p class="description" data-testid="children-empty">Nothing here yet.</p>
             } @else {
               <ul class="children">
                 @for (child of kids(); track child.key) {
-                  <li class="child" [attr.data-key]="child.key" data-testid="child-row">
+                  <li class="child" [attr.data-key]="child.key" tabindex="-1" data-testid="child-row">
                     <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ tileOf(child) }}</span>
                     <div class="child-text">
                       <span class="child-name" data-testid="child-name">{{ nameOf(child) }}</span>
@@ -100,21 +110,38 @@
             <h2 id="empty-h">This {{ rootWord() }} is empty</h2>
             <p class="description" data-testid="empty-body">{{ emptyText() }}</p>
             <div class="empty-actions">
-              <a class="btn big primary" [routerLink]="addRoute()" data-testid="empty-add" *ngxPermissionsOnly="['create_' + tierOnTop()]">{{ addLabel() }}</a>
+              @if (addLabel(); as words) {
+                <button type="button" class="btn big primary" [disabled]="refreshing()" (click)="openAdd(top.key, 'empty')" data-testid="empty-add">{{ words }}</button>
+              }
               <button type="button" class="btn big" (click)="focusSettings()" data-testid="empty-settings">Curriculum settings</button>
             </div>
+            @if (adding(); as a) {
+              @if (a.origin === 'empty') {
+                <app-curriculum-add-row [label]="addFormLabel()" idSuffix="empty" [busy]="addBusy()" [locked]="refreshing()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
+              }
+            }
           </section>
         } @else {
         <section class="card" aria-labelledby="children-h">
-          <h2 id="children-h">
-            {{ childrenHeading() }} <span class="count">· {{ children().length }}</span>
-          </h2>
+          <div class="card-head">
+            <h2 id="children-h">
+              {{ childrenHeading() }} <span class="count">· {{ children().length }}</span>
+            </h2>
+            @if (adders().get(top.key); as words) {
+              <button type="button" class="btn small" [disabled]="refreshing()" (click)="openAdd(top.key, 'header')" data-testid="add-header">{{ words }}</button>
+            }
+          </div>
+          @if (adding(); as a) {
+            @if (a.origin === 'header' && a.parentKey === top.key) {
+              <app-curriculum-add-row [label]="addFormLabel()" idSuffix="header" [busy]="addBusy()" [locked]="refreshing()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
+            }
+          }
           @if (children().length === 0) {
             <p class="description" data-testid="children-empty">Nothing here yet.</p>
           } @else {
             <ul class="children">
               @for (child of children(); track child.key) {
-                <li class="child" [attr.data-key]="child.key" data-testid="child-row">
+                <li class="child" [attr.data-key]="child.key" tabindex="-1" data-testid="child-row">
                   <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ child.position }}</span>
                   <div class="child-text">
                     <span class="child-name" data-testid="child-name">{{ child.name }}</span>
@@ -130,7 +157,19 @@
         }
         }
       </div>
-      <app-curriculum-tree [root]="top" [labels]="labels()" [selectedKey]="selectedKey()" (activate)="openNode($event)" />
+      <app-curriculum-tree
+        [root]="top"
+        [labels]="labels()"
+        [selectedKey]="selectedKey()"
+        [adders]="adders()"
+        [addForm]="treeAddForm()"
+        [addBusy]="addBusy()"
+        [addLocked]="refreshing()"
+        (activate)="openNode($event)"
+        (addOpen)="openAdd($event, 'tree')"
+        (addSubmit)="submitAdd($event)"
+        (addCancel)="cancelAdd()"
+      />
     </div>
     <app-publish-drawer (published)="onPublished()" (missing)="onMissing()" />
   }

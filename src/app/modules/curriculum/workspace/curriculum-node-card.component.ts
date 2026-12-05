@@ -5,6 +5,7 @@ import { NgxPermissionsService } from 'ngx-permissions';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { firstValueFrom } from 'rxjs';
+import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
 import { GradeService } from 'src/app/services/grade.service';
 import { LevelService } from 'src/app/services/level.service';
 import {
@@ -18,6 +19,7 @@ import {
   wouldBeWorthZero,
   zeroPointsReason,
 } from 'src/app/shared/curriculum/module-switch';
+import { deletedText } from './curriculum-add-logic';
 import { conflictNotice } from './curriculum-settings-logic';
 import {
   NodeErrors,
@@ -43,7 +45,7 @@ import { TierLabels, TreeNode } from './curriculum-tree-logic';
 @Component({
   selector: 'app-curriculum-node-card',
   standalone: true,
-  imports: [FormsModule, NzSwitchModule],
+  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-node-card.component.html',
   styleUrl: './curriculum-node-card.component.less',
@@ -58,6 +60,7 @@ export class CurriculumNodeCardComponent {
   private readonly saveButton = viewChild<ElementRef<HTMLButtonElement>>('saveButton');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
   private readonly switchHost = viewChild<ElementRef<HTMLElement>>('switchHost');
+  private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
 
   readonly node = input.required<TreeNode>();
   readonly labels = input.required<TierLabels>();
@@ -65,10 +68,18 @@ export class CurriculumNodeCardComponent {
   readonly locked = input(false);
   /** A change went through: the page reads the tree again. */
   readonly changed = output<void>();
+  /** The node was deleted: the key of its parent, which the page selects. */
+  readonly deleted = output<string>();
+  /** A link in the blocked-delete dialog was pressed: the page selects that node or opens its screen. */
+  readonly openChild = output<TreeNode>();
 
   readonly tier = computed<NodeTier>(() => (this.node().tier === 'level' ? 'level' : 'grade'));
   readonly tierWord = computed(() => this.labels()[this.tier()].one);
   readonly canEdit = signal(false);
+  readonly canDelete = signal(false);
+  /** Which delete dialog is open: it reads the node's children when it opens, so a module with lessons never sends a call. */
+  readonly deleting = signal(false);
+  readonly deleteBusy = signal(false);
   readonly saving = signal(false);
   readonly switching = signal(false);
   readonly confirming = signal(false);
@@ -130,6 +141,9 @@ export class CurriculumNodeCardComponent {
         this.shownKey = n.key;
         this.canEdit.set(false);
         void this.permissions.hasPermission([n.tier === 'level' ? 'update_level' : 'update_grade']).then((ok) => this.canEdit.set(ok));
+        this.canDelete.set(false);
+        void this.permissions.hasPermission([n.tier === 'level' ? 'delete_level' : 'delete_grade']).then((ok) => this.canDelete.set(ok));
+        this.deleting.set(false);
         // A re-read of the same node (after a publish, say) must not wipe what is being typed: the fields keep the person's
         // values and are compared with what is now stored. A different node, or a form with nothing typed, starts from the store.
         const stored = valuesOf(n);
@@ -211,6 +225,42 @@ export class CurriculumNodeCardComponent {
         queueMicrotask(() => this.saveButton()?.nativeElement.focus({ preventScroll: true }));
         const said = conflictNotice(e.status, e.error, `That ${this.tierWord().toLowerCase()} already exists.`);
         if (said) this.notification.create('error', 'Error', said);
+      },
+    });
+  }
+
+  // ---- delete
+  readonly deleteBlockedByEdits = computed(() => this.dirty());
+  readonly deleteName = computed(() => `Delete ${this.tierWord().toLowerCase()}`);
+
+  askDelete(): void {
+    if (!this.canDelete() || this.busy() || this.deleteBlockedByEdits()) return;
+    this.deleting.set(true);
+  }
+
+  closeDelete(): void {
+    if (this.deleteBusy()) return;
+    this.deleting.set(false);
+    setTimeout(() => this.deleteButton()?.nativeElement.focus(), 0);
+  }
+
+  confirmDelete(): void {
+    if (this.deleteBusy()) return;
+    const n = this.node();
+    const parent = n.parentKey ?? '';
+    this.deleteBusy.set(true);
+    const call = n.tier === 'level' ? this.levels.delete(n.id) : this.grades.delete(n.id);
+    call.subscribe({
+      next: () => {
+        this.deleteBusy.set(false);
+        this.deleting.set(false);
+        this.notification.create('success', 'Success', deletedText(n.name));
+        this.deleted.emit(parent);
+      },
+      // a refusal (a 400 from central, such as the grade-points rule) is the interceptor's one notice; nothing changed
+      error: () => {
+        this.deleteBusy.set(false);
+        this.closeDelete();
       },
     });
   }

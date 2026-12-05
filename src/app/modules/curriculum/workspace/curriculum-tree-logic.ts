@@ -8,7 +8,7 @@
  */
 
 export type NodeState = 'published' | 'changed' | 'never';
-export type Tier = 'curriculum' | 'grade' | 'level' | 'quiz' | 'lesson';
+export type Tier = 'curriculum' | 'grade' | 'level' | 'quiz' | 'lesson' | 'add';
 type LabelledTier = 'curriculum' | 'grade' | 'level' | 'lesson';
 
 // ---- What the API answers (the parts the workspace reads) --------------------------------------------
@@ -114,6 +114,8 @@ export interface TreeNode {
   name: string;
   /** Position among its visible siblings, from 1; 0 for the curriculum. */
   position: number;
+  /** The stored order column (`gradeorder`, `levelorder`, `lessonorder`), which a new sibling goes after; absent when the row has none. */
+  order?: number;
   state: NodeState;
   /** Switched off: learners do not see it once published. */
   off: boolean;
@@ -138,6 +140,8 @@ export interface TreeNode {
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
+const numOrUndef = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
 const isOff = (status: unknown): boolean => status === false || status === 0 || status === '0';
 
 const stateOf = (value: unknown): NodeState => (value === 'published' || value === 'changed' ? value : 'never');
@@ -159,9 +163,12 @@ function inOrder<T>(rows: T[], order: (row: T) => number | undefined): T[] {
     .map((x) => x.row);
 }
 
+/** How many grades the curriculum has that are not deleted. */
+export const liveGradeCount = (curriculum: ApiCurriculum): number => live(curriculum.grades).length;
+
 /** True when the grade tier is not drawn: the curriculum's organisation hides single-item tiers and one grade is live. */
 export function hidesGradeTier(curriculum: ApiCurriculum): boolean {
-  return curriculum.labels?.hideSingleItemTiers === true && live(curriculum.grades).length === 1;
+  return curriculum.labels?.hideSingleItemTiers === true && liveGradeCount(curriculum) === 1;
 }
 
 /**
@@ -191,6 +198,7 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         tier: 'lesson',
         name: lesson.lessonname,
         position: i + 1,
+        order: numOrUndef(lesson.lessonorder),
         state: stateOf(lesson.state),
         off: isOff(lesson.lessonstatus),
         parentKey: parent.key,
@@ -223,6 +231,7 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         tier: 'level',
         name: level.levelname,
         position: i + 1,
+        order: numOrUndef(level.levelorder),
         state: stateOf(level.state),
         off: isOff(level.levelstatus),
         description: level.leveldescription ?? '',
@@ -252,6 +261,7 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         tier: 'grade',
         name: grade.gradename,
         position: i + 1,
+        order: numOrUndef(grade.gradeorder),
         state: stateOf(grade.state),
         off: isOff(grade.gradestatus),
         description: grade.gradedescription ?? '',
@@ -265,6 +275,25 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
     });
   }
   return root;
+}
+
+/**
+ * A copy of the tree with an "Add" row as the last child of each parent in `adders` (parent key → the row's words, such as
+ * "+ Add module"); under a module it goes before the quiz row. Add rows are plain nodes of the tier `add`, so rows, keys and the
+ * roving focus treat them like any other, and `visibleRows` leaves them out while a filter is applied.
+ */
+export function withAddRows(root: TreeNode, adders: ReadonlyMap<string, string>): TreeNode {
+  const copy = (node: TreeNode): TreeNode => {
+    const kids = node.children.map(copy);
+    const words = adders.get(node.key);
+    if (words !== undefined) {
+      const add: TreeNode = { key: `add:${node.key}`, id: node.id, tier: 'add', name: words, position: 0, state: 'never', off: false, parentKey: node.key, children: [] };
+      const quiz = kids.findIndex((k) => k.tier === 'quiz');
+      kids.splice(quiz < 0 ? kids.length : quiz, 0, add);
+    }
+    return { ...node, children: kids };
+  };
+  return copy(root);
 }
 
 /** The text of a row (a quiz row has no stored name): a quiz row is "<level label, one> quiz". */
@@ -377,7 +406,7 @@ export function visibleRows(root: TreeNode, expanded: ReadonlySet<string>, filte
   const keeps = new Map<string, boolean>();
   const keep = (node: TreeNode): boolean => {
     const below = node.children.map(keep).some(Boolean);
-    const yes = matches(nodeName(node, labels), needle) || below;
+    const yes = (node.tier !== 'add' && matches(nodeName(node, labels), needle)) || below;
     keeps.set(node.key, yes);
     return yes;
   };

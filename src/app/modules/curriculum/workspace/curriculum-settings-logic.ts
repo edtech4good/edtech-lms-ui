@@ -1,6 +1,6 @@
 import type { PublicationOverview } from '../../../shared/publication/publication.model';
 import { RECOGNITION_FIELDS, RecognitionField } from '../curriculum-recognition';
-import { ApiCurriculum, TierLabels, TreeNode, hidesGradeTier } from './curriculum-tree-logic';
+import { ApiCurriculum, TierLabels, TreeNode, liveGradeCount } from './curriculum-tree-logic';
 
 /**
  * The Curricula workspace's settings, publish button and new-curriculum rules as plain functions (no Angular), so they are
@@ -154,13 +154,13 @@ export const changesWaitingText = (n: number): string => `${n} ${n === 1 ? 'chan
 
 // ---- The empty curriculum ----------------------------------------------------------------------------
 
-/** The top tier a new curriculum starts with: the grade, or the level when the single grade is hidden. */
+/**
+ * The top tier a curriculum gets new rows in: the grade, or the level when the organisation hides single tiers and the
+ * curriculum has no more than one grade (none yet included: the grade is then made behind the scenes with the first level).
+ */
 export function topTier(curriculum: ApiCurriculum): 'grade' | 'level' {
-  return hidesGradeTier(curriculum) ? 'level' : 'grade';
+  return curriculum.labels?.hideSingleItemTiers === true && liveGradeCount(curriculum) <= 1 ? 'level' : 'grade';
 }
-
-/** The old create screen of a tier, until the next slice replaces it. */
-export const createRouteFor = (tier: 'grade' | 'level'): string[] => (tier === 'level' ? ['/level', 'create'] : ['/grade', 'create']);
 
 const lower = (s: string): string => s.toLowerCase();
 

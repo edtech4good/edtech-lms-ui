@@ -1,17 +1,23 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { NgxPermissionsModule } from 'ngx-permissions';
-import { Subscription } from 'rxjs';
+import { NgxPermissionsModule, NgxPermissionsService } from 'ngx-permissions';
+import { NzNotificationService } from 'ng-zorro-antd/notification';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CurriculumService } from 'src/app/services/curriculum.service';
+import { GradeService } from 'src/app/services/grade.service';
+import { LessonService } from 'src/app/services/lesson.service';
+import { LevelService } from 'src/app/services/level.service';
 import { OwnedByComponent } from 'src/app/shared/owner/owned-by.component';
 import { PublishDrawerComponent } from 'src/app/shared/publication/publish-drawer.component';
 import { PublicationOverview } from 'src/app/shared/publication/publication.model';
 import { PublicationPillComponent } from 'src/app/shared/publication/publication-pill.component';
 import { pillDate, pillOf } from 'src/app/shared/publication/publication.model';
 import { ShellCrumbOverrideService } from '../../shell/shell-crumb-override.service';
+import { CurriculumAddRowComponent } from './curriculum-add-row.component';
+import { AddPlan, AddTier, addPlanFor, addRowsFor, addedText, createdId, nameLabel } from './curriculum-add-logic';
 import { CurriculumNodeCardComponent } from './curriculum-node-card.component';
 import { NODE_PARAM, breadcrumbFor, isSelectable, paramFor, findNode, resolveSelection } from './curriculum-node-logic';
 import { CurriculumSettingsCardComponent } from './curriculum-settings-card.component';
@@ -20,10 +26,10 @@ import {
   PUBLISH_BLOCKED_REASON,
   changesWaiting,
   changesWaitingText,
-  createRouteFor,
   emptyBody,
   isEmptyTree,
   publishReady,
+  conflictNotice,
   topTier,
 } from './curriculum-settings-logic';
 import { CurriculumTreeComponent } from './curriculum-tree.component';
@@ -40,6 +46,12 @@ import {
   tierLabels,
 } from './curriculum-tree-logic';
 
+/** Focus the card of whatever node is selected next. */
+const ANY_NODE = '*';
+
+/** A create answered without the id of the row it made, so the next call cannot be made. */
+class AddAnswerError extends Error {}
+
 /* A missing curriculum, or one of another organisation, is answered 400 (the tree read's validator); 404 is treated the same. */
 export const NOT_FOUND_TEXT = 'This curriculum was not found. It may have been deleted, or it may belong to another organisation.';
 export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the connection and try again.';
@@ -52,7 +64,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, WorkspaceIconComponent],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, WorkspaceIconComponent, CurriculumAddRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -62,13 +74,24 @@ export class CurriculumWorkspaceComponent {
   private readonly router = inject(Router);
   private readonly service = inject(CurriculumService);
   private readonly crumbs = inject(ShellCrumbOverrideService);
+  private readonly grades = inject(GradeService);
+  private readonly levels = inject(LevelService);
+  private readonly lessons = inject(LessonService);
+  private readonly notification = inject(NzNotificationService);
+  private readonly permissions = inject(NgxPermissionsService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tree = viewChild(CurriculumTreeComponent);
 
   private readonly drawer = viewChild(PublishDrawerComponent);
   private readonly card = viewChild(CurriculumSettingsCardComponent);
   private readonly nodeCard = viewChild(CurriculumNodeCardComponent);
   private readonly injector = inject(Injector);
-  /** "Open" on a child row was pressed: when the selection arrives, focus goes to that node's card heading. */
-  private focusCardOnSelect = false;
+  /**
+   * Where focus goes once the selection arrives: the key of the node whose card heading takes it, or ANY for whatever is selected
+   * next. A new node is named by key: until the tree has been read again the key is unknown and the selection falls back to the
+   * curriculum, and that passing change must not use the request up.
+   */
+  private focusCardOnSelect: string | null = null;
 
   /** `?node=`: which node is selected; absent means the curriculum. */
   private readonly nodeParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
@@ -109,6 +132,11 @@ export class CurriculumWorkspaceComponent {
   readonly nodeStateWords = computed(() => stateWords(this.selected()?.state ?? 'never'));
   /** What the selected node holds: a grade's modules, a module's lessons then its quiz row. */
   readonly kids = computed(() => this.selected()?.children ?? []);
+  /** What the heading counts: a grade's modules, a module's lessons (its quiz row is listed but is not a lesson). */
+  readonly kidsCount = computed(() => {
+    const n = this.selected();
+    return n !== null && n.tier === 'level' ? this.kids().filter((k) => k.tier === 'lesson').length : this.kids().length;
+  });
   readonly kidsHeading = computed(() => {
     const n = this.selected();
     const labels = this.labels();
@@ -152,8 +180,35 @@ export class CurriculumWorkspaceComponent {
     const c = this.curriculum();
     return c === null ? 'grade' : topTier(c);
   });
-  readonly addRoute = computed(() => createRouteFor(this.tierOnTop()));
-  readonly addLabel = computed(() => `+ Add ${this.labels()[this.tierOnTop()].one.toLowerCase()}`);
+
+  // ---- Add
+  /** What the person may create (create_grade, create_level, create_lesson). */
+  readonly canCreate = signal<Record<AddTier, boolean>>({ grade: false, level: false, lesson: false });
+  /** The rows that get a "+ Add", by parent key, with their words. */
+  readonly adders = computed<ReadonlyMap<string, string>>(() => {
+    const r = this.root();
+    return r === null ? new Map() : addRowsFor(r, this.tierOnTop(), this.canCreate(), this.labels());
+  });
+  /** The Add that is open as a name field, the parent it adds under and which control opened it. */
+  readonly adding = signal<{ parentKey: string; origin: 'tree' | 'header' | 'empty' } | null>(null);
+  readonly addBusy = signal(false);
+  /** A grade made first for a module of a curriculum with none, whose module then failed: the retry reuses it. */
+  private madeGradeId: string | null = null;
+  private addTierOf(parentKey: string): AddTier | null {
+    const r = this.root();
+    const parent = r === null ? null : findNode(r, parentKey);
+    return parent === null ? null : (addPlanFor(r as TreeNode, parent, this.tierOnTop(), this.madeGradeId)?.tier ?? null);
+  }
+  readonly addFormLabel = computed(() => {
+    const a = this.adding();
+    const tier = a === null ? null : this.addTierOf(a.parentKey);
+    return tier === null ? '' : nameLabel(tier, this.labels());
+  });
+  readonly treeAddForm = computed(() => {
+    const a = this.adding();
+    return a !== null && a.origin === 'tree' ? { parentKey: a.parentKey, label: this.addFormLabel() } : null;
+  });
+  readonly addLabel = computed(() => this.adders().get(this.root()?.key ?? '') ?? '');
   readonly emptyText = computed(() => emptyBody(this.labels(), this.tierOnTop()));
   readonly rootWord = computed(() => this.labels().curriculum.one.toLowerCase());
 
@@ -164,13 +219,20 @@ export class CurriculumWorkspaceComponent {
       this.crumbs.clear(this);
     });
     effect(() => {
-      this.selectedKey();
+      const key = this.selectedKey();
       untracked(() => {
-        if (!this.focusCardOnSelect) return;
-        this.focusCardOnSelect = false;
-        afterNextRender(() => this.nodeCard()?.focusHeading(), { injector: this.injector });
+        // an Add opened from the middle belongs to the node that was selected then
+        const a = this.adding();
+        if (a !== null && a.origin !== 'tree' && a.parentKey !== key) this.adding.set(null);
+        const want = this.focusCardOnSelect;
+        if (want === null || (want !== ANY_NODE && want !== key)) return;
+        this.focusCardOnSelect = null;
+        afterNextRender(() => (this.onNode() ? this.nodeCard()?.focusHeading() : this.card()?.focusCard()), { injector: this.injector });
       });
     });
+    for (const tier of ['grade', 'level', 'lesson'] as const) {
+      void this.permissions.hasPermission([`create_${tier}`]).then((ok) => this.canCreate.update((c) => ({ ...c, [tier]: ok })));
+    }
     effect(() => {
       const c = this.curriculum();
       const r = this.root();
@@ -195,17 +257,21 @@ export class CurriculumWorkspaceComponent {
     this.curriculum.set(null);
     this.overview.set(null);
     this.crumbs.clear(this);
+    this.focusCardOnSelect = null;
+    this.adding.set(null);
+    // a grade made by a failed try belongs to the curriculum it was made in
+    this.madeGradeId = null;
     this.readTree(id, false);
   }
 
   /** Reads the tree and the overview again without leaving the page (after a save or a publish). */
-  refresh(): void {
+  refresh(done?: () => void): void {
     this.refreshing.set(true);
     this.read?.unsubscribe();
-    this.readTree(this.current, true);
+    this.readTree(this.current, true, done);
   }
 
-  private readTree(id: string, silent: boolean): void {
+  private readTree(id: string, silent: boolean, done?: () => void): void {
     this.read = this.service.curriculumtree(id, new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true)).subscribe({
       next: (res: unknown) => {
         const list = (res as { data?: ApiCurriculum[] } | null)?.data;
@@ -218,6 +284,7 @@ export class CurriculumWorkspaceComponent {
         this.curriculum.set(found);
         this.state.set('ready');
         this.readOverview(id);
+        done?.();
       },
       error: (error: HttpErrorResponse) => {
         this.refreshing.set(false);
@@ -269,7 +336,7 @@ export class CurriculumWorkspaceComponent {
   /** What "Open" on a child row links to by query: a grade or module is selected in place. */
   /** Called by a child row's Open link that selects a node. */
   openedFromList(): void {
-    this.focusCardOnSelect = true;
+    this.focusCardOnSelect = ANY_NODE;
   }
   selectParam(node: TreeNode): { [NODE_PARAM]: string } {
     return { [NODE_PARAM]: node.key };
@@ -295,5 +362,115 @@ export class CurriculumWorkspaceComponent {
   }
   wordsOf(node: TreeNode): string {
     return stateWords(node.state);
+  }
+
+  // ---- Add: open, cancel, submit
+  openAdd(parentKey: string, origin: 'tree' | 'header' | 'empty'): void {
+    // the order of a new row comes from the tree: wait for a re-read to answer first
+    if (this.addBusy() || this.refreshing()) return;
+    this.adding.set({ parentKey, origin });
+  }
+
+  cancelAdd(): void {
+    const a = this.adding();
+    if (a === null || this.addBusy()) return;
+    this.adding.set(null);
+    const selector = a.origin === 'header' ? '[data-testid="add-header"]' : '[data-testid="empty-add"]';
+    afterNextRender(
+      () => {
+        if (a.origin === 'tree') this.tree()?.focusRow(`add:${a.parentKey}`);
+        else this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  async submitAdd(name: string): Promise<void> {
+    const a = this.adding();
+    const r = this.root();
+    if (a === null || r === null || this.addBusy() || this.refreshing()) return;
+    const parent = findNode(r, a.parentKey);
+    const plan = parent ? addPlanFor(r, parent, this.tierOnTop(), this.madeGradeId) : null;
+    if (plan === null) return;
+    this.addBusy.set(true);
+    let step: AddTier = plan.tier;
+    let id: string | null = null;
+    try {
+      id = await this.create(plan, name, (t) => (step = t));
+    } catch (error) {
+      this.addBusy.set(false);
+      if (error instanceof AddAnswerError) {
+        this.notification.create('error', 'Error', `The ${this.labels()[plan.tier].one.toLowerCase()} could not be added. Try again.`);
+        // The grade exists though its id did not come back: read the tree again, so the curriculum's single grade is found as the
+        // hidden grade and a retry puts the module in it rather than making a second grade.
+        this.refresh();
+        return;
+      }
+      // The interceptor says a 400 or 403 once; a taken name (409) it has no words for.
+      const said = conflictNotice((error as HttpErrorResponse)?.status, (error as HttpErrorResponse)?.error, `That ${this.labels()[step].one.toLowerCase()} already exists.`);
+      if (said) this.notification.create('error', 'Error', said);
+      // The grade made first stays; the tree is read again so the next try finds it as the hidden grade.
+      if (this.madeGradeId !== null && plan.gradeFirst) this.refresh();
+      return;
+    }
+    this.madeGradeId = null;
+    this.addBusy.set(false);
+    this.adding.set(null);
+    this.notification.create('success', 'Success', addedText(name));
+    if (plan.tier === 'lesson') {
+      const module = parent as TreeNode;
+      if (this.selectedKey() !== module.key) void this.router.navigate([], { relativeTo: this.route, queryParams: { [NODE_PARAM]: module.key }, queryParamsHandling: 'merge' });
+      this.refresh(() => id !== null && this.focusRowWhenDrawn(`[data-testid="child-row"][data-key="lesson:${id}"]`, 40));
+      return;
+    }
+    if (id !== null) {
+      this.focusCardOnSelect = `${plan.tier}:${id}`;
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { [NODE_PARAM]: `${plan.tier}:${id}` }, queryParamsHandling: 'merge' });
+    }
+    this.refresh();
+  }
+
+  /** The calls of one Add; `step` says which of the two (grade first, then module) a failure belongs to. */
+  private async create(plan: AddPlan, name: string, step: (t: AddTier) => void): Promise<string | null> {
+    if (plan.tier === 'grade') {
+      return createdId(await firstValueFrom(this.grades.create(name, undefined, plan.curriculumId, plan.order, 0)), 'gradeid');
+    }
+    if (plan.tier === 'level') {
+      let gradeId = plan.gradeId;
+      if (plan.gradeFirst) {
+        step('grade');
+        gradeId = createdId(await firstValueFrom(this.grades.create(plan.gradeFirstName, undefined, plan.curriculumId, 1, 0)), 'gradeid');
+        if (gradeId === null) throw new AddAnswerError();
+        this.madeGradeId = gradeId;
+        step('level');
+      }
+      return createdId(await firstValueFrom(this.levels.create(name, undefined, gradeId as string, plan.order, 100, 0)), 'levelid');
+    }
+    return createdId(await firstValueFrom(this.lessons.create(name, undefined, plan.levelId as string, plan.order)), 'lessonid');
+  }
+
+  /** Focuses the element once it is drawn (the re-read and the selection take a few frames). */
+  private focusRowWhenDrawn(selector: string, tries: number): void {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(selector);
+    if (el) {
+      el.focus();
+      return;
+    }
+    if (tries > 0) requestAnimationFrame(() => this.focusRowWhenDrawn(selector, tries - 1));
+  }
+
+  // ---- Delete
+  /** A grade or module was deleted: its parent is selected, its heading focused, and the tree read again. */
+  onDeleted(parentKey: string): void {
+    const r = this.root();
+    if (r === null) return;
+    this.focusCardOnSelect = parentKey;
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { [NODE_PARAM]: paramFor(r, parentKey) }, queryParamsHandling: 'merge' });
+    this.refresh();
+  }
+
+  /** A link in the blocked-delete dialog: a grade or module is selected with focus on its card; a lesson opens its own screen. */
+  onBlockerChosen(node: TreeNode): void {
+    if (isSelectable(node)) this.focusCardOnSelect = ANY_NODE;
   }
 }

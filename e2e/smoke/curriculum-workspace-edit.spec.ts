@@ -526,7 +526,12 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(page.getByTestId('not-visible')).toHaveText("Learners can't see this programme yet");
     await expect(page.getByTestId('publication-pill')).toHaveText('Never published');
     await expect(page.getByTestId('empty-add')).toHaveText('+ Add track');
-    await expect(page.getByTestId('empty-add')).toHaveAttribute('href', '/grade/create');
+    // the add opens a name field in the card, not the old create screen
+    await page.getByTestId('empty-add').click();
+    await expect(page.getByLabel('Track name', { exact: true }).and(page.locator('input'))).toBeFocused();
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-empty$/);
+    await page.getByTestId('add-cancel').click();
+    await expect(page.getByTestId('empty-add')).toBeFocused();
     await expect(page.getByTestId('publish-curriculum')).toBeDisabled();
     await expect(page.locator('#children-h')).toHaveCount(0);
     await page.getByTestId('empty-settings').click();
@@ -536,7 +541,8 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
   test('an empty curriculum whose single grade is hidden offers to add a level, not a grade', async ({ page }) => {
     await open(page, 'c-hidden-empty');
     await expect(page.getByTestId('empty-add')).toHaveText('+ Add module');
-    await expect(page.getByTestId('empty-add')).toHaveAttribute('href', '/level/create');
+    await page.getByTestId('empty-add').click();
+    await expect(page.getByLabel('Module name', { exact: true }).and(page.locator('input'))).toBeFocused();
     await expect(page.getByTestId('empty-body')).toHaveText('Start with a module, then add lessons inside it. You can publish once there is at least one lesson.');
   });
 
