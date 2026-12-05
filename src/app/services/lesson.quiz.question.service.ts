@@ -1,7 +1,13 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CoreService } from 'src/app/services/core.service';
 
+/**
+ * The question links of a lesson's quiz as the lesson page edits them: add a bank question, switch a link on or off, take one
+ * out, and save the whole order in one call. Adding and the read that finds a quiz's lesson say every failure through their
+ * caller; the others are the interceptor's one notice.
+ */
 @Injectable({
   providedIn: 'root'
 })
@@ -11,24 +17,19 @@ export class LessonQuizQuestionService {
     private readonly http: HttpClient,
     private readonly coreService: CoreService,
   ) { }
+
+  /** A quiz's question links, each with the lesson it is in: the old quiz address reads it to find the lesson. The caller says every failure. */
   getquizquestion(lessonquizid: string) {
-    return this.http.get(
+    return this.http.get<{ data?: Array<{ lessonid?: string }> }>(
       `${this.coreService.CORE_API()}lesson/quiz/question/${lessonquizid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-
-  reorderquizquestion(lessonquizquestionid: string, lessonquizquestionorder: number) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}lesson/quiz/question/order/${lessonquizquestionid}/${lessonquizquestionorder}`,
-      this.coreService.jsonhttpOptions
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
     );
   }
 
   activatequizquestion(lessonquizquestionid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/quiz/question/activate/${lessonquizquestionid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -36,6 +37,7 @@ export class LessonQuizQuestionService {
   deactivatequizquestion(lessonquizquestionid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/quiz/question/deactivate/${lessonquizquestionid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -47,10 +49,17 @@ export class LessonQuizQuestionService {
     );
   }
 
-  addquizquestion(lessonid: string, questionid: string, order: number) {
+  /** Saves the quiz's links in this order: the list holds every link of the quiz once. A refusal is the interceptor's one notice. */
+  reorder(lessonquizid: string, lessonquizquestionids: string[]) {
+    return this.http.put(`${this.coreService.CORE_API()}lesson/quiz/question/reorder/${lessonquizid}`, { lessonquizquestionids }, this.coreService.jsonhttpOptions);
+  }
+
+  /** Links a bank question to the quiz at this place. The caller says every failure (it names the question). */
+  addquizquestion(lessonquizid: string, questionid: string, order: number) {
     return this.http.post(
-      `${this.coreService.CORE_API()}lesson/quiz/question/${lessonid}/${questionid}/${order}`,
-      this.coreService.jsonhttpOptions
+      `${this.coreService.CORE_API()}lesson/quiz/question/${lessonquizid}/${questionid}/${order}`,
+      {},
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
     );
   }
 

@@ -121,14 +121,19 @@ export class MapIndexComponent implements OnInit {
           ]);
           break;
         case 'QUIZQUESTION':
-          this.router.navigate([
-            `lesson/quiz/question/${event.node?.origin.data.lessonquizid}`,
-          ]);
+          // a quiz is edited in its lesson's page; the row carries its lesson (the old address finds it from the quiz's questions)
+          this.router.navigate(
+            event.node?.origin.data.lessonid
+              ? [`lesson/update/${event.node.origin.data.lessonid}`]
+              : [`lesson/quiz/question/${event.node?.origin.data.lessonquizid}`],
+          );
           break;
         case 'PRACTICEQUESTION':
-          this.router.navigate([
-            `lesson/practice/question/${event.node?.origin.data.lessonpracticeid}`,
-          ]);
+          this.router.navigate(
+            event.node?.origin.data.lessonid
+              ? [`lesson/update/${event.node.origin.data.lessonid}`]
+              : [`lesson/practice/question/${event.node?.origin.data.lessonpracticeid}`],
+          );
           break;
         case 'LEARNING':
           this.router.navigate([

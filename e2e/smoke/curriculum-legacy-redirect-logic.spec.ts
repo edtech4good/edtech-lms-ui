@@ -3,7 +3,9 @@ import {
   LIST_URL,
   curriculumIdOfGrade,
   gradeIdOfLevel,
+  NO_LESSON_STATUS,
   legacyParam,
+  lessonIdOfLinks,
   lookupFailedText,
   workspaceTarget,
 } from '../../src/app/modules/curriculum/legacy-redirect-logic';
@@ -50,5 +52,23 @@ test.describe('the notice of a lookup that failed', () => {
   test('anything else says it could not be opened', () => {
     expect(lookupFailedText('level', 500)).toBe('That module could not be opened. Check the connection and try again.');
     expect(lookupFailedText('grade', undefined)).toBe('That grade could not be opened. Check the connection and try again.');
+  });
+});
+
+test.describe('the old Practice and Quiz question addresses', () => {
+  test('name the row, and the lesson is read from its question links', () => {
+    expect(legacyParam('practice')).toBe('lessonpracticeid');
+    expect(legacyParam('quiz')).toBe('lessonquizid');
+    expect(lessonIdOfLinks({ error: false, data: [{ lessonpracticequestionid: 'a', lessonid: 's1' }, { lessonid: 's1' }] })).toBe('s1');
+    expect(lessonIdOfLinks({ data: [{ lessonid: '' }, { lessonid: 's2' }] })).toBe('s2');
+  });
+  test('a practice or quiz with no link, or an answer that is not a list, has no lesson', () => {
+    for (const bad of [null, undefined, {}, { data: [] }, { data: {} }, { data: [{}] }, { data: [{ lessonid: 4 }] }, 'x']) expect(lessonIdOfLinks(bad)).toBeNull();
+  });
+  test('the notice says an empty one cannot be traced, and the others as for any row', () => {
+    expect(lookupFailedText('practice', NO_LESSON_STATUS)).toBe('That practice has no questions yet, so its lesson could not be found. Open the lesson from its curriculum.');
+    expect(lookupFailedText('quiz', NO_LESSON_STATUS)).toContain('That quiz has no questions yet');
+    expect(lookupFailedText('quiz', 404)).toBe('That quiz could not be found.');
+    expect(lookupFailedText('practice', 403)).toBe("You don't have access to that practice.");
   });
 });

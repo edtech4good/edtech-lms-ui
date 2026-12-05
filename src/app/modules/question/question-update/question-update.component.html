@@ -181,6 +181,8 @@
         </nz-card>
       </div>
     </div>
+    <p *ngIf="lesson" class="lesson-note" data-testid="question-lesson-note">{{ lessonNote }}</p>
+    <a *ngIf="lesson" nz-button [routerLink]="['/lesson', 'update', lesson]" style="float: left" data-testid="question-back-to-lesson">{{ backToLesson }}</a>
     <button
       nz-button
       style="float: right"
