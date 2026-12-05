@@ -489,11 +489,12 @@ test.describe('the workspace: a lesson', () => {
     await expect(practice.getByTestId('section-row-name')).toHaveText(['អនុវត្តមួយ', 'អនុវត្តពីរ']);
     await expect(practice.getByTestId('section-row-meta')).toHaveText(['2 questions', '0 questions']);
     await expect(practice.getByTestId('section-row-state')).toHaveText(['On', 'Off']);
-    await expect(page.getByTestId('section-learning').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/learning/s1');
     await expect(practice.getByTestId('section-edit')).toHaveAttribute('href', '/lesson/practice/s1');
     await expect(page.getByTestId('section-quiz').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/quiz/s1');
-    await expect(page.getByTestId('section-plan').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/teacher-plan/s1');
-    await expect(page.getByTestId('section-edit')).toHaveText(Array(4).fill('Edit in the old screen'));
+    // Learning and Teacher plan are edited in the page now: no link to an old screen
+    await expect(page.getByTestId('section-learning').getByTestId('section-edit')).toHaveCount(0);
+    await expect(page.getByTestId('section-plan').getByTestId('section-edit')).toHaveCount(0);
+    await expect(page.getByTestId('section-edit')).toHaveText(Array(2).fill('Edit in the old screen'));
     await expect(practice.getByTestId('section-row-edit').first()).toHaveAttribute('href', '/lesson/practice/question/s1-p1');
     await expect(practice.getByTestId('section-row-edit').nth(1)).toHaveAttribute('href', '/lesson/practice/question/s1-p2');
     await expect(page.getByTestId('section-quiz').getByTestId('section-row-edit')).toHaveAttribute('href', '/lesson/quiz/question/s1-z1');
@@ -506,10 +507,10 @@ test.describe('the workspace: a lesson', () => {
 
   test('the sections overview follows the selected lesson', async ({ page }) => {
     await open(page, '?node=lesson:s1');
-    await expect(page.getByTestId('section-learning').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/learning/s1');
+    await expect(page.getByTestId('section-practice').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/practice/s1');
     await rowFor(page, 'lesson:s3').click();
     await expect(page.getByTestId('workspace-title')).toHaveText(L3);
-    await expect(page.getByTestId('section-learning').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/learning/s3');
+    await expect(page.getByTestId('section-practice').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/practice/s3');
     await expect(page.getByTestId('lesson-name')).toHaveValue(L3);
   });
 
@@ -561,6 +562,23 @@ test.describe('the retired lesson list, create and edit addresses', () => {
     expect(lookups(central).map((c) => c.path)).toEqual(['/lesson/s3', '/level/m1', '/grade/g1']);
   });
 
+  for (const section of ['learning', 'teacher-plan']) {
+    test(`the retired /lesson/${section}/<id> screen goes to the lesson's page in the workspace`, async ({ page }) => {
+      await page.goto(`/lesson/${section}/s3`);
+      await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s3$/);
+      await expect(page.getByTestId('workspace-title')).toHaveText(L3);
+      await expect(rowFor(page, 'lesson:s3')).toHaveAttribute('aria-selected', 'true');
+      await settled(page);
+      expect(await notices(page).count()).toBe(0);
+    });
+    test(`an unknown lesson at /lesson/${section}/<id> goes to the list with one notice`, async ({ page }) => {
+      await page.goto(`/lesson/${section}/nope`);
+      await expect(page).toHaveURL(/\/curriculum\/index$/);
+      await expect(notices(page)).toHaveCount(1);
+      await expect(notices(page).first()).toContainText('That lesson could not be found.');
+    });
+  }
+
   test('an unknown lesson goes to the list with one notice', async ({ page }) => {
     await page.goto('/lesson/update/nope');
     await expect(page).toHaveURL(/\/curriculum\/index$/);
@@ -582,9 +600,9 @@ test.describe('the retired lesson list, create and edit addresses', () => {
     await expect(notices(page).last()).toContainText('That lesson could not be opened. Check the connection and try again.');
   });
 
-  test('the screens of a lesson\'s sections still open at their own addresses, under Curricula', async ({ page }) => {
-    await page.goto('/lesson/learning/s1');
-    await expect(page).toHaveURL(/\/lesson\/learning\/s1$/);
+  test('the practice and quiz screens still open at their own addresses, under Curricula', async ({ page }) => {
+    await page.goto('/lesson/practice/s1');
+    await expect(page).toHaveURL(/\/lesson\/practice\/s1$/);
     await expect(page.locator('nav[aria-label="Main"]').getByRole('link', { name: 'Curricula', exact: true })).toHaveAttribute('aria-current', 'page');
   });
 
