@@ -322,13 +322,11 @@ export function childSummary(node: TreeNode, labels: TierLabels): string {
   return '';
 }
 
-/** The old edit screen a node opens; null for the curriculum, which stays selected. */
+/** The old screen a node opens: only a module's quiz row has one; every other node is selected in place. */
 export function activationRoute(node: TreeNode): string[] | null {
   switch (node.tier) {
     case 'quiz':
       return ['/level', 'quiz', node.id];
-    case 'lesson':
-      return ['/lesson', 'update', node.id];
     default:
       return null;
   }
