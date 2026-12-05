@@ -371,20 +371,24 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   }
 
   /** Reads the lesson again after a write: the answer is handed up, and the section unlocks (a failed read says so once). */
-  private async reread(): Promise<void> {
+  private async reread(): Promise<ApiLessonContent | null> {
     this.working.set(true);
     try {
       const res = await firstValueFrom(this.lessons.content(this.content().lessonid));
       const data = res?.data as ApiLessonContent | undefined;
       this.orders.set({});
-      if (data && data.lessonid === this.content().lessonid) this.changed.emit(data);
-      else this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
+      if (data && data.lessonid === this.content().lessonid) {
+        this.changed.emit(data);
+        return data;
+      }
+      this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
     } catch {
       this.orders.set({});
       this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
     } finally {
       this.working.set(false);
     }
+    return null;
   }
 
   private readonly addSelector = (groupId: string | null, button: 'question-add' | 'question-new' = 'question-add'): string => (groupId === null ? `[data-testid="${button}"]` : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="${button}"]`);
@@ -517,10 +521,11 @@ export class CurriculumQuestionSectionComponent implements OnInit {
       }
       this.picker()?.switchToBank(out.search);
       if (groupMade) {
-        await this.reread();
+        const fresh = await this.reread();
         // central made the group but did not say its id: it is the lesson's only one now
-        if (groupId === '' && this.groups().length > 0) {
-          this.pickTarget = this.groups()[0].id;
+        const made = fresh ? groupsOf(fresh, this.kind()) : [];
+        if (groupId === '' && made.length > 0) {
+          this.pickTarget = made[0].id;
           this.held.set(new Set());
         }
       }
