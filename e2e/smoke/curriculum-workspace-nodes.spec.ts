@@ -193,6 +193,8 @@ const patches = (c: Central) => c.calls.filter((x) => x.method === 'PATCH');
 const shot = async (page: Page, name: string) => {
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
+    // every scroll container back to its top, so the card is shot from its heading
+    await page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }));
     await page.screenshot({ path: `${SHOTS}/${name}.png` });
   }
 };
