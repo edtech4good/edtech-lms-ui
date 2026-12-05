@@ -10,11 +10,14 @@ import {
   BANK_FAILED,
   BANK_PAGE_SIZE,
   BankQuestion,
-  NOTHING_MATCHES,
   QuestionKind,
   TYPE_OPTIONS,
   addButtonText,
   bankFilter,
+  emptyText,
+  hasNextPage,
+  isNarrowed,
+  pageLabel,
   offered,
   pageCount,
   pickerSubtitle,
@@ -70,7 +73,7 @@ import {
         } @else if (failed()) {
           <p class="note" role="alert" data-testid="qpicker-failed">{{ failedText }}</p>
         } @else if (rows().length === 0) {
-          <p class="note" data-testid="qpicker-empty">{{ nothing }}</p>
+          <p class="note" data-testid="qpicker-empty">{{ emptyMessage() }}</p>
         } @else {
           <ul class="list" data-testid="qpicker-list">
             @for (q of rows(); track q.questionid) {
@@ -92,8 +95,8 @@ import {
         }
         <div class="pages" data-testid="qpicker-pages">
           <button type="button" class="btn small" [attr.aria-disabled]="pageIndex() <= 1 || loading() ? 'true' : null" (click)="go(pageIndex() - 1)" data-testid="qpicker-prev">Previous</button>
-          <span data-testid="qpicker-page">Page {{ pageIndex() }} of {{ pages() }}</span>
-          <button type="button" class="btn small" [attr.aria-disabled]="pageIndex() >= pages() || loading() ? 'true' : null" (click)="go(pageIndex() + 1)" data-testid="qpicker-next">Next</button>
+          <span data-testid="qpicker-page">{{ pageText() }}</span>
+          <button type="button" class="btn small" [attr.aria-disabled]="!nextAllowed() || loading() ? 'true' : null" (click)="go(pageIndex() + 1)" data-testid="qpicker-next">Next</button>
         </div>
         <div class="footer">
           <span class="count" role="status" data-testid="qpicker-count">{{ countText() }}</span>
@@ -119,13 +122,14 @@ import {
       .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
       .row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 14px; cursor: pointer; box-shadow: inset 0 0 0 1.5px #eef1f8; }
       .row.on { box-shadow: inset 0 0 0 2px var(--color-action); }
-      .row.disabled { opacity: 0.6; cursor: not-allowed; }
+      .row.disabled { cursor: not-allowed; background: #f1f5f9; }
+      .row.disabled .name, .row.disabled .meta { color: #475569; }
       .check { margin-top: 8px; flex-shrink: 0; }
       .tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: #efeafc; color: #4b3aa8; font: 700 11px/36px var(--font-body); text-align: center; }
       .text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
       .name { font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
       .meta { font: 400 12px/1.7 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
-      .held { font: 600 12px/1.7 var(--font-body); color: #475569; }
+      .held { font: 600 12px/1.7 var(--font-body); color: #334155; }
       .pages { display: flex; align-items: center; justify-content: center; gap: 12px; font: 500 13px/1.5 var(--font-body); }
       .footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
       .count { margin-right: auto; font: 500 13px/1.5 var(--font-body); color: var(--color-text-2-dark); }
@@ -147,6 +151,8 @@ export class CurriculumQuestionPickerComponent {
   readonly existing = input<ReadonlySet<string>>(new Set());
   /** The page is making the requests: nothing can be changed. */
   readonly busy = input(false);
+  /** Only this organisation's questions are listed (null: no narrowing). */
+  readonly organisationId = input<string | null>(null);
   readonly closed = output<void>();
   readonly confirmed = output<BankQuestion[]>();
 
@@ -154,7 +160,6 @@ export class CurriculumQuestionPickerComponent {
   readonly subtitle = computed(() => pickerSubtitle(this.lessonName(), this.kind()));
   readonly typeOptions = TYPE_OPTIONS;
   readonly already = ALREADY_ADDED;
-  readonly nothing = NOTHING_MATCHES;
   readonly failedText = BANK_FAILED;
   /** A select's list is open: Escape then closes only the list. */
   typeOpen = false;
@@ -170,7 +175,13 @@ export class CurriculumQuestionPickerComponent {
   readonly selected = signal<string[]>([]);
   /** Every question seen so far, so a selection survives a change of page or filter. */
   private readonly known = new Map<string, BankQuestion>();
+  /** How many rows central sent for the page shown, before the exact type and tag were applied. */
+  private readonly rawCount = signal(0);
   readonly pages = computed(() => pageCount(this.total()));
+  readonly narrowed = computed(() => isNarrowed(this.typeId(), this.tag()));
+  readonly pageText = computed(() => pageLabel(this.pageIndex(), this.pages(), this.narrowed()));
+  readonly nextAllowed = computed(() => hasNextPage(this.pageIndex(), this.pages(), this.narrowed(), this.rawCount()));
+  readonly emptyMessage = computed(() => emptyText(this.typeId(), this.tag(), this.rawCount()));
   readonly addText = computed(() => addButtonText(this.selected().length));
   readonly countText = computed(() => selectedText(this.selected().length));
 
@@ -183,7 +194,7 @@ export class CurriculumQuestionPickerComponent {
         switchMap(() => {
           this.loading.set(true);
           this.failed.set(false);
-          const paging: IPaging = { pageindex: this.pageIndex(), pagesize: BANK_PAGE_SIZE, filter: bankFilter(this.search(), this.typeId(), this.tag()) };
+          const paging: IPaging = { pageindex: this.pageIndex(), pagesize: BANK_PAGE_SIZE, filter: bankFilter(this.search(), this.typeId(), this.tag(), this.organisationId()) };
           return this.questions.bank(paging).pipe(catchError(() => of(null)));
         }),
         takeUntilDestroyed(this.destroyRef),
@@ -193,9 +204,11 @@ export class CurriculumQuestionPickerComponent {
         const data = (res as { data?: { data?: BankQuestion[]; total?: number } } | null)?.data;
         if (!data || !Array.isArray(data.data)) {
           this.failed.set(true);
+          this.rawCount.set(0);
           this.rows.set([]);
           return;
         }
+        this.rawCount.set(data.data.length);
         const shown = offered(data.data, this.typeId(), this.tag());
         shown.forEach((q) => this.known.set(q.questionid, q));
         this.rows.set(shown);
@@ -238,8 +251,9 @@ export class CurriculumQuestionPickerComponent {
     this.requests.next();
   }
   go(page: number): void {
-    const to = Math.max(1, Math.min(this.pages(), page));
-    if (to === this.pageIndex() || this.loading()) return;
+    // with a type or tag on, no total is claimed: Next goes on while central's page was full
+    const to = Math.max(1, this.narrowed() ? page : Math.min(this.pages(), page));
+    if (to === this.pageIndex() || this.loading() || (to > this.pageIndex() && !this.nextAllowed())) return;
     this.pageIndex.set(to);
     this.requests.next();
   }

@@ -176,8 +176,10 @@ export const TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: string; label: string }
  * The library request's filter: the name or title typed (central matches either), and the type. Learning only ever offers
  * videos; the plan offers the chosen type, or every type. The tag search is not used: central's finds nothing.
  */
-export function pickerFilter(kind: MediaKind, search: string, typeId: string): Array<{ key: string; value: string }> {
+export function pickerFilter(kind: MediaKind, search: string, typeId: string, organisationId: string | null = null): Array<{ key: string; value: string }> {
   const out: Array<{ key: string; value: string }> = [];
+  // the documents of the lesson's owner only: a platform user sees every organisation's otherwise
+  if (organisationId) out.push({ key: 'organisationid', value: organisationId });
   const text = search.trim();
   if (text !== '') out.push({ key: 'documentname', value: text });
   if (kind === 'learning') out.push({ key: 'documenttypeid', value: String(VIDEO_DOCUMENT_TYPE_ID) });

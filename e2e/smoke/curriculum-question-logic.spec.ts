@@ -6,6 +6,11 @@ import {
   addPlan,
   addedText,
   bankFilter,
+  emptyText,
+  groupSwitchLabel,
+  hasNextPage,
+  isNarrowed,
+  pageLabel,
   groupsOf,
   inOrder,
   isEmptyGroup,
@@ -168,5 +173,36 @@ test.describe('adding', () => {
     expect(refusalLine('ស-q1<b>', 400, { code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ message: 'That question is already there.' }] })).toBe('ស-q1&lt;b&gt;: That question is already there.');
     expect(refusalLine('ស-q1', 403, null)).toBe("ស-q1: You don't have permission to do that.");
     expect(refusalLine('ស-q1', 0, null)).toBe('ស-q1: Something went wrong. Check the connection and try again.');
+  });
+});
+
+test.describe('paging with a type or a tag on', () => {
+  test('only a type or a tag narrows', () => {
+    expect([isNarrowed('', ''), isNarrowed('8', ''), isNarrowed('', 'ក'), isNarrowed('8', 'ក')]).toEqual([false, true, true, true]);
+  });
+  test('the label claims a total only when nothing narrows', () => {
+    expect(pageLabel(2, 5, false)).toBe('Page 2 of 5');
+    expect(pageLabel(2, 5, true)).toBe('Page 2');
+  });
+  test('Next follows the total when nothing narrows, and a full page from central when something does', () => {
+    expect(hasNextPage(1, 3, false, 0)).toBe(true);
+    expect(hasNextPage(3, 3, false, 10)).toBe(false);
+    expect(hasNextPage(1, 1, true, 10)).toBe(true);
+    expect(hasNextPage(1, 3, true, 9)).toBe(false);
+    expect(hasNextPage(2, 2, true, 0)).toBe(false);
+  });
+  test('an empty list names the type or the tag when central sent rows that did not match exactly, else the plain words', () => {
+    expect(emptyText('', '', 10)).toBe('No question in the bank matches.');
+    expect(emptyText('8', '', 0)).toBe('No question in the bank matches.');
+    expect(emptyText('8', '', 10)).toBe('No Fill in the blanks question on this page.');
+    expect(emptyText('', 'ក្រុមក', 4)).toBe('No question with the tag "ក្រុមក" on this page.');
+  });
+  test('the filter names the owner organisation when there is one', () => {
+    expect(bankFilter('', '', '', 'o-1')).toEqual([{ key: 'questionstatus', value: 'true' }, { key: 'organisationid', value: 'o-1' }]);
+    expect(bankFilter('', '', '', null)).toEqual([{ key: 'questionstatus', value: 'true' }]);
+  });
+  test('a group switch is named with its kind first', () => {
+    expect(groupSwitchLabel('practice', 'មេរៀន')).toBe('Practice: មេរៀន');
+    expect(groupSwitchLabel('quiz', 'មេរៀន')).toBe('Quiz: មេរៀន');
   });
 });

@@ -149,6 +149,7 @@ import {
                       [attr.aria-checked]="!row.off"
                       [attr.aria-label]="row.name"
                       [attr.aria-disabled]="!row.switchEnabled ? 'true' : null"
+                      [attr.aria-describedby]="row.switchReason ? 'q-why-' + row.id : null"
                       [attr.title]="row.switchReason || null"
                       [disabled]="locked() || working()"
                       (click)="toggleRow(g, row)"
@@ -156,6 +157,9 @@ import {
                     >
                       <span class="sw-thumb" aria-hidden="true"></span>
                     </button>
+                  }
+                  @if (row.switchReason) {
+                    <span class="sr-only" [id]="'q-why-' + row.id" data-testid="question-why">{{ row.switchReason }}</span>
                   }
                   <span class="row-state" data-testid="question-state">{{ row.off ? 'Off' : 'On' }}</span>
                   @if (canEditQuestion() && row.editable) {
@@ -176,7 +180,7 @@ import {
       <span class="sr-only" [id]="'q-hint-' + kind()">Press Space to pick up, then use the arrow keys.</span>
 
       @if (picking()) {
-        <app-curriculum-question-picker [kind]="kind()" [lessonName]="content().lessonname" [existing]="held()" [busy]="adding()" (closed)="closePicker()" (confirmed)="runAdd($event)" />
+        <app-curriculum-question-picker [kind]="kind()" [lessonName]="content().lessonname" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" (closed)="closePicker()" (confirmed)="runAdd($event)" />
       }
       @if (removing(); as pending) {
         <div class="scrim" (mousedown)="onScrim($event)" data-testid="remove-scrim">
@@ -259,6 +263,8 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   readonly content = input.required<ApiLessonContent>();
   /** The page is reading the tree again: nothing here changes meanwhile. */
   readonly locked = input(false);
+  /** The organisation that owns the curriculum: the picker lists its questions only (a platform user would see every organisation's). */
+  readonly organisationId = input<string | null>(null);
   /** A change went through and the lesson was read again: the new content. */
   readonly changed = output<ApiLessonContent>();
 
@@ -306,7 +312,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   }
 
   handleName = (row: QuestionRow): string => handleLabel(row.name);
-  groupLabel = (g: QuestionGroup): string => groupSwitchLabel(g.name);
+  groupLabel = (g: QuestionGroup): string => groupSwitchLabel(this.kind(), g.name);
   removeName = (row: QuestionRow): string => removeLabel(row.name, this.kind());
   editName = (row: QuestionRow): string => editLabel(row.name);
   handles = (g: QuestionGroup): boolean => this.canLink() && g.rows.length >= 2;

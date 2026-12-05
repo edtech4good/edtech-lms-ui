@@ -12,9 +12,9 @@ import { CurriculumQuestionSectionComponent } from './curriculum-question-sectio
   template: `
     @for (section of sections(); track section.key) {
       @if (section.key === 'learning' || section.key === 'plan') {
-        <app-curriculum-media-section [kind]="section.key === 'plan' ? 'plan' : 'learning'" [section]="section" [content]="content()" [locked]="locked()" (changed)="changed.emit($event)" />
+        <app-curriculum-media-section [kind]="section.key === 'plan' ? 'plan' : 'learning'" [section]="section" [content]="content()" [locked]="locked()" [organisationId]="organisationId()" (changed)="changed.emit($event)" />
       } @else {
-        <app-curriculum-question-section [kind]="section.key === 'quiz' ? 'quiz' : 'practice'" [section]="section" [content]="content()" [locked]="locked()" (changed)="changed.emit($event)" />
+        <app-curriculum-question-section [kind]="section.key === 'quiz' ? 'quiz' : 'practice'" [section]="section" [content]="content()" [locked]="locked()" [organisationId]="organisationId()" (changed)="changed.emit($event)" />
       }
     }
   `,
@@ -28,6 +28,8 @@ export class CurriculumLessonSectionsComponent {
   readonly content = input.required<ApiLessonContent>();
   /** The page is reading the tree again: the editable sections wait. */
   readonly locked = input(false);
+  /** The organisation that owns the curriculum, for the pickers. */
+  readonly organisationId = input<string | null>(null);
   /** A section was changed and the lesson read again: the new content. */
   readonly changed = output<ApiLessonContent>();
   readonly sections = computed(() => sectionsOf(this.content()));

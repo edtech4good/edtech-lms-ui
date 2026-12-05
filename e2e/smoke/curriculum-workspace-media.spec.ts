@@ -26,12 +26,13 @@ const IMG1 = 'រូបភាពគំរូ';
 const N1 = 'មេរៀនរូបភាព';
 
 interface Doc {
+  organisationid?: string;
   documentid: string;
   documentname: string;
   documenttitle: string | null;
   documenttypeid: number;
 }
-const doc = (id: string, title: string | null, name: string, type: number): Doc => ({ documentid: id, documentname: name, documenttitle: title, documenttypeid: type });
+const doc = (id: string, title: string | null, name: string, type: number): Doc => ({ organisationid: 'o-1', documentid: id, documentname: name, documenttitle: title, documenttypeid: type });
 const LIBRARY: Doc[] = [doc('d1', V1, 'v1.mp4', 2), doc('d2', V2, 'v2.mp4', 2), doc('d3', V3, 'v3.mp4', 2), doc('d4', V4, 'v4.mp4', 2), doc('d5', PDF1, 'sheet.pdf', 5), doc('d6', IMG1, 'pic.png', 6)];
 
 interface LRow { id: string; name: string; status: boolean; order: number; doc: Doc; points: number }
@@ -110,6 +111,7 @@ class Central {
       this.calls.push({ method, path, body: b });
       let rows = this.library;
       for (const f of b.filter ?? []) {
+        if (f.key === 'organisationid') rows = rows.filter((d) => d.organisationid === f.value);
         if (f.key === 'documentname') rows = rows.filter((d) => d.documentname.includes(f.value) || (d.documenttitle ?? '').includes(f.value));
         if (f.key === 'documenttypeid') rows = rows.filter((d) => String(d.documenttypeid) === f.value);
       }
@@ -272,6 +274,45 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     expect(await notices(page).count()).toBe(1);
   });
 
+  test('the picker lists only the documents of the curriculum\'s organisation (a platform user would otherwise see every one)', async ({ page }) => {
+    central.library.push({ ...doc('d-other', 'វីដេអូអង្គការផ្សេង', 'other.mp4', 2), organisationid: 'o-2' });
+    await open(page);
+    await learning(page).getByTestId('media-add').click();
+    await expect(page.getByTestId('picker-card-title')).toHaveText([V1, V2, V3, V4]);
+    expect(central.calls.filter((c) => c.path === '/document' && c.method === 'POST').every((c) => c.body.filter.some((f: any) => f.key === 'organisationid' && f.value === 'o-1'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await plan(page).getByTestId('media-add').click();
+    await expect(page.getByTestId('picker-card-title')).toHaveText([V1, V2, V3, V4, PDF1, IMG1]);
+  });
+
+  test('"Already in this lesson" has no opacity: its words keep a contrast of at least 4.5 to 1', async ({ page }) => {
+    await open(page);
+    await learning(page).getByTestId('media-add').click();
+    const held = page.getByTestId('picker-card-held').first();
+    await expect(held).toBeVisible();
+    const measured = await held.evaluate((el) => {
+      const channels = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]: number[]) => [r, g, b].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      let opacity = 1;
+      let bg = [255, 255, 255];
+      let found = false;
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const st = getComputedStyle(n);
+        opacity *= parseFloat(st.opacity);
+        const b = st.backgroundColor;
+        if (!found && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') {
+          bg = channels(b);
+          found = true;
+        }
+      }
+      const a = lum(channels(getComputedStyle(el).color));
+      const c = lum(bg);
+      return { opacity, ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) };
+    });
+    expect(measured.opacity).toBe(1);
+    expect(measured.ratio).toBeGreaterThanOrEqual(4.5);
+  });
+
   test('a document already in the section is shown disabled as "Already in this lesson"', async ({ page }) => {
     await open(page);
     await learning(page).getByTestId('media-add').click();
@@ -356,10 +397,10 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     const askedFor = () => central.calls.filter((c) => c.path === '/document').map((c) => c.body);
     await page.getByTestId('picker-next').click();
     await expect(page.getByTestId('picker-page')).toHaveText('Page 2 of 2');
-    expect(askedFor().at(-1)).toEqual({ pageindex: 2, pagesize: 12, filter: [{ key: 'documenttypeid', value: '2' }] });
+    expect(askedFor().at(-1)).toEqual({ pageindex: 2, pagesize: 12, filter: [{ key: 'organisationid', value: 'o-1' }, { key: 'documenttypeid', value: '2' }] });
     await page.getByTestId('picker-search').fill('បន្ថែម 3');
     await expect(page.getByTestId('picker-card-title')).toHaveText(['វីដេអូបន្ថែម 3']);
-    expect(askedFor().at(-1)).toEqual({ pageindex: 1, pagesize: 12, filter: [{ key: 'documentname', value: 'បន្ថែម 3' }, { key: 'documenttypeid', value: '2' }] });
+    expect(askedFor().at(-1)).toEqual({ pageindex: 1, pagesize: 12, filter: [{ key: 'organisationid', value: 'o-1' }, { key: 'documentname', value: 'បន្ថែម 3' }, { key: 'documenttypeid', value: '2' }] });
     // the search is debounced: typing letter by letter sent one request for the whole text
     const count = askedFor().length;
     await page.getByTestId('picker-search').fill('');
@@ -377,7 +418,7 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await expect(page.getByTestId('picker-type')).toBeVisible();
     await page.getByTestId('picker-type').selectOption('5');
     await expect(page.getByTestId('picker-card-title')).toHaveText([PDF1]);
-    expect(central.calls.filter((c) => c.path === '/document').at(-1)!.body.filter).toEqual([{ key: 'documenttypeid', value: '5' }]);
+    expect(central.calls.filter((c) => c.path === '/document').at(-1)!.body.filter).toEqual([{ key: 'organisationid', value: 'o-1' }, { key: 'documenttypeid', value: '5' }]);
     // the learning picker has no type filter
     await page.getByTestId('picker-cancel').click();
     await learning(page).getByTestId('media-add').click();

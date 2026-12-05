@@ -121,7 +121,7 @@ import {
       <span class="sr-only" [id]="'media-hint-' + kind()">Press Space to pick up, then use the arrow keys.</span>
 
       @if (picking()) {
-        <app-curriculum-media-picker [kind]="kind()" [existing]="held()" [busy]="adding()" (closed)="closePicker()" (confirmed)="runAdd($event)" />
+        <app-curriculum-media-picker [kind]="kind()" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" (closed)="closePicker()" (confirmed)="runAdd($event)" />
       }
       @if (removing(); as row) {
         <div class="scrim" (mousedown)="onScrim($event)" data-testid="remove-scrim">
@@ -194,6 +194,8 @@ export class CurriculumMediaSectionComponent {
   readonly content = input.required<ApiLessonContent>();
   /** The page is reading the tree again: nothing here changes meanwhile. */
   readonly locked = input(false);
+  /** The organisation that owns the curriculum: the picker lists its media only (a platform user would see every organisation's). */
+  readonly organisationId = input<string | null>(null);
   /** A change went through and the lesson was read again: the new content. */
   readonly changed = output<ApiLessonContent>();
 

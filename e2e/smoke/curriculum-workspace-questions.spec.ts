@@ -24,8 +24,8 @@ const L1 = 'មេរៀនទីមួយ';
 const P1 = 'អនុវត្តមួយ';
 const P2 = 'អនុវត្តពីរ';
 
-interface Bank { questionid: string; questionidentifier: string; questiontext: string; templatetypeid: number; questiontags: string[]; questionstatus: boolean; isdeleted: boolean }
-const bank = (n: string, text: string, extra: Partial<Bank> = {}): Bank => ({ questionid: `q${n}`, questionidentifier: `សំណួរ-${n}`, questiontext: text, templatetypeid: 1, questiontags: [], questionstatus: true, isdeleted: false, ...extra });
+interface Bank { organisationid: string; questionid: string; questionidentifier: string; questiontext: string; templatetypeid: number; questiontags: string[]; questionstatus: boolean; isdeleted: boolean }
+const bank = (n: string, text: string, extra: Partial<Bank> = {}): Bank => ({ organisationid: 'o-1', questionid: `q${n}`, questionidentifier: `សំណួរ-${n}`, questiontext: text, templatetypeid: 1, questiontags: [], questionstatus: true, isdeleted: false, ...extra });
 const BANK: Bank[] = [
   bank('1', 'តើអ្វីជាមួយ?'),
   bank('2', 'តើអ្វីជាពីរ?'),
@@ -132,6 +132,7 @@ class Central {
       this.calls.push({ method, path, body: b });
       let rows = this.bank.filter((q) => !q.isdeleted);
       for (const f of b.filter ?? []) {
+        if (f.key === 'organisationid') rows = rows.filter((q) => q.organisationid === f.value);
         if (f.key === 'questionstatus') rows = rows.filter((q) => q.questionstatus === (f.value === 'true'));
         if (f.key === 'questionidentifier') rows = rows.filter((q) => q.questionidentifier.includes(f.value));
         // central matches a type as text, so a type of 1 also finds 10, 11 and the rest
@@ -264,6 +265,7 @@ test.describe('the workspace: Practice and Quiz', () => {
     await expect(practice(page).getByTestId('group-name')).toHaveText([P1]);
     await expect(practice(page).getByTestId('group-points')).toHaveText('50 points');
     await expect(practice(page).getByTestId('group-switch')).toHaveAttribute('aria-checked', 'true');
+    await expect(practice(page).getByTestId('group-switch')).toHaveAttribute('aria-label', `Practice: ${P1}`);
     await expect(texts(practice(page))).toHaveText(['តើអ្វីជាមួយ?', 'តើអ្វីជាពីរ?', 'សំណួរប្រាំពីរ']);
     await expect(practice(page).getByTestId('question-meta').first()).toHaveText('MCQ (Single response) Text and Audio · សំណួរ-1');
     await expect(practice(page).getByTestId('question-tile').first()).toHaveText('MCQ');
@@ -301,6 +303,87 @@ test.describe('the workspace: Practice and Quiz', () => {
     await pick(page, 'បំពេញចន្លោះទទេ ៣');
     await expect(page.getByTestId('qpicker-count')).toHaveText('1 selected');
     await expect(page.getByTestId('qpicker-add')).toHaveText('Add 1 question');
+  });
+
+  test('a switch that is on, or can be turned on, has no description; the quiz group switch is named with its kind', async ({ page }) => {
+    central.quizzes.push({ id: 'z1', name: L1, status: true, order: 1, points: 50, links: [] });
+    await open(page);
+    await expect(practice(page).getByTestId('question-switch').first()).not.toHaveAttribute('aria-describedby', /.+/);
+    await expect(practice(page).getByTestId('group-switch')).toHaveAttribute('aria-label', `Practice: ${P1}`);
+    await expect(quiz(page).getByTestId('group-switch')).toHaveAttribute('aria-label', `Quiz: ${L1}`);
+  });
+
+  test('with a type on, the pages are honest: "Page n" with no total, Next while central\'s page was full, and an empty page says so', async ({ page }) => {
+    for (let n = 1; n <= 12; n += 1) central.bank.unshift(bank(`a${n}`, `សំណួរប្រភេទដប់ ${n}`, { templatetypeid: 10 }));
+    await open(page);
+    await practice(page).getByTestId('question-add').click();
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 1 of 2');
+    await page.getByTestId('qpicker-type').selectOption('1');
+    // central's first page is all type 10 (it matches text): none is exact
+    await expect(page.getByTestId('qpicker-empty')).toHaveText('No MCQ (Single response) Text and Audio question on this page.');
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 1');
+    await expect(page.getByTestId('qpicker-next')).not.toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('qpicker-next').click();
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 2');
+    await expect(page.getByTestId('qpicker-text')).toHaveText(['តើអ្វីជាមួយ?', 'តើអ្វីជាពីរ?', 'សំណួរប្រាំពីរ', 'សំណួរប្រាំបី']);
+    // central's second page was not full: that is the last
+    await expect(page.getByTestId('qpicker-next')).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('qpicker-next').click({ force: true });
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 2');
+    // back to every type: the total is claimed again
+    await page.getByTestId('qpicker-type').selectOption('');
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 1 of 2');
+    // nothing at all (no raw rows) keeps the plain words
+    await page.getByTestId('qpicker-search').fill('គ្មាន');
+    await expect(page.getByTestId('qpicker-empty')).toHaveText('No question in the bank matches.');
+  });
+
+  test('with a tag on, the page says "Page n" too, and an empty exact page names the tag', async ({ page }) => {
+    for (let n = 1; n <= 10; n += 1) central.bank.unshift(bank(`b${n}`, `សំណួរស្លាក ${n}`, { questiontags: ['ក្រុមកក'] }));
+    await open(page);
+    await practice(page).getByTestId('question-add').click();
+    await page.getByTestId('qpicker-tag').selectOption('ក្រុមក');
+    // central's text match finds the ten "ក្រុមកក" questions first, none exact
+    await expect(page.getByTestId('qpicker-empty')).toHaveText('No question with the tag "ក្រុមក" on this page.');
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 1');
+    await expect(page.getByTestId('qpicker-next')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('the picker lists only the questions of the curriculum\'s organisation (a platform user would otherwise see every one)', async ({ page }) => {
+    central.bank.push(bank('o2', 'សំណួររបស់អង្គការផ្សេង', { organisationid: 'o-2' }));
+    await open(page);
+    await practice(page).getByTestId('question-add').click();
+    await expect(page.getByTestId('qpicker-list')).toBeVisible();
+    await expect(page.getByTestId('qpicker-text').filter({ hasText: 'សំណួររបស់អង្គការផ្សេង' })).toHaveCount(0);
+    expect(central.calls.filter((c) => c.path === '/question').every((c) => c.body.filter.some((f: any) => f.key === 'organisationid' && f.value === 'o-1'))).toBe(true);
+  });
+
+  test('"Already added" has no opacity: its words keep a contrast of at least 4.5 to 1 on their own background', async ({ page }) => {
+    await open(page);
+    await practice(page).getByTestId('question-add').click();
+    const held = page.getByTestId('qpicker-held').first();
+    await expect(held).toBeVisible();
+    const measured = await held.evaluate((el) => {
+      const channels = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]: number[]) => [r, g, b].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      let opacity = 1;
+      let bg = [255, 255, 255];
+      let found = false;
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const st = getComputedStyle(n);
+        opacity *= parseFloat(st.opacity);
+        const b = st.backgroundColor;
+        if (!found && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') {
+          bg = channels(b);
+          found = true;
+        }
+      }
+      const a = lum(channels(getComputedStyle(el).color));
+      const c = lum(bg);
+      return { opacity, ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) };
+    });
+    expect(measured.opacity).toBe(1);
+    expect(measured.ratio).toBeGreaterThanOrEqual(4.5);
   });
 
   test('add two questions to the practice: two POSTs in the order picked, exact paths, one re-read, one notice, focus back on Add from bank', async ({ page }) => {
@@ -392,10 +475,10 @@ test.describe('the workspace: Practice and Quiz', () => {
     await page.getByTestId('qpicker-add').click({ force: true });
     expect(writes(central)).toEqual([]);
     const asked = () => central.calls.filter((c) => c.path === '/question').map((c) => c.body);
-    expect(asked()[0]).toEqual({ pageindex: 1, pagesize: 10, filter: [{ key: 'questionstatus', value: 'true' }] });
+    expect(asked()[0]).toEqual({ pageindex: 1, pagesize: 10, filter: [{ key: 'questionstatus', value: 'true' }, { key: 'organisationid', value: 'o-1' }] });
     await page.getByTestId('qpicker-search').fill('សំណួរ-8');
     await expect(page.getByTestId('qpicker-text')).toHaveText(['សំណួរប្រាំបី']);
-    expect(asked().at(-1)).toEqual({ pageindex: 1, pagesize: 10, filter: [{ key: 'questionstatus', value: 'true' }, { key: 'questionidentifier', value: 'សំណួរ-8' }] });
+    expect(asked().at(-1)).toEqual({ pageindex: 1, pagesize: 10, filter: [{ key: 'questionstatus', value: 'true' }, { key: 'organisationid', value: 'o-1' }, { key: 'questionidentifier', value: 'សំណួរ-8' }] });
     await page.getByTestId('qpicker-search').fill('');
     await expect(page.getByTestId('qpicker-text')).toHaveCount(6);
     // type 1: central also finds type 10 (it matches text), the page shows only type 1
@@ -464,6 +547,9 @@ test.describe('the workspace: Practice and Quiz', () => {
     await expect(gone.getByTestId('question-note')).toHaveText('Removed from the bank');
     await expect(gone.getByTestId('question-switch')).toHaveAttribute('aria-disabled', 'true');
     await expect(gone.getByTestId('question-switch')).toHaveAttribute('title', "This question was removed from the bank, so it can't be switched on.");
+    const why = await gone.getByTestId('question-switch').getAttribute('aria-describedby');
+    expect(why).toBeTruthy();
+    await expect(page.locator(`#${why}`)).toHaveText("This question was removed from the bank, so it can't be switched on.");
     await expect(gone.getByTestId('question-edit')).toHaveCount(0);
     await gone.getByTestId('question-switch').click({ force: true });
     await settled(page);

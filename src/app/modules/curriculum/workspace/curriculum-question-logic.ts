@@ -200,8 +200,10 @@ export const BANK_PAGE_SIZE = 10;
  * of them substring matches that must all hold. Only questions that are switched on are asked for. The type and the tag are
  * matched exactly on the answer too (`offered`), since a type "1" would also match 10, 11 and the rest.
  */
-export function bankFilter(search: string, typeId: string, tag: string): Array<{ key: string; value: string }> {
+export function bankFilter(search: string, typeId: string, tag: string, organisationId: string | null = null): Array<{ key: string; value: string }> {
   const out: Array<{ key: string; value: string }> = [{ key: 'questionstatus', value: 'true' }];
+  // the questions of the lesson's owner only: a platform user sees every organisation's otherwise
+  if (organisationId) out.push({ key: 'organisationid', value: organisationId });
   const text = search.trim();
   if (text !== '') out.push({ key: 'questionidentifier', value: text });
   if (typeId !== '') out.push({ key: 'templatetypeid', value: typeId });
@@ -234,6 +236,25 @@ export function offered(rows: readonly BankQuestion[], typeId: string, tag: stri
 
 /** The ids of the questions a group already holds (a link to another organisation's question counts): the picker shows them disabled. */
 export const linkedIds = (rows: readonly QuestionRow[]): Set<string> => new Set(rows.map((r) => r.questionid).filter((id) => id !== ''));
+
+/** A type or a tag is asked for: central's match is on text, so its pages hold false matches and only the answer is exact. */
+export const isNarrowed = (typeId: string, tag: string): boolean => typeId !== '' || tag !== '';
+
+/**
+ * The page's label. With a type or tag on, the pages central counted are not the pages of the exact matches, so no total is
+ * claimed: "Page 2". Without, "Page 2 of 5".
+ */
+export const pageLabel = (index: number, pages: number, narrowed: boolean): string => (narrowed ? `Page ${index}` : `Page ${index} of ${pages}`);
+
+/** Next is allowed while there are more pages: by the total, or, with a type or tag on, while central's page came back full. */
+export const hasNextPage = (index: number, pages: number, narrowed: boolean, rawCount: number, pageSize: number = BANK_PAGE_SIZE): boolean => (narrowed ? rawCount >= pageSize : index < pages);
+
+/** What an empty list says: with a type or tag on and central having sent rows that were not exact matches, only this page has none. */
+export function emptyText(typeId: string, tag: string, rawCount: number): string {
+  if (!isNarrowed(typeId, tag) || rawCount === 0) return NOTHING_MATCHES;
+  if (typeId !== '') return `No ${typeWord(Number(typeId))} question on this page.`;
+  return `No question with the tag "${tag}" on this page.`;
+}
 
 export const pageCount = (total: number, size: number = BANK_PAGE_SIZE): number => Math.max(1, Math.ceil(total / size));
 
@@ -320,7 +341,8 @@ export const removedText = (kind: QuestionKind): string => `The question was rem
 export const switchedText = (label: string, direction: 'on' | 'off'): string => `${label} is switched ${direction}.`;
 export const removeLabel = (name: string, kind: QuestionKind): string => `Remove ${name} from the ${kindWord(kind)}`;
 export const editLabel = (name: string): string => `Edit question ${name}`;
-export const groupSwitchLabel = (name: string): string => name;
+/** The practice's or quiz's switch name: both are named after the lesson when imported, so the kind comes first. */
+export const groupSwitchLabel = (kind: QuestionKind, name: string): string => `${kindTitle(kind)}: ${name}`;
 export const SECTION_REREAD_FAILED = 'The lesson could not be read again. Reload the page.';
 export const BANK_FAILED = 'The question bank could not be loaded. Try again.';
 export const NOTHING_MATCHES = 'No question in the bank matches.';
