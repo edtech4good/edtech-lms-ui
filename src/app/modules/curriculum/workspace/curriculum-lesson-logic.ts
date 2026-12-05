@@ -1,6 +1,7 @@
 import { formatPoints } from '../../../shared/curriculum/module-switch';
 import { DESCRIPTION_MAX, DESCRIPTION_MIN, NAME_MAX, NAME_MIN, parsePoints, passMarkError, POINTS_MAX } from './curriculum-node-logic';
 import { SPECIAL_CHARACTERS } from './curriculum-settings-logic';
+import { ContentLearning, ContentPlan } from './curriculum-media-logic';
 import { TierLabels, TreeNode, questionsText } from './curriculum-tree-logic';
 
 /**
@@ -29,10 +30,10 @@ export interface ApiLessonContent {
   learning_points?: number | null;
   practices_points?: number | null;
   quizzes_points?: number | null;
-  learnings?: Array<{ lessonlearningid: string; lessonlearningname: string; lessonlearningstatus?: boolean | number }>;
+  learnings?: ContentLearning[];
   practices?: Array<{ lessonpracticeid: string; lessonpracticename: string; lessonpracticestatus?: boolean | number; questions?: ApiContentQuestion[] }>;
   quizzes?: Array<{ lessonquizid: string; lessonquizname: string; lessonquizstatus?: boolean | number; questions?: ApiContentQuestion[] }>;
-  plans?: Array<{ lessonplanid: string; lessonplanname: string; lessonplanstatus?: boolean | number }>;
+  plans?: ContentPlan[];
 }
 
 // ---- Where the lesson sits ----------------------------------------------------------------------------------
@@ -217,8 +218,8 @@ export interface Section {
   /** "2 items" or "3 questions", as the design's section header counts. */
   count: string;
   rows: SectionRow[];
-  /** The old screen that edits the section. */
-  editRoute: string[];
+  /** The old screen that edits the section; null for Learning and Teacher plan, which are edited in the page. */
+  editRoute: string[] | null;
 }
 
 const isOff = (status: unknown): boolean => status === false || status === 0 || status === '0';
@@ -247,9 +248,9 @@ export function sectionsOf(c: ApiLessonContent): Section[] {
   const plans = (c.plans ?? []).map((p): SectionRow => ({ id: p.lessonplanid, name: p.lessonplanname, meta: '', off: isOff(p.lessonplanstatus), questionsRoute: null }));
   const sumQuestions = (qs: Array<{ questions?: ApiContentQuestion[] }> | undefined) => (qs ?? []).reduce((n, x) => n + liveQuestions(x.questions), 0);
   return [
-    { key: 'learning', title: 'Learning', subline: SECTION_SUBLINES.learning, count: itemsText(learnings.length), rows: learnings, editRoute: ['/lesson', 'learning', id] },
+    { key: 'learning', title: 'Learning', subline: SECTION_SUBLINES.learning, count: itemsText(learnings.length), rows: learnings, editRoute: null },
     { key: 'practice', title: 'Practice', subline: SECTION_SUBLINES.practice, count: questionsText(sumQuestions(c.practices)), rows: practices, editRoute: ['/lesson', 'practice', id] },
     { key: 'quiz', title: 'Quiz', subline: SECTION_SUBLINES.quiz, count: questionsText(sumQuestions(c.quizzes)), rows: quizzes, editRoute: ['/lesson', 'quiz', id] },
-    { key: 'plan', title: 'Teacher plan', subline: SECTION_SUBLINES.plan, count: itemsText(plans.length), rows: plans, editRoute: ['/lesson', 'teacher-plan', id] },
+    { key: 'plan', title: 'Teacher plan', subline: SECTION_SUBLINES.plan, count: itemsText(plans.length), rows: plans, editRoute: null },
   ];
 }

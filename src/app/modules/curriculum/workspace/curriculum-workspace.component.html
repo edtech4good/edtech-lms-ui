@@ -70,7 +70,7 @@
         @if (onLesson()) {
           <app-curriculum-lesson-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (loaded)="lessonContent.set($event)" />
           @if (lessonSections(); as content) {
-            <app-curriculum-lesson-sections [content]="content" />
+            <app-curriculum-lesson-sections [content]="content" [locked]="refreshing()" (changed)="onMediaChanged($event)" />
           }
         } @else if (onNode()) {
           <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (openChild)="onBlockerChosen($event)" />

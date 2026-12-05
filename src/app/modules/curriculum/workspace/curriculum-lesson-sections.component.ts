@@ -1,20 +1,23 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiLessonContent, EDIT_OLD_SCREEN, SectionKey, sectionsOf } from './curriculum-lesson-logic';
+import { CurriculumMediaSectionComponent } from './curriculum-media-section.component';
 import { WorkspaceIconComponent } from './workspace-icon.component';
 
 /**
- * The lesson's four sections as a read-only overview: Learning, Practice, Quiz and Teacher plan, each with its count, its words
- * and its rows (name and on/off, and the question count of a practice or a quiz). Editing is still in the old section screens,
- * which each section links to; a practice or a quiz row links to its own questions.
+ * The lesson's four sections: Learning and Teacher plan are edited here (their own component); Practice and Quiz are a read-only
+ * overview with their count, words and rows (name, on/off, question count), linking to the old screens that still edit them.
  */
 @Component({
   selector: 'app-curriculum-lesson-sections',
   standalone: true,
-  imports: [RouterLink, WorkspaceIconComponent],
+  imports: [RouterLink, WorkspaceIconComponent, CurriculumMediaSectionComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @for (section of sections(); track section.key) {
+      @if (section.key === 'learning' || section.key === 'plan') {
+        <app-curriculum-media-section [kind]="section.key === 'plan' ? 'plan' : 'learning'" [section]="section" [content]="content()" [locked]="locked()" (changed)="changed.emit($event)" />
+      } @else {
       <section class="section" [attr.aria-labelledby]="'sec-h-' + section.key" [attr.data-testid]="'section-' + section.key">
         <div class="sec-head">
           <span class="sec-tile" aria-hidden="true" [style.background]="colours[section.key]"></span>
@@ -22,7 +25,9 @@ import { WorkspaceIconComponent } from './workspace-icon.component';
             <h2 [id]="'sec-h-' + section.key" data-testid="section-title">{{ section.title }} <span class="count" data-testid="section-count">· {{ section.count }}</span></h2>
             <span class="subline" data-testid="section-subline">{{ section.subline }}</span>
           </div>
-          <a class="btn small" [routerLink]="section.editRoute" [attr.aria-label]="editLabel + ': ' + section.title" data-testid="section-edit">{{ editLabel }}</a>
+          @if (section.editRoute; as route) {
+          <a class="btn small" [routerLink]="route" [attr.aria-label]="editLabel + ': ' + section.title" data-testid="section-edit">{{ editLabel }}</a>
+          }
         </div>
         @if (section.rows.length === 0) {
           <p class="empty" data-testid="section-empty">Nothing here yet.</p>
@@ -48,6 +53,7 @@ import { WorkspaceIconComponent } from './workspace-icon.component';
           </ul>
         }
       </section>
+      }
     }
   `,
   styles: [
@@ -74,6 +80,10 @@ import { WorkspaceIconComponent } from './workspace-icon.component';
 })
 export class CurriculumLessonSectionsComponent {
   readonly content = input.required<ApiLessonContent>();
+  /** The page is reading the tree again: the editable sections wait. */
+  readonly locked = input(false);
+  /** Learning or Teacher plan was changed and the lesson read again: the new content. */
+  readonly changed = output<ApiLessonContent>();
   readonly sections = computed(() => sectionsOf(this.content()));
   readonly editLabel = EDIT_OLD_SCREEN;
   readonly colours: Record<SectionKey, string> = { learning: '#0E8A94', practice: '#6D5BD0', quiz: '#E0560A', plan: '#C98F00' };

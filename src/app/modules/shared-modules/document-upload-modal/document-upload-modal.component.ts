@@ -5,7 +5,7 @@ import { NzUploadFile } from 'ng-zorro-antd/upload';
 import { DocumentMetadataModel, emptyMetadata, refusalLine, refusalNotices, titleFromFileName } from 'src/app/models/media-library';
 import { setloadingAction, unsetloadingAction } from 'src/app/store/appstate/appstate.action';
 import { appState } from 'src/app/store/appstate/appstate.reducer';
-import { DocumentService } from '../../document/services/document.service';
+import { DocumentService, StoredDocument } from '../../document/services/document.service';
 
 /** One chosen file, its own title (prefilled from its name, editable), and what the server said if it refused it. */
 export interface UploadEntry {
@@ -32,6 +32,12 @@ export class DocumentUploadModalComponent {
   /** Attribution behind an expander (the shared uploader's compact form). */
   @Input() compact = false;
   @Input() idPrefix = 'upload';
+  /** Drawn in place (no dialog of its own) with its own Upload button: for a dialog that has the form as a tab. */
+  @Input() inline = false;
+  /** The rows the server answered for the files it stored (a batch's, in order). */
+  @Output() storedDocuments = new EventEmitter<StoredDocument[]>();
+  /** An upload started (true) or ended (false). */
+  @Output() busyChange = new EventEmitter<boolean>();
   /** After a batch in which at least one file was stored: how many. */
   @Output() uploaded = new EventEmitter<number>();
 
@@ -65,6 +71,7 @@ export class DocumentUploadModalComponent {
   async submit(): Promise<void> {
     if (this.entries.length === 0 || this.uploading) return;
     this.uploading = true;
+    this.busyChange.emit(true);
     this.cd.markForCheck();
     this.store.dispatch(setloadingAction());
     const batch = this.entries.map((e) => ({ ...e, error: undefined }));
@@ -72,6 +79,7 @@ export class DocumentUploadModalComponent {
     const results = await this.documentService.uploadEach(batch, this.meta);
     this.store.dispatch(unsetloadingAction());
     this.uploading = false;
+    this.busyChange.emit(false);
     this.cd.markForCheck();
     const refused = results.filter((r) => r.error);
     const stored = results.length - refused.length;
@@ -84,7 +92,10 @@ export class DocumentUploadModalComponent {
     // what was stored leaves the list; what was refused stays, with its line
     this.entries = refused.map((r) => ({ file: r.file, title: r.title, error: refusalLine(r.file.name, r.error as string) }));
     this.cd.markForCheck();
-    if (stored > 0) this.uploaded.emit(stored);
+    if (stored > 0) {
+      this.uploaded.emit(stored);
+      this.storedDocuments.emit(results.filter((r) => !r.error && r.document).map((r) => r.document as StoredDocument));
+    }
     if (this.entries.length === 0) {
       this.meta = emptyMetadata();
       this.close();
