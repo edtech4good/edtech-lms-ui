@@ -34,6 +34,19 @@
       } @else {
         <div role="tree" aria-label="Curriculum structure" (keydown)="onKeydown($event)">
           @for (row of rows(); track row.node.key) {
+            @if (row.node.tier === 'add') {
+              @if (addForm(); as form) {
+                @if (form.parentKey === row.node.parentKey) {
+                  <div role="treeitem" class="row add-form" [style.padding-left.px]="8 + (row.level - 1) * 20" [attr.aria-level]="row.level" [attr.data-key]="row.node.key" tabindex="-1" data-testid="tree-add-form">
+                    <app-curriculum-add-row class="add-form-body" [label]="form.label" idSuffix="tree" [busy]="addBusy()" (submitted)="addSubmit.emit($event)" (cancelled)="addCancel.emit()" />
+                  </div>
+                } @else {
+                  <ng-container *ngTemplateOutlet="addRowTpl; context: { $implicit: row }" />
+                }
+              } @else {
+                <ng-container *ngTemplateOutlet="addRowTpl; context: { $implicit: row }" />
+              }
+            } @else {
             <div
               role="treeitem"
               class="row"
@@ -83,7 +96,29 @@
                 />
               </span>
             </div>
+            }
           }
+          <ng-template #addRowTpl let-row>
+            <div
+              role="treeitem"
+              class="row add"
+              [style.padding-left.px]="8 + (row.level - 1) * 20"
+              [attr.aria-level]="row.level"
+              [attr.aria-setsize]="row.setSize"
+              [attr.aria-posinset]="row.posInSet"
+              [attr.aria-selected]="false"
+              [attr.tabindex]="row.node.key === stop() ? 0 : -1"
+              [attr.data-key]="row.node.key"
+              data-tier="add"
+              data-testid="tree-add-row"
+              (click)="onRowClick(row)"
+              (focus)="focusKey.set(row.node.key)"
+            >
+              <span class="caret" aria-hidden="true"></span>
+              <span class="tile add-tile" aria-hidden="true">+</span>
+              <span class="name"><span class="name-text">{{ row.node.name }}</span></span>
+            </div>
+          </ng-template>
         </div>
       }
     </div>

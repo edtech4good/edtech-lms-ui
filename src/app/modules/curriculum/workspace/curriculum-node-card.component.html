@@ -127,4 +127,15 @@
       </div>
     </div>
   }
+  @if (canDelete()) {
+    <div class="danger-zone" data-testid="node-delete-zone">
+      <button type="button" class="btn danger" #deleteButton [disabled]="busy() || deleteBlockedByEdits()" [attr.aria-describedby]="deleteBlockedByEdits() ? 'node-delete-dirty' : null" (click)="askDelete()" data-testid="node-delete">{{ deleteName() }}</button>
+      @if (deleteBlockedByEdits()) {
+        <span class="vis-note" id="node-delete-dirty" data-testid="node-delete-dirty">Save or discard your changes first.</span>
+      }
+    </div>
+  }
+  @if (deleting()) {
+    <app-curriculum-delete-dialog [node]="node()" [labels]="labels()" [busy]="deleteBusy()" (closed)="closeDelete()" (confirmed)="confirmDelete()" (chosen)="deleting.set(false); openChild.emit($event)" />
+  }
 </section>

@@ -158,3 +158,22 @@
     overflow-wrap: anywhere;
   }
 }
+
+.danger-zone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1.5px solid #eef1f8;
+}
+.btn.danger {
+  background: #fff;
+  color: #b42318;
+  box-shadow:
+    0 3px 0 #f1c3bd,
+    inset 0 0 0 1.5px #e9a29a;
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
