@@ -21,7 +21,7 @@ import { QuestionDistractorComponent } from '../question-distractor/question-dis
 import { QuestionHeadingComponent } from '../question-heading/question-heading.component';
 import { QuestionOptionHolderComponent } from '../question-option-holder/question-option-holder.component';
 import { QuestionService } from '../services/question.service';
-import { returnTarget } from './question-return-logic';
+import { BACK_TO_LESSON, LESSON_NOTE, returnTarget } from './question-return-logic';
 
 @Component({
     selector: 'app-question-update',
@@ -44,6 +44,8 @@ export class QuestionUpdateComponent implements OnInit {
   dataloading = false;
   link: any;
   lesson: any;
+  readonly lessonNote = LESSON_NOTE;
+  readonly backToLesson = BACK_TO_LESSON;
   level:any;
   practice: any;
   public defaultOption: Array<any> = [];
@@ -76,6 +78,8 @@ export class QuestionUpdateComponent implements OnInit {
   async ngOnInit() {
     this.dataloading = true;
     const questionid = this.route.snapshot.paramMap.get('questionid') ?? '';
+    // opened from a lesson's page: it says so and offers the way back
+    this.lesson = this.route.snapshot.paramMap.get('lesson') ?? undefined;
     this.questionForm = this.fb.group({
       questionid: [questionid, [Validators.required]],
       templatetypeid: [null, [Validators.required]],

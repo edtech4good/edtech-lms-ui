@@ -25,3 +25,7 @@ export function returnTarget(params: ReturnParams): string[] {
       return ['/level', 'quiz', params.level as string];
   }
 }
+
+/** Shown on the question form when it was opened from a lesson's page: a question is shared, so a change is not the lesson's alone. */
+export const LESSON_NOTE = 'Changes apply everywhere this question is used.';
+export const BACK_TO_LESSON = 'Back to the lesson';
