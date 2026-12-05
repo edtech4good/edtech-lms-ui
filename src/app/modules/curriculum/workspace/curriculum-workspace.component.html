@@ -80,10 +80,11 @@
             @if (kids().length === 0) {
               <p class="description" data-testid="children-empty">Nothing here yet.</p>
             } @else {
-              <ul class="children">
-                @for (child of kids(); track child.key) {
-                  <li class="child" [attr.data-key]="child.key" tabindex="-1" data-testid="child-row">
-                    <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ tileOf(child) }}</span>
+              <ul class="children" cdkDropList cdkDropListLockAxis="y" [cdkDropListDisabled]="dragOff()" [cdkDropListSortPredicate]="sortPredicate" (cdkDropListDropped)="onDrop($event)" data-testid="child-list">
+                @for (child of shown(); track child.key) {
+                  <li class="child" cdkDrag [cdkDragDisabled]="dragOff() || !movable(child)" [class.grabbed]="grabbed()?.id === child.id" [attr.data-key]="child.key" tabindex="-1" data-testid="child-row">
+                    <ng-container *ngTemplateOutlet="handle; context: { $implicit: child }" />
+                    <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ tileNumber(child) }}</span>
                     <div class="child-text">
                       <span class="child-name" data-testid="child-name">{{ nameOf(child) }}</span>
                       <span class="child-meta" data-testid="child-count">{{ metaOf(child) }}</span>
@@ -139,10 +140,11 @@
           @if (children().length === 0) {
             <p class="description" data-testid="children-empty">Nothing here yet.</p>
           } @else {
-            <ul class="children">
-              @for (child of children(); track child.key) {
-                <li class="child" [attr.data-key]="child.key" tabindex="-1" data-testid="child-row">
-                  <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ child.position }}</span>
+            <ul class="children" cdkDropList cdkDropListLockAxis="y" [cdkDropListDisabled]="dragOff()" [cdkDropListSortPredicate]="sortPredicate" (cdkDropListDropped)="onDrop($event)" data-testid="child-list">
+              @for (child of shown(); track child.key) {
+                <li class="child" cdkDrag [cdkDragDisabled]="dragOff() || !movable(child)" [class.grabbed]="grabbed()?.id === child.id" [attr.data-key]="child.key" tabindex="-1" data-testid="child-row">
+                  <ng-container *ngTemplateOutlet="handle; context: { $implicit: child }" />
+                  <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ tileNumber(child) }}</span>
                   <div class="child-text">
                     <span class="child-name" data-testid="child-name">{{ child.name }}</span>
                     <span class="child-meta" data-testid="child-count">{{ summaryOf(child) }}</span>
@@ -172,6 +174,24 @@
       />
     </div>
     <app-publish-drawer (published)="onPublished()" (missing)="onMissing()" />
+    <ng-template #handle let-child>
+      @if (movable(child)) {
+        <button
+          type="button"
+          class="handle"
+          cdkDragHandle
+          [attr.aria-label]="handleName(child)"
+          [attr.aria-pressed]="grabbed()?.id === child.id"
+          [attr.aria-disabled]="saving() ? 'true' : null"
+          (keydown)="onHandleKey($event, child)"
+          (blur)="onHandleBlur($event, child)"
+          data-testid="reorder-handle"
+        >
+          <span aria-hidden="true">⋮⋮</span>
+        </button>
+      }
+    </ng-template>
+    <div class="sr-only" role="status" aria-live="assertive" aria-atomic="true" data-testid="reorder-live">{{ announcement() }}</div>
   }
   @default {
     <div class="message error" role="alert" data-testid="workspace-error">
