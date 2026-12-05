@@ -310,11 +310,16 @@ test.describe('the workspace: grade and module nodes', () => {
     await settled(page);
     expect(patches(central)).toHaveLength(0);
     expect(await notices(page).count()).toBe(0);
+    // quiz points 200 to 0 take the module from 1,200 to 1,000 points, so 1,200 is now too high and 1,000 is not
     await page.getByTestId('node-pass').fill('1200');
     await page.getByTestId('node-quiz').fill('0');
+    await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,000 points');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-pass-error')).toHaveText("The pass mark can't be more than the module's 1,000 points.");
+    await page.getByTestId('node-pass').fill('1000');
     await page.getByTestId('node-save').click();
     await expect(notices(page).first()).toContainText('Changes saved');
-    expect(patches(central)[0].body).toEqual({ quiz_points: 0, passing_points: 1200 });
+    expect(patches(central)[0].body).toEqual({ quiz_points: 0, passing_points: 1000 });
   });
 
   test('a taken name (409) is said once, and a refused quiz-points change shows the API reason once', async ({ page }) => {
@@ -463,7 +468,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-pass')).toHaveValue('');
     await page.getByTestId('node-name').fill('ថ្នាក់ពីរកែ');
     await page.getByTestId('node-save').click();
-    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(2);
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
     expect(patches(central).map((c) => c.body)).toEqual([{ gradename: 'ថ្នាក់កែ' }, { gradename: 'ថ្នាក់ពីរកែ' }]);
   });
 
