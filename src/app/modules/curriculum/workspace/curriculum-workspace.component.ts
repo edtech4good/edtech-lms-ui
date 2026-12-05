@@ -350,6 +350,8 @@ export class CurriculumWorkspaceComponent {
         }
         this.curriculum.set(found);
         this.flushReorder(true);
+        // an order kept after a failed read is stale once a read has answered
+        if (!this.saving() && this.grabbed() === null) this.order.set(null);
         this.state.set('ready');
         this.readOverview(id);
         done?.();
@@ -545,8 +547,10 @@ export class CurriculumWorkspaceComponent {
     return node.tier !== 'quiz' && ids !== null && ids.includes(node.id) ? String(ids.indexOf(node.id) + 1) : this.tileOf(node);
   }
 
+  /** The text is cleared first so a message said twice is announced twice. */
   private say(text: string): void {
-    this.announcement.set(text);
+    this.announcement.set('');
+    setTimeout(() => this.announcement.set(text), 30);
   }
 
   /** The keys of a handle: Space or Enter grabs, the arrows move, Space or Enter drops, Escape puts back. */
@@ -602,9 +606,19 @@ export class CurriculumWorkspaceComponent {
   onHandleBlur(event: FocusEvent, node: TreeNode): void {
     const hold = this.grabbed();
     if (hold === null || hold.id !== node.id) return;
-    const to = event.relatedTarget;
-    // a move re-draws the row and drops focus with no target; it is put back at once. Only focus sent elsewhere cancels.
-    if (to instanceof HTMLElement && !to.matches('[data-testid="reorder-handle"]')) this.cancelHold();
+    // A move re-draws the row and drops focus for a moment, and focusHandle gives it back; focus that has not come back by
+    // then went elsewhere (a click on blank page or on another control), so the row is put back.
+    setTimeout(() => {
+      const still = this.grabbed();
+      if (still === null || still.id !== node.id) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement && active.closest('[data-testid="child-row"]')?.getAttribute('data-key') === node.key && active.matches('[data-testid="reorder-handle"]'))) this.cancelHold();
+    }, 0);
+  }
+
+  /** A mouse drag started on any row: a row held by the keyboard is put back first. */
+  onDragStarted(): void {
+    this.cancelHold();
   }
 
   /** Puts the held row back where it started and says so. */
@@ -655,7 +669,13 @@ export class CurriculumWorkspaceComponent {
         this.reorderFinish = (read) => this.finishSave(focusKey, false, !read);
         this.refresh();
       },
-      error: () => this.finishSave(focusKey, true),
+      error: () => {
+        // The old order comes back, and the tree is read again before the lock ends: a refusal may mean the list was stale
+        // (a row added elsewhere), and the next try must send fresh ids.
+        this.order.set(null);
+        this.reorderFinish = () => this.finishSave(focusKey, true);
+        this.refresh();
+      },
     });
   }
 

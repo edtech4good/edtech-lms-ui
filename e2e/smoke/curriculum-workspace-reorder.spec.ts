@@ -356,18 +356,81 @@ test.describe('the workspace: reorder', () => {
     expect(reorders(central)).toHaveLength(1);
   });
 
-  test('the lock also covers the re-read of the tree', async ({ page }) => {
+  test('the lock also covers the re-read of the tree: after "Order saved." the handles stay locked until the read answers', async ({ page }) => {
     await open(page, 'c-school', '?node=grade:g1');
-    central.treeDelay = 900;
+    central.treeDelay = 1500;
     await handleOf(page, 'level:m3').focus();
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowUp');
+    const saved = page.waitForResponse((r) => r.url().includes('/level/reorder/g1') && r.request().method() === 'PUT');
     await page.keyboard.press('Space');
-    await expect.poll(() => reorders(central).length).toBe(1);
-    // the save has answered; the re-read has not
-    await expect(handleOf(page, 'level:m3')).toHaveAttribute('aria-disabled', 'true');
+    await saved;
+    await expect(notices(page).first()).toContainText('Order saved.');
+    // the save has answered and said so; the re-read is still open
+    for (const key of ['level:m1', 'level:m2', 'level:m3']) await expect(handleOf(page, key)).toHaveAttribute('aria-disabled', 'true');
     expect(await names(page)).toEqual([M1, M3, M2]);
-    await expect(handleOf(page, 'level:m3')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 5000 });
+    await expect(handleOf(page, 'level:m3')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 6000 });
+  });
+
+  test('a refusal because the list was stale is not a dead end: the tree is read again and the next try sends the new row too', async ({ page }) => {
+    await open(page, 'c-school', '?node=grade:g1');
+    // a module added elsewhere after this page was opened
+    central.rows['c-school'].grades[0].levels.push(level('m4', 'ម៉ូឌុលបួន', 4));
+    central.treeDelay = 600;
+    await handleOf(page, 'level:m1').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    await expect(notices(page)).toHaveCount(1);
+    expect(reorders(central)).toEqual([{ method: 'PUT', path: '/level/reorder/g1', body: { levelids: ['m2', 'm1', 'm3'] } }]);
+    // the lock holds until the re-read has answered
+    await expect(handleOf(page, 'level:m2')).toHaveAttribute('aria-disabled', 'true');
+    await expect(handleOf(page, 'level:m2')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 6000 });
+    expect(await names(page)).toEqual([M1, M2, M3, 'ម៉ូឌុលបួន']);
+    await handleOf(page, 'level:m1').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    await expect.poll(() => reorders(central).length).toBe(2);
+    expect(reorders(central)[1].body).toEqual({ levelids: ['m2', 'm1', 'm3', 'm4'] });
+    await expect(notices(page).last()).toContainText('Order saved.');
+    await expect.poll(() => names(page)).toEqual([M2, M1, M3, 'ម៉ូឌុលបួន']);
+  });
+
+  test('a row held by the keyboard is put back when focus goes to a blank part of the page, so a later drop cannot save it', async ({ page }) => {
+    await open(page, 'c-school', '?node=grade:g1');
+    await handleOf(page, 'level:m1').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    expect(await names(page)).toEqual([M2, M1, M3]);
+    await page.getByTestId('workspace-title').click();
+    await expect.poll(() => names(page)).toEqual([M1, M2, M3]);
+    await expect(handleOf(page, 'level:m1')).toHaveAttribute('aria-pressed', 'false');
+    await expect(live(page)).toHaveText(`${M1} put back. Position 1 of 3.`);
+    await settled(page);
+    expect(central.calls).toEqual([]);
+  });
+
+  test('a row held by the keyboard is put back when another handle is clicked', async ({ page }) => {
+    await open(page, 'c-school', '?node=grade:g1');
+    await handleOf(page, 'level:m1').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await handleOf(page, 'level:m3').click();
+    await expect.poll(() => names(page)).toEqual([M1, M2, M3]);
+    await expect(handleOf(page, 'level:m1')).toHaveAttribute('aria-pressed', 'false');
+    await settled(page);
+    expect(central.calls).toEqual([]);
+  });
+
+  test('a mouse drag started while a row is held by the keyboard puts the held row back first', async ({ page }) => {
+    await open(page, 'c-school', '?node=grade:g1');
+    await handleOf(page, 'level:m1').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await drag(page, handleOf(page, 'level:m3'), rows(page).nth(0), false);
+    // only the mouse drag is saved, from the tree's order and not the held one
+    await expect.poll(() => reorders(central)).toEqual([{ method: 'PUT', path: '/level/reorder/g1', body: { levelids: ['m3', 'm1', 'm2'] } }]);
   });
 
   test('lessons reorder inside their module: the quiz row stays last, has no handle, and is not in the request', async ({ page }) => {
