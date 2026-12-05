@@ -13,6 +13,9 @@ const json = (status: number, body: unknown) => ({ status, contentType: 'applica
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const L1 = 'មេរៀនទីមួយ';
 
+/** The fields central's question update takes (it reads these from the body). */
+const ALLOWED = ['questionidentifier', 'questiontext', 'templatetypeid', 'questioncorrectvalue', 'questionheading', 'questionoptions', 'questiondistractors', 'questionfile', 'questionfeedback'];
+
 const QUESTION = {
   questionid: 'q1',
   organisationid: 'o-1',
@@ -20,6 +23,11 @@ const QUESTION = {
   questionidentifier: 'សំណួរ-1',
   questiontext: 'តើអ្វីជាមួយ?',
   questioncorrectvalue: 0,
+  questionstatus: true,
+  isdeleted: false,
+  questiontags: ['ក្រុមក'],
+  lastupdated: '2026-10-14T12:00:00.000Z',
+  created_at: '2026-10-01T12:00:00.000Z',
   questionheading: { headingtext: 'ក្បាលសំណួរ' },
   questionoptions: [
     { questionoptiontext: 'ចម្លើយក', questionoptioniscorrect: true, questionoptionistext: true },
@@ -43,7 +51,11 @@ class Central {
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     const reply = (a: { status: number; contentType?: string; body: string }) => route.fulfill({ ...a, headers: CORS });
     if (method === 'PUT' && path === '/question/q1') {
-      this.puts.push({ path, body: req.postDataJSON() });
+      const body = req.postDataJSON() as Record<string, unknown>;
+      this.puts.push({ path, body });
+      // central's question update refuses an owner in the body, and the read-only fields of the row are not ones it takes
+      const refused = Object.keys(body).filter((k) => !ALLOWED.includes(k));
+      if (refused.length > 0) return reply(json(400, { error: true, code: 'INVALID_INPUT', errormessage: `${refused[0][0].toUpperCase()}${refused[0].slice(1)} is not allowed`, fields: [{ field: refused[0], message: `${refused[0]} is not allowed` }] }));
       return reply(json(200, { error: false, data: { questionid: 'q1' } }));
     }
     if (method !== 'GET') return reply(json(200, { error: false, data: { data: [], total: 0 } }));
@@ -105,6 +117,18 @@ test.describe('where a saved question returns to', () => {
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
     expect(central.puts.map((p) => p.path)).toEqual(['/question/q1']);
     await expect(page.getByTestId('lesson-name')).toHaveValue(L1);
+  });
+
+  test('the save sends only the fields central takes: no owner, status, tags, stamps or id; central\'s refusal would show', async ({ page }) => {
+    await openForm(page, '/question/update/q1;lesson=s1');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
+    expect(central.puts).toHaveLength(1);
+    const body = central.puts[0].body;
+    expect(Object.keys(body).every((k) => ALLOWED.includes(k))).toBe(true);
+    for (const key of ['organisationid', 'questionid', 'questionstatus', 'isdeleted', 'questiontags', 'lastupdated', 'created_at']) expect(body).not.toHaveProperty(key);
+    expect(body).toMatchObject({ questionidentifier: 'សំណួរ-1', templatetypeid: 1, questiontext: 'តើអ្វីជាមួយ?' });
+    expect(body['questionoptions']).toHaveLength(2);
   });
 
   test('"Back to the lesson" returns to the lesson without saving', async ({ page }) => {

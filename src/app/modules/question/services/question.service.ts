@@ -4,6 +4,7 @@ import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { IPaging } from 'src/app/models/IPaging';
 import { Question } from 'src/app/models/question.model';
 import { CoreService } from 'src/app/services/core.service';
+import { questionUpdateBody } from './question-body';
 
 @Injectable({
   providedIn: 'root'
@@ -59,9 +60,8 @@ export class QuestionService {
 
   update(question: Question) {
     return this.http.put(
-      `${this.coreService.CORE_API()}question/${question.questionid}`, {
-      ...question
-    },
+      `${this.coreService.CORE_API()}question/${question.questionid}`,
+      questionUpdateBody(question),
       this.coreService.jsonhttpOptions
     );
   }
