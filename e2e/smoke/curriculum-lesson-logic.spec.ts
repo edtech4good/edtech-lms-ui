@@ -174,11 +174,9 @@ test.describe('the four sections', () => {
     expect(sections[1].rows.map((r) => [r.name, r.meta, r.off])).toEqual([['អនុវត្តមួយ', '2 questions', false], ['អនុវត្តពីរ', '0 questions', true]]);
     expect(sections[0].rows.map((r) => [r.name, r.meta, r.off])).toEqual([['វីដេអូ', '', false], ['អត្ថបទ', '', true]]);
   });
-  test('practice and quiz link to their old screens (learning and teacher plan are edited in the page); a practice or quiz row to its own questions', () => {
-    expect(sections.map((s) => s.editRoute)).toEqual([null, ['/lesson', 'practice', 'b'], ['/lesson', 'quiz', 'b'], null]);
-    expect(sections[1].rows.map((r) => r.questionsRoute)).toEqual([['/lesson', 'practice', 'question', 'p1'], ['/lesson', 'practice', 'question', 'p2']]);
-    expect(sections[2].rows[0].questionsRoute).toEqual(['/lesson', 'quiz', 'question', 'z1']);
-    expect(sections[0].rows[0].questionsRoute).toBeNull();
+  test('a section carries no link to an old screen: all four are edited in the page', () => {
+    for (const section of sections) expect(Object.keys(section).sort()).toEqual(['count', 'key', 'rows', 'subline', 'title']);
+    for (const row of sections.flatMap((s) => s.rows)) expect(Object.keys(row).sort()).toEqual(['id', 'meta', 'name', 'off']);
   });
   test('a lesson with nothing in it has four empty sections', () => {
     expect(sectionsOf(content()).map((s) => s.rows.length)).toEqual([0, 0, 0, 0]);

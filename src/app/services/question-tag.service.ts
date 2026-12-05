@@ -1,5 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { IPaging } from 'src/app/models/IPaging';
 import { CoreService } from 'src/app/services/core.service';
 
@@ -12,6 +13,14 @@ export class QuestionTagService {
     private readonly http: HttpClient,
     private readonly coreService: CoreService,
   ) { }
+  /** The tags a picker filters by. The caller says a failure (the filter is simply left out), so the interceptor stays quiet. */
+  options(paging: IPaging) {
+    return this.http.post(
+      `${this.coreService.CORE_API()}questiontag`, paging,
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
+    );
+  }
+
   getall(paging: IPaging) {
     return this.http.post(
       `${this.coreService.CORE_API()}questiontag`, paging,

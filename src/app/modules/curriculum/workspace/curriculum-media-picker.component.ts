@@ -132,13 +132,14 @@ import {
       .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
       .card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 16px; cursor: pointer; box-shadow: inset 0 0 0 1.5px #eef1f8; position: relative; height: 100%; box-sizing: border-box; }
       .card.on { box-shadow: inset 0 0 0 2px var(--color-action); }
-      .card.disabled { opacity: 0.6; cursor: not-allowed; }
+      .card.disabled { cursor: not-allowed; background: #f1f5f9; }
+      .card.disabled .name, .card.disabled .meta { color: #475569; }
       .check { margin-top: 4px; flex-shrink: 0; }
       .tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: #e6f4f5; color: #0e6b73; font: 700 11px/36px var(--font-body); text-align: center; }
       .text { display: flex; flex-direction: column; min-width: 0; }
       .name { font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; }
       .meta { font: 400 12px/1.7 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
-      .held { font: 600 12px/1.7 var(--font-body); color: #475569; }
+      .held { font: 600 12px/1.7 var(--font-body); color: #334155; }
       .pages { display: flex; align-items: center; justify-content: center; gap: 12px; font: 500 13px/1.5 var(--font-body); }
       .footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
       .count { margin-right: auto; font: 500 13px/1.5 var(--font-body); color: var(--color-text-2-dark); }
@@ -162,6 +163,8 @@ export class CurriculumMediaPickerComponent {
   readonly existing = input<ReadonlySet<string>>(new Set());
   /** The page is making the requests: nothing can be changed. */
   readonly busy = input(false);
+  /** Only this organisation's documents are listed (null: no narrowing). */
+  readonly organisationId = input<string | null>(null);
   readonly closed = output<void>();
   readonly confirmed = output<PickerDoc[]>();
 
@@ -200,7 +203,7 @@ export class CurriculumMediaPickerComponent {
         switchMap(() => {
           this.loading.set(true);
           this.failed.set(false);
-          const paging: IPaging = { pageindex: this.pageIndex(), pagesize: PICKER_PAGE_SIZE, filter: pickerFilter(this.kind(), this.search(), this.typeId()) };
+          const paging: IPaging = { pageindex: this.pageIndex(), pagesize: PICKER_PAGE_SIZE, filter: pickerFilter(this.kind(), this.search(), this.typeId(), this.organisationId()) };
           return this.documents.getall(paging).pipe(catchError(() => of(null)));
         }),
         takeUntilDestroyed(this.destroyRef),

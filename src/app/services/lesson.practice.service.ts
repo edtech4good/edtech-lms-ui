@@ -1,7 +1,13 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CoreService } from 'src/app/services/core.service';
 
+/**
+ * The lesson's practices as the lesson page edits them: one is made when the first question is added to a lesson that has none,
+ * and one is switched on and off. Adding says every failure itself (the caller words it with the question's name), so the
+ * interceptor stays quiet for it; the switch's refusal is the interceptor's one notice.
+ */
 @Injectable({
   providedIn: 'root'
 })
@@ -12,31 +18,10 @@ export class LessonPracticeService {
     private readonly coreService: CoreService,
   ) { }
 
-
-  getpractices(lessonid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}lesson/practice/${lessonid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-  getpractice(lessonid: string, lessonpracticeid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}lesson/practice/${lessonid}/${lessonpracticeid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-  reorderpractice(lessonpracticeid: string, lessonpracticeorder: number) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}lesson/practice/order/${lessonpracticeid}/${lessonpracticeorder}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
   activatepractice(lessonpracticeid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/practice/activate/${lessonpracticeid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -44,48 +29,24 @@ export class LessonPracticeService {
   deactivatepractice(lessonpracticeid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/practice/deactivate/${lessonpracticeid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
 
-  deletepractice(lessonpracticeid: string) {
-    return this.http.delete(
-      `${this.coreService.CORE_API()}lesson/practice/${lessonpracticeid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
+  /** Makes the lesson's practice; the answer's `data` is the created row, with its id. */
   addpractice(lessonid: string, lessonpractice: {
     "lessonpracticeorder": number;
     "lessonpracticename": string;
-    "lessonpracticedescription": string
+    "lessonpracticedescription": string;
     "points": number;
   }) {
-    return this.http.post(
+    return this.http.post<{ data?: Record<string, unknown> }>(
       `${this.coreService.CORE_API()}lesson/practice/${lessonid}`,
       {
         ...lessonpractice
       },
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-
-  updatepractice(lessonpracticeid: string, lessonpractice: {
-    "lessonpracticename": string;
-    "lessonpracticedescription": string;
-    "lessonid": string;
-    "points": number;
-  }) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}lesson/practice/${lessonpracticeid}`,
-      {
-        "lessonid": lessonpractice.lessonid,
-        "lessonpracticename": lessonpractice.lessonpracticename,
-        "lessonpracticedescription": lessonpractice.lessonpracticedescription,
-        "points": lessonpractice.points
-      },
-      this.coreService.jsonhttpOptions
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
     );
   }
 

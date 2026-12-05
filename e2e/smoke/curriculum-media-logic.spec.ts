@@ -151,3 +151,11 @@ test.describe('words', () => {
     expect(refusalSentence(0, null)).toBe('Something went wrong. Check the connection and try again.');
   });
 });
+
+test.describe('the library filter and the owner organisation', () => {
+  test('names the organisation first when there is one, and nothing when there is none', () => {
+    expect(pickerFilter('learning', '', '', 'o-1')).toEqual([{ key: 'organisationid', value: 'o-1' }, { key: 'documenttypeid', value: '2' }]);
+    expect(pickerFilter('plan', 'ក', '5', 'o-1')).toEqual([{ key: 'organisationid', value: 'o-1' }, { key: 'documentname', value: 'ក' }, { key: 'documenttypeid', value: '5' }]);
+    expect(pickerFilter('plan', '', '', null)).toEqual([]);
+  });
+});
