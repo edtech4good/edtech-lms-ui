@@ -423,14 +423,20 @@ test.describe('the workspace: reorder', () => {
     expect(central.calls).toEqual([]);
   });
 
-  test('a mouse drag started while a row is held by the keyboard puts the held row back first', async ({ page }) => {
+  test('a mouse drag cannot start while a row is held: the first press only puts it back, the next drag saves the right order', async ({ page }) => {
     await open(page, 'c-school', '?node=grade:g1');
     await handleOf(page, 'level:m1').focus();
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowDown');
-    await drag(page, handleOf(page, 'level:m3'), rows(page).nth(0), false);
-    // only the mouse drag is saved, from the tree's order and not the held one
-    await expect.poll(() => reorders(central)).toEqual([{ method: 'PUT', path: '/level/reorder/g1', body: { levelids: ['m3', 'm1', 'm2'] } }]);
+    expect(await names(page)).toEqual([M2, M1, M3]);
+    // m2 is first in the held order and second in the tree's: its index differs between the two
+    await drag(page, handleOf(page, 'level:m2'), rows(page).nth(2));
+    await expect.poll(() => names(page)).toEqual([M1, M2, M3]);
+    await settled(page);
+    expect(central.calls).toEqual([]);
+    await drag(page, handleOf(page, 'level:m2'), rows(page).nth(2));
+    await expect.poll(() => reorders(central)).toEqual([{ method: 'PUT', path: '/level/reorder/g1', body: { levelids: ['m1', 'm3', 'm2'] } }]);
+    await expect.poll(() => names(page)).toEqual([M1, M3, M2]);
   });
 
   test('lessons reorder inside their module: the quiz row stays last, has no handle, and is not in the request', async ({ page }) => {

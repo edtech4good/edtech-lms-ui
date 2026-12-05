@@ -238,7 +238,8 @@ export class CurriculumWorkspaceComponent {
   });
   /** Forbids sorting into a place after the last movable row (the quiz row's). */
   readonly sortPredicate = (index: number): boolean => index < (this.shownIds() ?? this.reorderList()?.ids ?? []).length;
-  readonly dragOff = computed(() => !this.handles() || this.saving());
+  /** No mouse drag while saving or while a row is held by the keyboard: pressing another handle only puts the held row back. */
+  readonly dragOff = computed(() => !this.handles() || this.saving() || this.grabbed() !== null);
 
   // ---- Add
   /** What the person may create (create_grade, create_level, create_lesson). */
