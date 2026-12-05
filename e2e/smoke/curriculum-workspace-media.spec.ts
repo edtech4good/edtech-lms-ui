@@ -236,6 +236,10 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await expect(names(plan(page))).toHaveText([PDF1, 'ផែនការទីពីរ']);
     await expect(plan(page).getByTestId('media-tile')).toHaveText(['PDF', 'IMG']);
     await expect(page.getByTestId('section-subline').first()).toHaveText('Media learners watch or read');
+    if (SHOTS) {
+      await learning(page).scrollIntoViewIfNeeded();
+      await plan(page).scrollIntoViewIfNeeded();
+    }
     await shot(page, '3c-sections');
   });
 
