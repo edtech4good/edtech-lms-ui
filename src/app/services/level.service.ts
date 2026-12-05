@@ -52,6 +52,11 @@ export class LevelService {
     return this.http.patch(`${this.coreService.CORE_API()}level/${levelid}`, body, this.coreService.jsonhttpOptions);
   }
 
+  /** Saves a grade's modules in this order: the list holds every module that is not deleted, once each. A refusal is the interceptor's one notice. */
+  reorder(gradeid: string, levelids: string[]) {
+    return this.http.put(`${this.coreService.CORE_API()}level/reorder/${gradeid}`, { levelids }, this.coreService.jsonhttpOptions);
+  }
+
   update(level: any) {
     return this.http.put(
       `${this.coreService.CORE_API()}level/${level.levelid}`, {

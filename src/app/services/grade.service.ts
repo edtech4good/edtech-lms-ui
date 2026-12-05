@@ -62,6 +62,11 @@ export class GradeService {
     return this.http.patch(`${this.coreService.CORE_API()}grade/${gradeid}`, body, this.coreService.jsonhttpOptions);
   }
 
+  /** Saves the curriculum's grades in this order: the list holds every grade that is not deleted, once each. A refusal is the interceptor's one notice. */
+  reorder(curriculumid: string, gradeids: string[]) {
+    return this.http.put(`${this.coreService.CORE_API()}grade/reorder/${curriculumid}`, { gradeids }, this.coreService.jsonhttpOptions);
+  }
+
   update(grade: any) {
     return this.http.put(
       `${this.coreService.CORE_API()}grade/${grade.gradeid}`, {
