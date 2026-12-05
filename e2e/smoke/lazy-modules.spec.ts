@@ -20,6 +20,7 @@ const LAZY_ROUTES = [
   'curriculum',
   // the Curricula workspace: an id the stack does not hold still mounts the page, which says the curriculum was not found
   'curriculum/workspace/00000000-0000-0000-0000-000000000000',
+  // the retired Grade and Level lists: their addresses redirect to the curriculum list, which is what loads
   'grade',
   'level',
   'map',

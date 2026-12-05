@@ -98,6 +98,14 @@ export class GradeService {
     );
   }
 
+  /** One grade, read for the old Grade address to find the curriculum it is in. The caller says every failure, so the interceptor stays quiet. */
+  lookup(gradeid: string) {
+    return this.http.get<{ data?: { curriculumid?: string } }>(`${this.coreService.CORE_API()}grade/${gradeid}`, {
+      ...this.coreService.jsonhttpOptions,
+      context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true),
+    });
+  }
+
   getAllGrades(grade: string = '', curid: string = '', studentid: string = '', standardid: string = '', schoolname: string = '') {
     return this.http.get(
       `${this.coreService.CORE_API()}grade/all?grade=${grade}&curid=${curid}&studentid=${studentid}&standardid=${standardid}&schoolname=${schoolname}`,
