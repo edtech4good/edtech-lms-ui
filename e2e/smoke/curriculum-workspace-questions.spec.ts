@@ -62,6 +62,8 @@ class Central {
   counts: Record<string, number> = {};
   next = 1;
   tagsFail = false;
+  /** Added to the total central answers: its count can say there are more pages than the exact matches fill. */
+  padTotal = 0;
   async handle(route: Route): Promise<void> {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -141,7 +143,7 @@ class Central {
       }
       const size = b.pagesize ?? 20;
       const at = ((b.pageindex ?? 1) - 1) * size;
-      return reply(json(200, { error: false, data: { total: rows.length, data: rows.slice(at, at + size) } }));
+      return reply(json(200, { error: false, data: { total: rows.length + this.padTotal, data: rows.slice(at, at + size) } }));
     }
     const row = /^\/lesson\/(practice|quiz)\/(?:(activate|deactivate)\/)?([^/]+)$/.exec(path);
     if (row && method !== 'GET') {
@@ -338,15 +340,22 @@ test.describe('the workspace: Practice and Quiz', () => {
     await expect(page.getByTestId('qpicker-empty')).toHaveText('No question in the bank matches.');
   });
 
-  test('with a tag on, the page says "Page n" too, and an empty exact page names the tag', async ({ page }) => {
-    for (let n = 1; n <= 10; n += 1) central.bank.unshift(bank(`b${n}`, `សំណួរស្លាក ${n}`, { questiontags: ['ក្រុមកក'] }));
+  test('with a type on, Next follows central\'s page being full, not its total: a short page ends the list even when the total says more', async ({ page }) => {
+    central.padTotal = 100;
+    for (let n = 1; n <= 12; n += 1) central.bank.unshift(bank(`a${n}`, `សំណួរប្រភេទដប់ ${n}`, { templatetypeid: 10 }));
     await open(page);
     await practice(page).getByTestId('question-add').click();
-    await page.getByTestId('qpicker-tag').selectOption('ក្រុមក');
-    // central's text match finds the ten "ក្រុមកក" questions first, none exact
-    await expect(page.getByTestId('qpicker-empty')).toHaveText('No question with the tag "ក្រុមក" on this page.');
+    await page.getByTestId('qpicker-type').selectOption('1');
     await expect(page.getByTestId('qpicker-page')).toHaveText('Page 1');
+    // central's first page is full: more may follow
     await expect(page.getByTestId('qpicker-next')).not.toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('qpicker-next').click();
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 2');
+    await expect(page.getByTestId('qpicker-text')).toHaveText(['តើអ្វីជាមួយ?', 'តើអ្វីជាពីរ?', 'សំណួរប្រាំពីរ', 'សំណួរប្រាំបី']);
+    // central's second page is short: it is the last, whatever the total says
+    await expect(page.getByTestId('qpicker-next')).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('qpicker-next').click({ force: true });
+    await expect(page.getByTestId('qpicker-page')).toHaveText('Page 2');
   });
 
   test('the picker lists only the questions of the curriculum\'s organisation (a platform user would otherwise see every one)', async ({ page }) => {
@@ -468,7 +477,7 @@ test.describe('the workspace: Practice and Quiz', () => {
     await expect(practice(page).getByTestId('question-add')).toBeFocused();
   });
 
-  test('search by identifier is debounced and asks for questions that are on; a type shows exactly that type; the tag filter narrows; Add questions with none picked does nothing', async ({ page }) => {
+  test('search by identifier is debounced and asks for questions that are on; a type shows exactly that type; Add questions with none picked does nothing', async ({ page }) => {
     await open(page);
     await practice(page).getByTestId('question-add').click();
     await expect(page.getByTestId('qpicker-list')).toBeVisible();
@@ -486,20 +495,17 @@ test.describe('the workspace: Practice and Quiz', () => {
     await expect(page.getByTestId('qpicker-text')).toHaveText(['តើអ្វីជាមួយ?', 'តើអ្វីជាពីរ?', 'សំណួរប្រាំពីរ', 'សំណួរប្រាំបី']);
     expect(asked().at(-1)!.filter).toContainEqual({ key: 'templatetypeid', value: '1' });
     await page.getByTestId('qpicker-type').selectOption('');
-    await page.getByTestId('qpicker-tag').selectOption('ក្រុមខ');
-    await expect(page.getByTestId('qpicker-text')).toHaveText(['សំណួរប្រាំពីរ']);
-    expect(asked().at(-1)!.filter).toContainEqual({ key: 'questiontags', value: 'ក្រុមខ' });
-    await page.getByTestId('qpicker-tag').selectOption('');
     await page.getByTestId('qpicker-search').fill('គ្មាន');
     await expect(page.getByTestId('qpicker-empty')).toHaveText('No question in the bank matches.');
   });
 
-  test('the tag filter is not shown when the bank\'s tags cannot be read, and the picker still works', async ({ page }) => {
-    central.tagsFail = true;
+  test('there is no Tag filter while central cannot match a tag, and the tags are not even read', async ({ page }) => {
     await open(page);
     await practice(page).getByTestId('question-add').click();
     await expect(page.getByTestId('qpicker-list')).toBeVisible();
     await expect(page.getByTestId('qpicker-tag')).toHaveCount(0);
+    await expect(page.getByTestId('qpicker-type')).toHaveCount(1);
+    expect(central.calls.filter((c) => c.path === '/questiontag')).toEqual([]);
     await settled(page);
     expect(await notices(page).count()).toBe(0);
   });

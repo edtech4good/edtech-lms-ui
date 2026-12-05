@@ -196,6 +196,13 @@ export interface BankQuestion {
 export const BANK_PAGE_SIZE = 10;
 
 /**
+ * Whether the picker offers a Tag filter. Off for now: central matches a tag against the question's JSON list with a pattern that
+ * wraps the tag in quotes and so never matches a stored ["tag"], and the filter returns nothing. The code stays, behind this one
+ * constant, for when central is fixed.
+ */
+export const TAG_FILTER_ENABLED = false;
+
+/**
  * The list request's filter. Central's list can narrow by identifier, tag, type and status (and not by the question's words), all
  * of them substring matches that must all hold. Only questions that are switched on are asked for. The type and the tag are
  * matched exactly on the answer too (`offered`), since a type "1" would also match 10, 11 and the rest.

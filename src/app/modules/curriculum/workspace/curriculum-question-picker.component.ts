@@ -11,6 +11,7 @@ import {
   BANK_PAGE_SIZE,
   BankQuestion,
   QuestionKind,
+  TAG_FILTER_ENABLED,
   TYPE_OPTIONS,
   addButtonText,
   bankFilter,
@@ -219,8 +220,9 @@ export class CurriculumQuestionPickerComponent {
       this.pageIndex.set(1);
       this.requests.next();
     });
-    // the tag filter is offered only when the bank's tags can be read
-    this.tagService
+    // the tag filter (and the read of the tags) is off while TAG_FILTER_ENABLED is false
+    if (TAG_FILTER_ENABLED)
+      this.tagService
       .options({ pageindex: 1, pagesize: 200, filter: [] })
       .pipe(catchError(() => of(null)), takeUntilDestroyed(this.destroyRef))
       .subscribe((res) => {

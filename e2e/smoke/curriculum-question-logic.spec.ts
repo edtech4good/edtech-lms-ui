@@ -11,6 +11,7 @@ import {
   hasNextPage,
   isNarrowed,
   pageLabel,
+  TAG_FILTER_ENABLED,
   groupsOf,
   inOrder,
   isEmptyGroup,
@@ -205,4 +206,8 @@ test.describe('paging with a type or a tag on', () => {
     expect(groupSwitchLabel('practice', 'មេរៀន')).toBe('Practice: មេរៀន');
     expect(groupSwitchLabel('quiz', 'មេរៀន')).toBe('Quiz: មេរៀន');
   });
+});
+
+test('the Tag filter is off until central can match a tag', () => {
+  expect(TAG_FILTER_ENABLED).toBe(false);
 });
