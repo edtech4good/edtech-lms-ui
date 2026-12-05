@@ -282,9 +282,10 @@ test.describe('the workspace: Learning and Teacher plan', () => {
 
   test('a refusal part-way stops the rest, keeps what was added, and is shown once beside one success notice', async ({ page }) => {
     central.answers['POST /lesson/learning/s1#2'] = { status: 409, body: { error: true, errormessage: 'That file is already in this lesson.' } };
+    central.library.push(doc('d7', 'វីដេអូទីប្រាំ', 'v5.mp4', 2));
     await open(page);
     await learning(page).getByTestId('media-add').click();
-    await pick(page, V3, V4);
+    await pick(page, V3, V4, 'វីដេអូទីប្រាំ');
     await page.getByTestId('picker-add').click();
     await expect(notices(page)).toHaveCount(2);
     await expect(notices(page).filter({ hasText: 'That file is already in this lesson.' })).toHaveCount(1);
