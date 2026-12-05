@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   addPlanFor,
   addRowsFor,
+  blockedCaption,
   blockedTitle,
   createdId,
   deleteBlockers,
@@ -136,17 +137,19 @@ test.describe('what blocks a delete', () => {
     const t = buildTree(cur([grade('g1', 1, [level('m1', 1), level('m2', 2, [], { levelstatus: false }), level('m3', 3, [], { isdeleted: true })])]));
     const g = find(t, 'grade:g1');
     expect(deleteBlockers(g).map((n) => n.key)).toEqual(['level:m1', 'level:m2']);
-    expect(blockedTitle(g, labels)).toBe('ថ្នាក់ g1 still has 2 Levels.');
+    expect(blockedTitle(g)).toBe('"ថ្នាក់ g1" can\'t be deleted yet');
+    expect(blockedCaption(g, labels)).toBe('Levels · 2');
   });
   test('a module is blocked by its lessons, off ones included, but not by its quiz row', () => {
     const t = buildTree(cur([grade('g1', 1, [level('m1', 1, [lesson('s1', 1), lesson('s2', 2, { lessonstatus: false })], { levelquiz: { questioncount: 2 } })])]));
     const m = find(t, 'level:m1');
     expect(deleteBlockers(m).map((n) => n.key)).toEqual(['lesson:s1', 'lesson:s2']);
-    expect(blockedTitle(m, labels)).toBe('ម៉ូឌុល m1 still has 2 Lessons.');
+    expect(blockedTitle(m)).toBe('"ម៉ូឌុល m1" can\'t be deleted yet');
+    expect(blockedCaption(m, labels)).toBe('Lessons · 2');
   });
-  test('a grade or module with nothing in it has no blockers; singular wording for one', () => {
+  test('a grade or module with nothing in it has no blockers; the caption counts what is in the way', () => {
     const t = buildTree(cur([grade('g1', 1, [level('m1', 1, [lesson('s1', 1)]), level('m2', 2)])]));
     expect(deleteBlockers(find(t, 'level:m2'))).toEqual([]);
-    expect(blockedTitle(find(t, 'level:m1'), labels)).toBe('ម៉ូឌុល m1 still has 1 Lesson.');
+    expect(blockedCaption(find(t, 'level:m1'), labels)).toBe('Lessons · 1');
   });
 });

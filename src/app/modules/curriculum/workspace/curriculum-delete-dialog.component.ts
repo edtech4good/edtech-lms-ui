@@ -1,7 +1,7 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { BLOCKED_ADVICE, DELETE_CONSEQUENCE, DELETE_WARNING, blockedTitle, deleteBlockers, deleteQuestion } from './curriculum-add-logic';
+import { BLOCKED_ADVICE, DELETE_CONSEQUENCE, DELETE_WARNING, blockedCaption, blockedTitle, deleteBlockers, deleteQuestion } from './curriculum-add-logic';
 import { NODE_PARAM, isSelectable } from './curriculum-node-logic';
 import { TierLabels, TreeNode, activationRoute, nodeName } from './curriculum-tree-logic';
 
@@ -21,7 +21,8 @@ import { TierLabels, TreeNode, activationRoute, nodeName } from './curriculum-tr
         @if (blocked()) {
           <h2 id="delete-title" data-testid="delete-title">{{ blockedHeading() }}</h2>
           <p id="delete-advice" data-testid="delete-advice">{{ advice }}</p>
-          <ul class="list" data-testid="delete-blockers">
+          <p class="caption" id="delete-caption" data-testid="delete-caption">{{ caption() }}</p>
+          <ul class="list" aria-labelledby="delete-caption" data-testid="delete-blockers">
             @for (child of blockers(); track child.key) {
               <li>
                 @if (selectable(child)) {
@@ -51,6 +52,7 @@ import { TierLabels, TreeNode, activationRoute, nodeName } from './curriculum-tr
       .dialog { width: 480px; max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(9, 16, 29, 0.24); padding: 24px 28px; display: flex; flex-direction: column; gap: 12px; }
       h2 { margin: 0; font: 700 20px/1.6 var(--font-body); overflow-wrap: anywhere; }
       p { margin: 0; font: 400 15px/1.75 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
+      .caption { font: 600 13px/1.6 var(--font-body); color: #334155; }
       .list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; }
       .list a { color: var(--color-action); }
       .actions { display: flex; justify-content: flex-end; gap: 10px; }
@@ -72,7 +74,8 @@ export class CurriculumDeleteDialogComponent {
 
   readonly blockers = computed(() => deleteBlockers(this.node()));
   readonly blocked = computed(() => this.blockers().length > 0);
-  readonly blockedHeading = computed(() => blockedTitle(this.node(), this.labels()));
+  readonly blockedHeading = computed(() => blockedTitle(this.node()));
+  readonly caption = computed(() => blockedCaption(this.node(), this.labels()));
   readonly question = computed(() => deleteQuestion(this.node().name));
   readonly advice = BLOCKED_ADVICE;
   readonly consequence = DELETE_CONSEQUENCE;

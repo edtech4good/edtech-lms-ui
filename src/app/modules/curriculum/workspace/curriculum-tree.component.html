@@ -37,8 +37,8 @@
             @if (row.node.tier === 'add') {
               @if (addForm(); as form) {
                 @if (form.parentKey === row.node.parentKey) {
-                  <div role="treeitem" class="row add-form" [style.padding-left.px]="8 + (row.level - 1) * 20" [attr.aria-level]="row.level" [attr.data-key]="row.node.key" tabindex="-1" data-testid="tree-add-form">
-                    <app-curriculum-add-row class="add-form-body" [label]="form.label" idSuffix="tree" [busy]="addBusy()" (submitted)="addSubmit.emit($event)" (cancelled)="addCancel.emit()" />
+                  <div role="treeitem" class="row add-form" [style.padding-left.px]="8 + (row.level - 1) * 20" [attr.aria-level]="row.level" [attr.aria-label]="form.label" [attr.data-key]="row.node.key" tabindex="-1" data-testid="tree-add-form" (focus)="focusRow(row.node.key)">
+                    <app-curriculum-add-row class="add-form-body" [label]="form.label" idSuffix="tree" [busy]="addBusy()" [locked]="addLocked()" (submitted)="addSubmit.emit($event)" (cancelled)="addCancel.emit()" />
                   </div>
                 } @else {
                   <ng-container *ngTemplateOutlet="addRowTpl; context: { $implicit: row }" />
@@ -107,6 +107,7 @@
               [attr.aria-setsize]="row.setSize"
               [attr.aria-posinset]="row.posInSet"
               [attr.aria-selected]="false"
+              [attr.aria-disabled]="addLocked() ? 'true' : null"
               [attr.tabindex]="row.node.key === stop() ? 0 : -1"
               [attr.data-key]="row.node.key"
               data-tier="add"
@@ -115,7 +116,6 @@
               (focus)="focusKey.set(row.node.key)"
             >
               <span class="caret" aria-hidden="true"></span>
-              <span class="tile add-tile" aria-hidden="true">+</span>
               <span class="name"><span class="name-text">{{ row.node.name }}</span></span>
             </div>
           </ng-template>

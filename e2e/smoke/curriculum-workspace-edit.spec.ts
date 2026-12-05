@@ -528,7 +528,7 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(page.getByTestId('empty-add')).toHaveText('+ Add track');
     // the add opens a name field in the card, not the old create screen
     await page.getByTestId('empty-add').click();
-    await expect(page.getByLabel('Track name')).toBeFocused();
+    await expect(page.getByLabel('Track name', { exact: true }).and(page.locator('input'))).toBeFocused();
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-empty$/);
     await page.getByTestId('add-cancel').click();
     await expect(page.getByTestId('empty-add')).toBeFocused();
@@ -542,7 +542,7 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await open(page, 'c-hidden-empty');
     await expect(page.getByTestId('empty-add')).toHaveText('+ Add module');
     await page.getByTestId('empty-add').click();
-    await expect(page.getByLabel('Module name')).toBeFocused();
+    await expect(page.getByLabel('Module name', { exact: true }).and(page.locator('input'))).toBeFocused();
     await expect(page.getByTestId('empty-body')).toHaveText('Start with a module, then add lessons inside it. You can publish once there is at least one lesson.');
   });
 

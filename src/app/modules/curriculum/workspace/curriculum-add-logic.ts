@@ -1,6 +1,6 @@
 import { NAME_MAX, NAME_MIN } from './curriculum-node-logic';
 import { SPECIAL_CHARACTERS } from './curriculum-settings-logic';
-import { TierLabels, TreeNode, countText } from './curriculum-tree-logic';
+import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 /**
  * Adding and deleting in the Curricula workspace, as plain functions (no Angular): which order a new row takes, where an "Add"
@@ -139,11 +139,13 @@ export function deleteBlockers(node: TreeNode): TreeNode[] {
   return [];
 }
 
-/** "Module one still has 2 Lessons." */
-export function blockedTitle(node: TreeNode, labels: TierLabels): string {
-  const kids = deleteBlockers(node);
+/** `"Module one" can't be deleted yet`: no tier word in the sentence, since an organisation's own word may not fit it. */
+export const blockedTitle = (node: TreeNode): string => `"${node.name}" can't be deleted yet`;
+
+/** The caption over the list of what is in the way: `Lessons · 2`, in the organisation's word for the children. */
+export function blockedCaption(node: TreeNode, labels: TierLabels): string {
   const label = node.tier === 'grade' ? labels.level : labels.lesson;
-  return `${node.name} still has ${countText(kids.length, label)}.`;
+  return `${label.other} · ${deleteBlockers(node).length}`;
 }
 
 export const BLOCKED_ADVICE = 'Remove these first, then you can delete it.';

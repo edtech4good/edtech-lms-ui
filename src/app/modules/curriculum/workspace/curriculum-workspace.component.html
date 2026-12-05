@@ -66,15 +66,15 @@
           <section class="card" aria-labelledby="children-h" data-testid="node-children">
             <div class="card-head">
               <h2 id="children-h">
-                {{ kidsHeading() }} <span class="count">· {{ kids().length }}</span>
+                {{ kidsHeading() }} <span class="count">· {{ kidsCount() }}</span>
               </h2>
               @if (adders().get(sel.key); as words) {
-                <button type="button" class="btn small" (click)="openAdd(sel.key, 'header')" data-testid="add-header">{{ words }}</button>
+                <button type="button" class="btn small" [disabled]="refreshing()" (click)="openAdd(sel.key, 'header')" data-testid="add-header">{{ words }}</button>
               }
             </div>
             @if (adding(); as a) {
               @if (a.origin === 'header' && a.parentKey === sel.key) {
-                <app-curriculum-add-row [label]="addFormLabel()" idSuffix="header" [busy]="addBusy()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
+                <app-curriculum-add-row [label]="addFormLabel()" idSuffix="header" [busy]="addBusy()" [locked]="refreshing()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
               }
             }
             @if (kids().length === 0) {
@@ -111,13 +111,13 @@
             <p class="description" data-testid="empty-body">{{ emptyText() }}</p>
             <div class="empty-actions">
               @if (addLabel(); as words) {
-                <button type="button" class="btn big primary" (click)="openAdd(top.key, 'empty')" data-testid="empty-add">{{ words }}</button>
+                <button type="button" class="btn big primary" [disabled]="refreshing()" (click)="openAdd(top.key, 'empty')" data-testid="empty-add">{{ words }}</button>
               }
               <button type="button" class="btn big" (click)="focusSettings()" data-testid="empty-settings">Curriculum settings</button>
             </div>
             @if (adding(); as a) {
               @if (a.origin === 'empty') {
-                <app-curriculum-add-row [label]="addFormLabel()" idSuffix="empty" [busy]="addBusy()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
+                <app-curriculum-add-row [label]="addFormLabel()" idSuffix="empty" [busy]="addBusy()" [locked]="refreshing()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
               }
             }
           </section>
@@ -128,12 +128,12 @@
               {{ childrenHeading() }} <span class="count">· {{ children().length }}</span>
             </h2>
             @if (adders().get(top.key); as words) {
-              <button type="button" class="btn small" (click)="openAdd(top.key, 'header')" data-testid="add-header">{{ words }}</button>
+              <button type="button" class="btn small" [disabled]="refreshing()" (click)="openAdd(top.key, 'header')" data-testid="add-header">{{ words }}</button>
             }
           </div>
           @if (adding(); as a) {
             @if (a.origin === 'header' && a.parentKey === top.key) {
-              <app-curriculum-add-row [label]="addFormLabel()" idSuffix="header" [busy]="addBusy()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
+              <app-curriculum-add-row [label]="addFormLabel()" idSuffix="header" [busy]="addBusy()" [locked]="refreshing()" (submitted)="submitAdd($event)" (cancelled)="cancelAdd()" />
             }
           }
           @if (children().length === 0) {
@@ -164,6 +164,7 @@
         [adders]="adders()"
         [addForm]="treeAddForm()"
         [addBusy]="addBusy()"
+        [addLocked]="refreshing()"
         (activate)="openNode($event)"
         (addOpen)="openAdd($event, 'tree')"
         (addSubmit)="submitAdd($event)"

@@ -27,7 +27,7 @@ import { newNameError } from './curriculum-add-logic';
           data-testid="add-name"
           (input)="name.set($any($event.target).value); error.set(null)"
         />
-        <button type="button" class="btn small primary" [disabled]="busy()" (click)="submit()" data-testid="add-submit">{{ busy() ? 'Adding…' : 'Add' }}</button>
+        <button type="button" class="btn small primary" [disabled]="busy() || locked()" (click)="submit()" data-testid="add-submit">{{ busy() ? 'Adding…' : 'Add' }}</button>
         <button type="button" class="btn small" [disabled]="busy()" (click)="cancelled.emit()" data-testid="add-cancel">Cancel</button>
       </div>
       @if (error()) {
@@ -61,6 +61,8 @@ export class CurriculumAddRowComponent {
   readonly idSuffix = input('add');
   /** A call is in flight. */
   readonly busy = input(false);
+  /** The page is reading the tree again: nothing is sent until it has answered (the new row's order comes from it). */
+  readonly locked = input(false);
   readonly submitted = output<string>();
   readonly cancelled = output<void>();
 
@@ -73,7 +75,7 @@ export class CurriculumAddRowComponent {
   }
 
   submit(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.locked()) return;
     const problem = newNameError(this.name());
     this.error.set(problem);
     if (problem === null) this.submitted.emit(this.name().trim());

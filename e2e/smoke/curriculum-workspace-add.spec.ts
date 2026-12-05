@@ -89,6 +89,8 @@ class Central {
   /** Answers per request, as `METHOD path`; null (or absent) means succeed and apply. */
   answers: Record<string, { status: number; body: unknown } | undefined> = {};
   private next = 1;
+  /** Milliseconds the tree read waits before answering (the re-read after a write). */
+  treeDelay = 0;
   constructor() {
     this.reset();
   }
@@ -105,6 +107,7 @@ class Central {
       ]),
       'c-hidden': curriculum('c-hidden', [grade('g9', G1, 1, [level('m9', M1, 1, [lesson('s9', 'មេរៀនមួយ', 1)])])], true),
       'c-nogrades': curriculum('c-nogrades', [], true),
+      'c-nogrades2': curriculum('c-nogrades2', [], true),
       'c-empty': curriculum('c-empty', []),
     };
   }
@@ -139,6 +142,7 @@ class Central {
     };
     const tree = /^\/curriculum\/tree\/(.+)$/.exec(path);
     if (method === 'GET' && tree) {
+      if (this.treeDelay) await new Promise((done) => setTimeout(done, this.treeDelay));
       const found = this.rows[tree[1]];
       return found ? reply(json(200, { error: false, data: [found] })) : reply(json(400, { error: true, errormessage: 'x', fields: [] }));
     }
@@ -236,9 +240,9 @@ test.describe('the workspace: add and delete', () => {
     await open(page, 'c-school');
     // the Add row is the last row inside its grade
     await expect(page.locator('[data-testid="tree-row"], [data-testid="tree-add-row"]').filter({ hasText: /\S/ }).nth(0)).toBeVisible();
-    await expect(addRow(page, 'grade:g1')).toHaveText(/\+ Add module/);
+    await expect(addRow(page, 'grade:g1')).toHaveText('+ Add module');
     await addRow(page, 'grade:g1').click();
-    await expect(page.getByLabel('Module name')).toBeFocused();
+    await expect(page.getByLabel('Module name', { exact: true }).and(page.locator('input'))).toBeFocused();
     await shot(page, '2b-add-row');
     await page.getByTestId('add-name').fill(NEW_MODULE);
     await page.getByTestId('add-name').press('Enter');
@@ -256,11 +260,11 @@ test.describe('the workspace: add and delete', () => {
     await open(page, 'c-school');
     await expect(page.getByTestId('add-header')).toHaveText('+ Add track');
     await page.getByTestId('add-header').click();
-    await expect(page.getByLabel('Track name')).toBeFocused();
+    await expect(page.getByLabel('Track name', { exact: true }).and(page.locator('input'))).toBeFocused();
     await page.getByTestId('add-name').fill(NEW_GRADE);
     await page.getByTestId('add-submit').click();
     await expect(page.getByTestId('node-heading')).toBeFocused();
-    expect(writes(central)).toEqual([{ method: 'POST', path: '/grade/create', body: { gradename: NEW_GRADE, curriculumid: 'c-school', gradeorder: 4, passing_points: 0 } }]);
+    await expect.poll(() => writes(central)).toEqual([{ method: 'POST', path: '/grade/create', body: { gradename: NEW_GRADE, curriculumid: 'c-school', gradeorder: 4, passing_points: 0 } }]);
     await expect(page).toHaveURL(/\?node=grade:new-g1$/);
     await expect(page.getByTestId('workspace-title')).toHaveText(NEW_GRADE);
   });
@@ -271,7 +275,7 @@ test.describe('the workspace: add and delete', () => {
     await page.getByTestId('add-header').click();
     await page.getByTestId('add-name').fill(NEW_LESSON);
     await page.getByTestId('add-name').press('Enter');
-    expect(writes(central)).toEqual([{ method: 'POST', path: '/lesson/create', body: { lessonname: NEW_LESSON, levelid: 'm1', lessonorder: 5 } }]);
+    await expect.poll(() => writes(central)).toEqual([{ method: 'POST', path: '/lesson/create', body: { lessonname: NEW_LESSON, levelid: 'm1', lessonorder: 5 } }]);
     await expect(page.locator('[data-testid="child-row"][data-key="lesson:new-s1"]')).toBeFocused();
     await expect(page.getByTestId('child-name').nth(2)).toHaveText(NEW_LESSON);
     await expect(notices(page)).toHaveCount(1);
@@ -282,7 +286,7 @@ test.describe('the workspace: add and delete', () => {
     await addRow(page, 'level:m2').click();
     await page.getByTestId('add-name').fill(NEW_LESSON);
     await page.getByTestId('add-name').press('Enter');
-    expect(writes(central)).toEqual([{ method: 'POST', path: '/lesson/create', body: { lessonname: NEW_LESSON, levelid: 'm2', lessonorder: 1 } }]);
+    await expect.poll(() => writes(central)).toEqual([{ method: 'POST', path: '/lesson/create', body: { lessonname: NEW_LESSON, levelid: 'm2', lessonorder: 1 } }]);
     await expect(page).toHaveURL(/\?node=level:m2$/);
     await expect(page.locator('[data-testid="child-row"][data-key="lesson:new-s1"]')).toBeFocused();
   });
@@ -295,7 +299,7 @@ test.describe('the workspace: add and delete', () => {
     await page.keyboard.press('ArrowUp');
     await expect(addRow(page, 'level:m1')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByLabel('Lesson name')).toBeFocused();
+    await expect(page.getByLabel('Lesson name', { exact: true }).and(page.locator('input'))).toBeFocused();
     // typing keeps its keys inside the field: Home and arrows do not move the tree
     await page.getByTestId('add-name').fill('abcdef');
     await page.keyboard.press('Home');
@@ -351,7 +355,7 @@ test.describe('the workspace: add and delete', () => {
 
   test('with the single grade hidden, a module is added to that grade', async ({ page }) => {
     await open(page, 'c-hidden');
-    await expect(addRow(page, 'cur:c-hidden')).toHaveText(/\+ Add module/);
+    await expect(addRow(page, 'cur:c-hidden')).toHaveText('+ Add module');
     await addRow(page, 'cur:c-hidden').click();
     await page.getByTestId('add-name').fill(NEW_MODULE);
     await page.getByTestId('add-name').press('Enter');
@@ -402,7 +406,7 @@ test.describe('the workspace: add and delete', () => {
     await page.getByTestId('empty-add').click();
     await page.getByTestId('add-name').fill(NEW_GRADE);
     await page.getByTestId('add-name').press('Enter');
-    expect(writes(central)).toEqual([{ method: 'POST', path: '/grade/create', body: { gradename: NEW_GRADE, curriculumid: 'c-empty', gradeorder: 1, passing_points: 0 } }]);
+    await expect.poll(() => writes(central)).toEqual([{ method: 'POST', path: '/grade/create', body: { gradename: NEW_GRADE, curriculumid: 'c-empty', gradeorder: 1, passing_points: 0 } }]);
     await expect(page.getByTestId('workspace-title')).toHaveText(NEW_GRADE);
   });
 
@@ -421,7 +425,7 @@ test.describe('the workspace: add and delete', () => {
     expect(writes(central)).toHaveLength(0);
     await page.getByTestId('node-delete').click();
     await page.getByTestId('delete-ok').click();
-    expect(writes(central)).toEqual([{ method: 'DELETE', path: '/level/m2', body: null }]);
+    await expect.poll(() => writes(central)).toEqual([{ method: 'DELETE', path: '/level/m2', body: null }]);
     await expect(page).toHaveURL(/\?node=grade:g1$/);
     await expect(page.getByTestId('node-heading')).toBeFocused();
     await expect(page.getByTestId('workspace-title')).toHaveText(G1);
@@ -434,7 +438,7 @@ test.describe('the workspace: add and delete', () => {
     await page.getByTestId('node-delete').click();
     await expect(page.getByTestId('delete-title')).toHaveText(`Delete "${G2}"?`);
     await page.getByTestId('delete-ok').click();
-    expect(writes(central)).toEqual([{ method: 'DELETE', path: '/grade/g2', body: null }]);
+    await expect.poll(() => writes(central)).toEqual([{ method: 'DELETE', path: '/grade/g2', body: null }]);
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school$/);
     await expect(page.getByTestId('workspace-title')).toHaveText(CUR);
     await expect(page.getByTestId('settings-heading')).toBeFocused();
@@ -445,7 +449,8 @@ test.describe('the workspace: add and delete', () => {
     await open(page, 'c-school', '?node=level:m1');
     await page.getByTestId('node-delete').click();
     await expect(page.getByTestId('delete-blocked')).toHaveAttribute('role', 'dialog');
-    await expect(page.getByTestId('delete-title')).toHaveText(`${M1} still has 2 Lessons.`);
+    await expect(page.getByTestId('delete-title')).toHaveText(`"${M1}" can't be deleted yet`);
+    await expect(page.getByTestId('delete-caption')).toHaveText('Lessons · 2');
     await expect(page.getByTestId('delete-advice')).toHaveText('Remove these first, then you can delete it.');
     await expect(page.getByTestId('delete-blocker')).toHaveText(['មេរៀនមួយ', 'មេរៀនពីរ']);
     await expect(page.getByTestId('delete-blocker').first()).toHaveAttribute('href', '/lesson/update/s1');
@@ -459,7 +464,8 @@ test.describe('the workspace: add and delete', () => {
   test('a grade with modules cannot be deleted; its links select the module', async ({ page }) => {
     await open(page, 'c-school', '?node=grade:g1');
     await page.getByTestId('node-delete').click();
-    await expect(page.getByTestId('delete-title')).toHaveText(`${G1} still has 2 Levels.`.replace('Levels', 'Modules'));
+    await expect(page.getByTestId('delete-title')).toHaveText(`"${G1}" can't be deleted yet`);
+    await expect(page.getByTestId('delete-caption')).toHaveText('Modules · 2');
     await expect(page.getByTestId('delete-blocker')).toHaveText([M1, M2]);
     await page.getByTestId('delete-blocker').nth(1).click();
     await expect(page).toHaveURL(/\?node=level:m2$/);
@@ -491,6 +497,88 @@ test.describe('the workspace: add and delete', () => {
     await expect(page.getByTestId('node-delete-dirty')).toHaveText('Save or discard your changes first.');
     await page.getByTestId('node-discard').click();
     await expect(page.getByTestId('node-delete')).toBeEnabled();
+  });
+
+  test('a module with lessons and a quiz counts only its lessons in the list heading', async ({ page }) => {
+    await open(page, 'c-school', '?node=level:m1');
+    // two live lessons (the deleted one is gone) and a quiz row, which is listed but not counted
+    await expect(page.getByTestId('child-row')).toHaveCount(3);
+    await expect(page.locator('#children-h')).toHaveText('Lessons · 2');
+  });
+
+  test('a grade made by a failed try in one curriculum is not used in another', async ({ page }) => {
+    central.answers['POST /level/create'] = { status: 400, body: { error: true, errormessage: 'Not allowed', fields: [{ field: 'levelname', message: 'The module could not be created.' }] } };
+    await open(page, 'c-nogrades');
+    await page.getByTestId('empty-add').click();
+    await page.getByTestId('add-name').fill(NEW_MODULE);
+    await page.getByTestId('add-name').press('Enter');
+    await expect(notices(page)).toHaveCount(1);
+    await expect.poll(() => writes(central).length).toBe(2);
+    central.answers['POST /level/create'] = undefined;
+    // the same page component moves to another curriculum (browser history)
+    await page.evaluate(() => {
+      history.pushState({}, '', '/curriculum/workspace/c-nogrades2');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByTestId('empty-state')).toBeVisible();
+    await expect(page).toHaveURL(/c-nogrades2$/);
+    await page.getByTestId('empty-add').click();
+    await page.getByTestId('add-name').fill(NEW_MODULE);
+    await page.getByTestId('add-name').press('Enter');
+    await expect.poll(() => writes(central).length).toBe(4);
+    const [, , grade2, level2] = writes(central);
+    expect(grade2).toMatchObject({ path: '/grade/create', body: { curriculumid: 'c-nogrades2' } });
+    expect(level2.path).toBe('/level/create');
+    expect(level2.body.gradeid).toBe('new-g2');
+    expect(level2.body.gradeid).not.toBe('new-g1');
+  });
+
+  test('while the tree is read again no second add can be sent, so two adds never share an order', async ({ page }) => {
+    await open(page, 'c-school', '?node=level:m2');
+    await page.getByTestId('add-header').click();
+    await page.getByTestId('add-name').fill(NEW_LESSON);
+    central.treeDelay = 1500;
+    await page.getByTestId('add-name').press('Enter');
+    await expect.poll(() => writes(central).length).toBe(1);
+    // the re-read is under way: every Add control waits
+    await expect(page.getByTestId('add-header')).toBeDisabled();
+    await expect(addRow(page, 'level:m2')).toHaveAttribute('aria-disabled', 'true');
+    await addRow(page, 'level:m2').click({ force: true });
+    await expect(page.getByTestId('add-row')).toHaveCount(0);
+    central.treeDelay = 0;
+    await expect(page.getByTestId('add-header')).toBeEnabled();
+    await page.getByTestId('add-header').click();
+    await page.getByTestId('add-name').fill('មេរៀនទីពីរ');
+    await page.getByTestId('add-name').press('Enter');
+    await expect.poll(() => writes(central).length).toBe(2);
+    expect(writes(central).map((w) => w.body.lessonorder)).toEqual([1, 2]);
+  });
+
+  test('arrowing onto the open form puts focus in its field, and Escape closes it back to the Add row', async ({ page }) => {
+    await open(page, 'c-school');
+    await addRow(page, 'level:m1').click();
+    await expect(page.getByLabel('Lesson name', { exact: true }).and(page.locator('input'))).toBeFocused();
+    await expect(page.getByTestId('tree-add-form')).toHaveAttribute('aria-label', 'Lesson name');
+    await rowFor(page, 'lesson:s2').focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('add-name')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('add-row')).toHaveCount(0);
+    await expect(addRow(page, 'level:m1')).toBeFocused();
+  });
+
+  test('a grade made first that answers without an id says so once and sends no module', async ({ page }) => {
+    central.answers['POST /grade/create'] = { status: 200, body: { error: false, data: {} } };
+    await open(page, 'c-nogrades');
+    await page.getByTestId('empty-add').click();
+    await page.getByTestId('add-name').fill(NEW_MODULE);
+    await page.getByTestId('add-name').press('Enter');
+    await expect(notices(page)).toHaveCount(1);
+    await expect(notices(page).first()).toContainText('The module could not be added. Try again.');
+    await settled(page);
+    expect(await notices(page).count()).toBe(1);
+    expect(writes(central).map((w) => w.path)).toEqual(['/grade/create']);
+    await expect(page.getByTestId('add-name')).toHaveValue(NEW_MODULE);
   });
 });
 

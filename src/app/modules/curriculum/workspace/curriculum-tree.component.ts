@@ -68,6 +68,8 @@ export class CurriculumTreeComponent {
   /** The "+ Add" row that is open as a name field: the parent it adds under and the field's label; null when none is. */
   readonly addForm = input<{ parentKey: string; label: string } | null>(null);
   readonly addBusy = input(false);
+  /** The tree is being read again: an "+ Add" row does nothing until it has answered. */
+  readonly addLocked = input(false);
   /** An "+ Add" row was activated (click or Enter). */
   readonly addOpen = output<string>();
   readonly addSubmit = output<string>();
@@ -155,12 +157,16 @@ export class CurriculumTreeComponent {
   focusRow(key: string): void {
     const el = this.list()?.nativeElement;
     el?.querySelectorAll<HTMLElement>('[role="treeitem"]').forEach((row) => {
-      if (row.dataset['key'] === key) row.focus();
+      if (row.dataset['key'] !== key) return;
+      // the open name field takes focus itself: the wrapper row never holds it
+      const field = row.classList.contains('add-form') ? row.querySelector<HTMLElement>('input') : null;
+      (field ?? row).focus();
     });
   }
 
   private activateNode(node: TreeNode): void {
     if (node.tier === 'add') {
+      if (this.addLocked()) return;
       this.addOpen.emit(node.parentKey ?? '');
       return;
     }

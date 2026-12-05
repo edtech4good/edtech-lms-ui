@@ -46,6 +46,9 @@ import {
   tierLabels,
 } from './curriculum-tree-logic';
 
+/** A create answered without the id of the row it made, so the next call cannot be made. */
+class AddAnswerError extends Error {}
+
 /* A missing curriculum, or one of another organisation, is answered 400 (the tree read's validator); 404 is treated the same. */
 export const NOT_FOUND_TEXT = 'This curriculum was not found. It may have been deleted, or it may belong to another organisation.';
 export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the connection and try again.';
@@ -122,6 +125,11 @@ export class CurriculumWorkspaceComponent {
   readonly nodeStateWords = computed(() => stateWords(this.selected()?.state ?? 'never'));
   /** What the selected node holds: a grade's modules, a module's lessons then its quiz row. */
   readonly kids = computed(() => this.selected()?.children ?? []);
+  /** What the heading counts: a grade's modules, a module's lessons (its quiz row is listed but is not a lesson). */
+  readonly kidsCount = computed(() => {
+    const n = this.selected();
+    return n !== null && n.tier === 'level' ? this.kids().filter((k) => k.tier === 'lesson').length : this.kids().length;
+  });
   readonly kidsHeading = computed(() => {
     const n = this.selected();
     const labels = this.labels();
@@ -243,6 +251,8 @@ export class CurriculumWorkspaceComponent {
     this.crumbs.clear(this);
     this.focusCardOnSelect = false;
     this.adding.set(null);
+    // a grade made by a failed try belongs to the curriculum it was made in
+    this.madeGradeId = null;
     this.readTree(id, false);
   }
 
@@ -348,7 +358,8 @@ export class CurriculumWorkspaceComponent {
 
   // ---- Add: open, cancel, submit
   openAdd(parentKey: string, origin: 'tree' | 'header' | 'empty'): void {
-    if (this.addBusy()) return;
+    // the order of a new row comes from the tree: wait for a re-read to answer first
+    if (this.addBusy() || this.refreshing()) return;
     this.adding.set({ parentKey, origin });
   }
 
@@ -369,7 +380,7 @@ export class CurriculumWorkspaceComponent {
   async submitAdd(name: string): Promise<void> {
     const a = this.adding();
     const r = this.root();
-    if (a === null || r === null || this.addBusy()) return;
+    if (a === null || r === null || this.addBusy() || this.refreshing()) return;
     const parent = findNode(r, a.parentKey);
     const plan = parent ? addPlanFor(r, parent, this.tierOnTop(), this.madeGradeId) : null;
     if (plan === null) return;
@@ -380,6 +391,10 @@ export class CurriculumWorkspaceComponent {
       id = await this.create(plan, name, (t) => (step = t));
     } catch (error) {
       this.addBusy.set(false);
+      if (error instanceof AddAnswerError) {
+        this.notification.create('error', 'Error', `The ${this.labels()[plan.tier].one.toLowerCase()} could not be added. Try again.`);
+        return;
+      }
       // The interceptor says a 400 or 403 once; a taken name (409) it has no words for.
       const said = conflictNotice((error as HttpErrorResponse)?.status, (error as HttpErrorResponse)?.error, `That ${this.labels()[step].one.toLowerCase()} already exists.`);
       if (said) this.notification.create('error', 'Error', said);
@@ -414,7 +429,7 @@ export class CurriculumWorkspaceComponent {
       if (plan.gradeFirst) {
         step('grade');
         gradeId = createdId(await firstValueFrom(this.grades.create(plan.gradeFirstName, undefined, plan.curriculumId, 1, 0)), 'gradeid');
-        if (gradeId === null) throw { status: 0, error: null };
+        if (gradeId === null) throw new AddAnswerError();
         this.madeGradeId = gradeId;
         step('level');
       }
