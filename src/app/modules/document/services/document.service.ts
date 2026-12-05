@@ -7,6 +7,14 @@ import { refusalMessage, updateBody, uploadFieldsForFile } from 'src/app/models/
 import type { DocumentMetadataModel } from 'src/app/models/media-library';
 import { CoreService } from 'src/app/services/core.service';
 
+/** The row `POST document/upload` answers with (the parts a caller reads). */
+export interface StoredDocument {
+  documentid: string;
+  documentname: string;
+  documenttitle?: string | null;
+  documenttypeid?: number | null;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -53,16 +61,17 @@ export class DocumentService {
    * refused by the server's multer limit before the handler runs). Each file carries the batch's licence and attribution
    * and its own title. A refused file does not stop the others; each result says what the server answered for that file.
    */
-  async uploadEach(entries: Array<{ file: File; title: string }>, meta: DocumentMetadataModel): Promise<Array<{ file: File; title: string; error?: string }>> {
-    const results: Array<{ file: File; title: string; error?: string }> = [];
+  async uploadEach(entries: Array<{ file: File; title: string }>, meta: DocumentMetadataModel): Promise<Array<{ file: File; title: string; error?: string; document?: StoredDocument }>> {
+    const results: Array<{ file: File; title: string; error?: string; document?: StoredDocument }> = [];
     for (const entry of entries) {
       const formData = new FormData();
       // the optional details first, then the file
       Object.entries(uploadFieldsForFile(meta, entry.title)).forEach(([key, value]) => formData.append(key, value));
       formData.append('files[]', entry.file);
       try {
-        await lastValueFrom(this.upload(formData).pipe(filter((e) => e instanceof HttpResponse)));
-        results.push({ ...entry });
+        const done = (await lastValueFrom(this.upload(formData).pipe(filter((e) => e instanceof HttpResponse)))) as HttpResponse<{ data?: StoredDocument }>;
+        const row = done.body?.data;
+        results.push({ ...entry, document: row && typeof row.documentid === 'string' ? row : undefined });
       } catch (error) {
         results.push({ ...entry, error: refusalMessage(error as HttpErrorResponse) });
       }

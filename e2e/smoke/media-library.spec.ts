@@ -112,10 +112,10 @@ const lastUpload = (p: Page) =>
 const allUploads = (p: Page) =>
   p.evaluate(() => (window as unknown as { __uploads: Array<Record<string, string>> }).__uploads);
 
-/** The learnings the picker test adds to the demo lesson ("A clip"): deleted before it, after it, and in teardown; the delete is checked. */
+/** The learnings the picker test adds to the demo lesson (named by the videos' titles): deleted before it, after it, and in teardown; the delete is checked. */
 async function deleteTestLearnings(a: APIRequestContext): Promise<void> {
   const list = async () => ((await (await a.get(`/lesson/learning/${DEMO_LESSON}`)).json()).data as Array<{ lessonlearningid: string; lessonlearningname: string }>)
-    .filter((x) => x.lessonlearningname === 'A clip' || x.lessonlearningname === 'A picture');
+    .filter((x) => x.lessonlearningname === 'Clip for the picker' || x.lessonlearningname === 'Picture for the picker');
   for (const l of await list()) {
     const res = await a.delete(`/lesson/learning/${l.lessonlearningid}`);
     expect(res.ok(), `deleting the learning: HTTP ${res.status()}`).toBeTruthy();
@@ -441,7 +441,7 @@ test('the shared uploader (question create): same fields, attribution behind an 
   expect(value, 'the picker value is the file name, never the title').toBe(added[0].documentname);
 });
 
-test('the learning picker offers videos only, labels a video by its title, and a refusal says why', async () => {
+test('the learning picker offers videos only, names a new row by the video\'s title, and a refusal says why', async () => {
   const upload = async (name: string, buffer: Buffer, title: string) => {
     const res = await api.post('/document/upload', {
       multipart: { documenttitle: title, file: { name, mimeType: 'application/octet-stream', buffer } },
@@ -455,39 +455,29 @@ test('the learning picker offers videos only, labels a video by its title, and a
   const added = (await listDocuments(api)).filter((d) => !known.has(d.documentid));
   const picture = added.find((d) => d.documenttypeid === 6)!;
 
-  // This picker searches by tag, and central's tag filter finds nothing today (its query for a JSON column reads
-  // LIKE '"%text%"'; found while building this, reported separately). So the search is sent as a name search here,
-  // with every other filter of the page's own request left as it is: what is under test is the type filter.
+  // The old Learning screen is gone: its address opens the lesson's page in the workspace, where the picker is.
   await page.goto(`/lesson/learning/${DEMO_LESSON}`);
+  const section = page.getByTestId('section-learning');
+  await expect(section).toBeVisible();
   const sentByThePage: Array<Array<{ key: string; value: string }>> = [];
   await page.route(/\/document$/, async (route) => {
-    const body = route.request().postDataJSON();
-    sentByThePage.push(body.filter);
-    const filter = body.filter.map((f: { key: string; value: string }) => (f.key === 'documenttags' ? { ...f, key: 'documentname' } : f));
-    await route.continue({ postData: JSON.stringify({ ...body, filter }) });
+    sentByThePage.push(route.request().postDataJSON().filter);
+    await route.continue();
   });
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  const dialog = modal(page, 'Add Learning');
-  const select = dialog.locator('nz-select').first();
-  await select.click();
-  const asked = page.waitForRequest((r) => r.method() === 'POST' && /\/document$/.test(r.url()));
-  await page.keyboard.type('picker');
-  await asked;
+  await section.getByTestId('media-add').click();
+  const picker = page.getByTestId('media-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByTestId('picker-search').fill('picker');
+  await expect(picker.getByTestId('picker-card-title').filter({ hasText: 'Clip for the picker' })).toBeVisible({ timeout: 15_000 });
   expect(sentByThePage.length).toBeGreaterThan(0);
   for (const filter of sentByThePage) expect(filter).toContainEqual({ key: 'documenttypeid', value: '2' });
-  await expect(page.locator('.ant-select-item-option').filter({ hasText: 'Clip for the picker' })).toBeVisible({ timeout: 15_000 });
-  const offered = await page.locator('.ant-select-item-option').allTextContents();
-  expect(offered.some((t) => t.includes('Picture for the picker')), `a picture is offered: ${offered.join(' | ')}`).toBeFalsy();
+  expect(await picker.getByTestId('picker-card-title').allTextContents(), 'a picture is offered').not.toContain('Picture for the picker');
 
-  await page.locator('.ant-select-item-option').filter({ hasText: 'Clip for the picker' }).click();
-  await dialog.locator('[formcontrolname="lessonlearningname"]').fill('A clip');
-  await dialog.locator('[formcontrolname="lessonlearningdescription"]').fill('Made by a test');
-  await dialog.locator('[formcontrolname="lessonlearningorder"]').fill('9');
-  await dialog.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(toasts(page).filter({ hasText: 'Learning added sucessfully' })).toHaveCount(1);
-  // the learning list labels the video by its title
-  const row = page.locator('tbody tr').filter({ hasText: 'A clip' });
-  await expect(row.getByRole('button', { name: 'Clip for the picker', exact: true })).toBeVisible();
+  await picker.getByTestId('picker-card').filter({ hasText: 'Clip for the picker' }).getByTestId('picker-check').check();
+  await picker.getByTestId('picker-add').click();
+  await expect(toasts(page).filter({ hasText: 'Added 1 file.' })).toHaveCount(1);
+  // the new row is named by the video's title
+  await expect(section.getByTestId('section-row-name').filter({ hasText: 'Clip for the picker' })).toBeVisible();
 
   // A stale list that still offers a picture: the server refuses and the page says why (once).
   await page.unroute(/\/document$/);
@@ -497,16 +487,10 @@ test('the learning picker offers videos only, labels a video by its title, and a
     json.data.data = [picture];
     await route.fulfill({ response: real, json });
   });
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await select.click();
-  await page.keyboard.type('picker');
-  await page.locator('.ant-select-item-option').filter({ hasText: 'Picture for the picker' }).click();
-  await dialog.locator('[formcontrolname="lessonlearningname"]').fill('A picture');
-  await dialog.locator('[formcontrolname="lessonlearningdescription"]').fill('Should be refused');
-  await dialog.locator('[formcontrolname="lessonlearningorder"]').fill('10');
-  await dialog.getByRole('button', { name: 'Submit', exact: true }).click();
+  await section.getByTestId('media-add').click();
+  await picker.getByTestId('picker-card').filter({ hasText: 'Picture for the picker' }).getByTestId('picker-check').check();
+  await picker.getByTestId('picker-add').click();
   await expect(toasts(page).filter({ hasText: 'needs a video file' })).toHaveCount(1);
-  await expect(toasts(page)).toHaveCount(1);
   await page.unroute(/\/document$/);
 
   await deleteTestLearnings(api);
@@ -557,62 +541,50 @@ test('one failure is one notice: a server error or a lost connection is named on
   expect((await listDocuments(api)).length, 'nothing was stored').toBe(start);
 });
 
-test('the lesson plan list and picker show a document by its title, else its key', async () => {
+test('the lesson page\'s teacher plan list and picker show a document by its type and file name, and the picker by its title', async () => {
   const PLAN_LESSON = DEMO_LESSON;
   const planRow = (title: string | null) => ({
     lessonplanid: 'c0000000-0000-4000-8000-0000000000aa',
     lessonplanname: 'Plan for the check',
     lessonplandescription: 'Injected by a test',
-    lessonid: PLAN_LESSON,
-    documentid: 'c0000000-0000-4000-8000-0000000000bb',
     lessonplanstatus: true,
     lessonplanorder: 1,
-    lessonname: 'Reading simple words',
-    lessondescription: 'x',
+    documentid: 'c0000000-0000-4000-8000-0000000000bb',
     documentname: '0b1c2d3e-0000-4000-8000-000000000000.pdf',
     documenttypeid: 5,
-    ...(title === null ? {} : { documenttitle: title }),
+    documenttitle: title,
   });
-  // central's plan read carries no documenttitle today: the list shows the key (the pipe falls back to it) ...
+  // the page reads the lesson's plans from its content read: show an invented row there
   const showPlans = async (row: ReturnType<typeof planRow>) => {
-    await page.unroute(/\/lesson\/plan\/[^/]+$/).catch(() => undefined);
-    await page.route(/\/lesson\/plan\/[^/]+$/, async (route) => {
+    await page.unroute(/\/lesson\/content\/[^/]+$/).catch(() => undefined);
+    await page.route(/\/lesson\/content\/[^/]+$/, async (route) => {
       const real = await route.fetch();
       const json = await real.json();
-      json.data = [row];
+      json.data.plans = [row];
       await route.fulfill({ response: real, json });
     });
     await page.goto(`/lesson/teacher-plan/${PLAN_LESSON}`);
   };
   await showPlans(planRow(null));
-  const cell = page.locator('tbody tr').filter({ hasText: 'Plan for the check' });
-  await expect(cell.getByText('0b1c2d3e-0000-4000-8000-000000000000.pdf', { exact: true })).toBeVisible();
-  // ... and a title shows as soon as the field is in the response
+  const plan = page.getByTestId('section-plan');
+  // a document with no title shows its file name, with its type
+  await expect(plan.getByTestId('section-row-meta')).toHaveText('PDF · 0b1c2d3e-0000-4000-8000-000000000000.pdf');
+  // with a title the bare key is not shown beside it
   await showPlans(planRow('Plan sheet'));
-  await expect(page.locator('tbody tr').filter({ hasText: 'Plan for the check' }).getByText('Plan sheet', { exact: true })).toBeVisible();
-  await expect(page.getByText('0b1c2d3e-0000-4000-8000-000000000000.pdf')).toHaveCount(0);
-  await page.unroute(/\/lesson\/plan\/[^/]+$/);
+  await expect(plan.getByTestId('section-row-meta')).toHaveText('PDF');
+  await page.unroute(/\/lesson\/content\/[^/]+$/);
 
-  // the picker: its options carry the title (the tag search finds nothing on central today, so it is sent as a name search)
+  // the picker: its cards carry the title, and the key beside it
   const known = new Set((await listDocuments(api)).map((d) => d.documentid));
   const up = await api.post('/document/upload', { multipart: { documenttitle: 'Plan picture for the check', file: { name: 'plan.png', mimeType: 'image/png', buffer: PNG } } });
   expect(up.ok()).toBeTruthy();
   const mine = (await listDocuments(api)).find((d) => !known.has(d.documentid))!;
-  await page.route(/\/document$/, async (route) => {
-    const body = route.request().postDataJSON();
-    const filter = body.filter.map((f: { key: string; value: string }) => (f.key === 'documenttags' ? { ...f, key: 'documentname' } : f));
-    await route.continue({ postData: JSON.stringify({ ...body, filter }) });
-  });
   await page.goto(`/lesson/teacher-plan/${PLAN_LESSON}`);
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  const dialog = modal(page, 'Add Plan');
-  await dialog.locator('nz-select').first().click();
-  await page.keyboard.type('Plan picture');
-  const option = page.locator('.ant-select-item-option').filter({ hasText: 'Plan picture for the check' });
-  await expect(option).toBeVisible({ timeout: 15_000 });
-  await expect(option).not.toContainText(mine.documentname);
-  // the chosen document shows by its title in the select, too
-  await option.click();
-  await expect(dialog.locator('nz-select').first().locator('.ant-select-selection-item')).toHaveText('Plan picture for the check');
-  await page.unroute(/\/document$/);
+  await plan.getByTestId('media-add').click();
+  const picker = page.getByTestId('media-picker');
+  await picker.getByTestId('picker-search').fill('Plan picture');
+  const card = picker.getByTestId('picker-card').filter({ hasText: 'Plan picture for the check' });
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByTestId('picker-card-title')).toHaveText('Plan picture for the check');
+  await expect(card.getByTestId('picker-card-title')).not.toContainText(mine.documentname);
 });
