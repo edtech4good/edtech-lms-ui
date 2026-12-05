@@ -78,3 +78,9 @@ export const LEGACY_LESSON_ROUTES: Routes = [
   toList('create'),
   { path: 'update/:lessonid', canActivate: [AuthGuard, legacyRedirect('lesson')], data: { roles: ROLES }, children: [] },
 ];
+
+/** The old Learning and Teacher plan screens of a lesson, now edited in the lesson's page: their addresses go to the workspace with that lesson selected. */
+export const LEGACY_LESSON_SECTION_ROUTES: Routes = [
+  { path: 'learning/:lessonid', canActivate: [AuthGuard, legacyRedirect('lesson')], data: { roles: ROLES }, children: [] },
+  { path: 'teacher-plan/:lessonid', canActivate: [AuthGuard, legacyRedirect('lesson')], data: { roles: ROLES }, children: [] },
+];
