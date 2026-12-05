@@ -167,6 +167,11 @@ export class CurriculumWorkspaceComponent {
     const c = this.lessonContent();
     return c !== null && c.lessonid === this.selected()?.id ? c : null;
   });
+  /** Learning or Teacher plan was changed and read again: the sections show it at once, and the tree and the card read again (the points split moved). */
+  onMediaChanged(content: ApiLessonContent): void {
+    this.lessonContent.set(content);
+    this.refresh();
+  }
   readonly nodeTile = computed(() => {
     const n = this.selected();
     return n === null ? '' : n.tier === 'curriculum' ? initialsOf(n.name) : String(n.position);

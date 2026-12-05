@@ -1,15 +1,4 @@
-<nz-modal
-  [nzWidth]="'calc(73vw)'"
-  [nzBodyStyle]="{ minheight: '300px' }"
-  [nzVisible]="visible"
-  nzTitle="Upload Document"
-  nzOkText="Submit"
-  nzCancelText="Cancel"
-  (nzOnOk)="submit()"
-  (nzOnCancel)="close()"
-  [nzOkLoading]="uploading"
->
-  <ng-container *nzModalContent>
+<ng-template #body>
     <nz-spin [nzSpinning]="uploading">
       <nz-upload
         [nzBeforeUpload]="beforeUpload"
@@ -51,5 +40,25 @@
         [idPrefix]="idPrefix"
       ></app-document-metadata-fields>
     </nz-spin>
+</ng-template>
+<nz-modal *ngIf="!inline"
+  [nzWidth]="'calc(73vw)'"
+  [nzBodyStyle]="{ minheight: '300px' }"
+  [nzVisible]="visible"
+  nzTitle="Upload Document"
+  nzOkText="Submit"
+  nzCancelText="Cancel"
+  (nzOnOk)="submit()"
+  (nzOnCancel)="close()"
+  [nzOkLoading]="uploading"
+>
+  <ng-container *nzModalContent>
+    <ng-container *ngTemplateOutlet="body"></ng-container>
   </ng-container>
 </nz-modal>
+<div *ngIf="inline" class="upload-inline" data-testid="upload-inline">
+  <ng-container *ngTemplateOutlet="body"></ng-container>
+  <div class="upload-inline-actions">
+    <button nz-button nzType="primary" [nzLoading]="uploading" [disabled]="entries.length === 0 || uploading" (click)="submit()" data-testid="upload-inline-submit">Upload</button>
+  </div>
+</div>
