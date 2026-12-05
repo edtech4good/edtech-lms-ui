@@ -544,9 +544,10 @@ test.describe('the workspace: "Write a new one"', () => {
 
   test('a quiz made without its id being returned: the lesson is read again, and the bank tab adds into that quiz, not a second one', async ({ page }) => {
     central.answers['POST /lesson/quiz/s1'] = { status: 200, body: { error: false, data: {} } };
-    central.quizzes.push({ id: 'z-made', name: L1, status: true, order: 1, points: 50, links: [] });
     await open(page);
     await expect(quiz(page).getByTestId('group-name')).toHaveCount(0);
+    // central makes the quiz when asked (its answer carries no id): the page learns of it only by reading the lesson again
+    central.quizzes.push({ id: 'z-made', name: L1, status: true, order: 1, points: 50, links: [] });
     await quiz(page).getByTestId('question-new').click();
     await fillMcq(page);
     const before = rereads(central);
