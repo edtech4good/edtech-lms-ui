@@ -27,8 +27,9 @@ function idIn(answer: unknown, field: string): string | null {
 export const curriculumIdOfGrade = (answer: unknown): string | null => idIn(answer, 'curriculumid');
 export const gradeIdOfLevel = (answer: unknown): string | null => idIn(answer, 'gradeid');
 
-/** The one notice of a lookup that failed: a missing grade or module is "not found" (400 or 404); anything else could not be tried. */
+/** The one notice of a lookup that failed: a missing grade or module is "not found" (400 or 404), a refused one says so (403); anything else could not be tried. */
 export function lookupFailedText(kind: LegacyKind, status: number | undefined): string {
   const word = kind === 'grade' ? 'grade' : 'module';
+  if (status === 403) return `You don't have access to that ${word}.`;
   return status === 400 || status === 404 ? `That ${word} could not be found.` : `That ${word} could not be opened. Check the connection and try again.`;
 }

@@ -43,6 +43,10 @@ test.describe('the notice of a lookup that failed', () => {
     expect(lookupFailedText('level', 404)).toBe('That module could not be found.');
     expect(lookupFailedText('level', 400)).toBe('That module could not be found.');
   });
+  test('a refused read (403) says so in its own words', () => {
+    expect(lookupFailedText('grade', 403)).toBe("You don't have access to that grade.");
+    expect(lookupFailedText('level', 403)).toBe("You don't have access to that module.");
+  });
   test('anything else says it could not be opened', () => {
     expect(lookupFailedText('level', 500)).toBe('That module could not be opened. Check the connection and try again.');
     expect(lookupFailedText('grade', undefined)).toBe('That grade could not be opened. Check the connection and try again.');
