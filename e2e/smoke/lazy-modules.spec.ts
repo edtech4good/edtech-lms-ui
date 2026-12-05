@@ -24,6 +24,7 @@ const LAZY_ROUTES = [
   'grade',
   'level',
   'map',
+  // the retired Lesson list, create and edit addresses redirect to the curriculum list; the screens of a lesson's sections are still lazy routes
   'lesson',
   'document',
   'question',

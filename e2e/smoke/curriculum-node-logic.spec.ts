@@ -44,18 +44,20 @@ const cur = (over: Partial<ApiCurriculum> = {}): ApiCurriculum =>
 
 test.describe('selection', () => {
   const root = buildTree(cur());
-  test('an absent, empty, unknown, deleted or lesson key selects the curriculum', () => {
+  test('an absent, empty, unknown, deleted or quiz-row key selects the curriculum', () => {
     expect(resolveSelection(root, null)).toBe('cur:c1');
     expect(resolveSelection(root, undefined)).toBe('cur:c1');
     expect(resolveSelection(root, '')).toBe('cur:c1');
     expect(resolveSelection(root, 'grade:nope')).toBe('cur:c1');
     expect(resolveSelection(root, 'level:l1-gone')).toBe('cur:c1');
-    expect(resolveSelection(root, 'lesson:l1-s1')).toBe('cur:c1');
+    expect(resolveSelection(root, 'quiz:l1')).toBe('cur:c1');
+    expect(resolveSelection(root, 'lesson:l1-gone')).toBe('cur:c1');
     expect(resolveSelection(root, 'ថ្នាក់')).toBe('cur:c1');
   });
-  test('a grade or a module key selects it', () => {
+  test('a grade, a module or a lesson key selects it', () => {
     expect(resolveSelection(root, 'grade:g2')).toBe('grade:g2');
     expect(resolveSelection(root, 'level:l3')).toBe('level:l3');
+    expect(resolveSelection(root, 'lesson:l1-s1')).toBe('lesson:l1-s1');
   });
   test('a deleted grade is not selectable', () => {
     const r = buildTree(cur({ grades: [grade('g1', 1, [level('l1', 1)], { isdeleted: 1 }), grade('g2', 2, [])] }));

@@ -23,6 +23,9 @@
                 } @else {
                   <span>Visible to learners</span>
                 }
+                @if (onLesson()) {
+                  <app-owned-by [id]="cur.organisationid" />
+                }
               </div>
             </div>
           } @else {

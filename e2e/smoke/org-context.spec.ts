@@ -21,7 +21,7 @@ test.describe('pageMakesSenseInAnyContext', () => {
   for (const url of [
     '/user/update/0b0d7a64-2907-4eaa-a3f8-841bd25c73eb',
     '/user/update/abc',
-    '/lesson/update/12',
+    '/lesson/learning/12',
     '/feedback/view/9',
     '/school/schoolcontribute/6c5b1e1a-6d1c-4a0a-8f0e-1d2b3c4d5e6f',
     '/student/details/7',
