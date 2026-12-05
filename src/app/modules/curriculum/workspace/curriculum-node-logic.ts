@@ -146,25 +146,57 @@ export function passMarkError(pass: number, points: number | null | undefined, t
   return pass > points ? `The pass mark can't be more than the ${tierWord.toLowerCase()}'s ${formatPoints(points)} points.` : null;
 }
 
+/** What a node is stored as, for the points rule: its points, and (modules) its quiz points and active quiz questions. */
+export interface NodePoints {
+  points: number | null | undefined;
+  quizPoints?: number | null;
+  activeQuestions?: number;
+}
+
+export const pointsOf = (node: TreeNode): NodePoints => ({ points: node.points, quizPoints: node.quizPoints, activeQuestions: node.activeQuestions });
+
 /**
- * The checks made before anything is sent, with central's limits: a name 3 to 50 long with no special characters, a description
- * empty or 3 to 500 long, quiz points and pass mark whole numbers from 0 to 100000, and a pass mark not above the node's points.
+ * What the node is worth if the typed values were saved: a grade is worth its stored points; a module's points move with its
+ * quiz points, which count only while the quiz has an active question (central's own formula). Null when the API sent no points.
  */
-export function validateNode(tier: NodeTier, values: NodeValues, points: number | null | undefined, tierWord: string): NodeErrors {
+export function effectivePoints(tier: NodeTier, stored: NodePoints, values: Pick<NodeValues, 'quiz'>): number | null {
+  if (typeof stored.points !== 'number' || !Number.isFinite(stored.points)) return null;
+  if (tier === 'grade') return stored.points;
+  const quiz = parsePoints(values.quiz);
+  if (quiz === null || !((stored.activeQuestions ?? 0) > 0)) return stored.points;
+  return stored.points + (quiz - (stored.quizPoints ?? 0));
+}
+
+const differs = (a: string, b: string): boolean => a.trim() !== b.trim();
+
+/**
+ * The checks made before anything is sent, with central's limits, and only for the fields the person changed: a name 3 to 50
+ * long with no special characters, a description empty or 3 to 500 long, quiz points and pass mark whole numbers from 0 to
+ * 100000, and a pass mark not above what the node would be worth. A stored value that was never touched cannot block a save
+ * (a rename of a node whose stored pass mark is empty or above its points still goes through). Changing the quiz points checks
+ * the stored pass mark against the new total, since that is the field being changed.
+ */
+export function validateNode(tier: NodeTier, original: NodeValues, values: NodeValues, stored: NodePoints, tierWord: string): NodeErrors {
   const out: NodeErrors = {};
-  const name = values.name.trim();
-  if (name === '') out.name = 'Enter a name.';
-  else if (name.length < NAME_MIN || name.length > NAME_MAX) out.name = `A name needs ${NAME_MIN} to ${NAME_MAX} characters.`;
-  else if (SPECIAL_CHARACTERS.test(name)) out.name = 'Special characters are not allowed.';
-  const description = values.description.trim();
-  if (description !== '' && (description.length < DESCRIPTION_MIN || description.length > DESCRIPTION_MAX)) {
-    out.description = `A description needs ${DESCRIPTION_MIN} to ${DESCRIPTION_MAX} characters, or leave it empty.`;
+  if (differs(values.name, original.name)) {
+    const name = values.name.trim();
+    if (name === '') out.name = 'Enter a name.';
+    else if (name.length < NAME_MIN || name.length > NAME_MAX) out.name = `A name needs ${NAME_MIN} to ${NAME_MAX} characters.`;
+    else if (SPECIAL_CHARACTERS.test(name)) out.name = 'Special characters are not allowed.';
   }
-  if (tier === 'level' && parsePoints(values.quiz) === null) out.quiz = POINTS_RANGE;
+  if (differs(values.description, original.description)) {
+    const description = values.description.trim();
+    if (description !== '' && (description.length < DESCRIPTION_MIN || description.length > DESCRIPTION_MAX)) {
+      out.description = `A description needs ${DESCRIPTION_MIN} to ${DESCRIPTION_MAX} characters, or leave it empty.`;
+    }
+  }
+  const quizChanged = tier === 'level' && differs(values.quiz, original.quiz);
+  if (quizChanged && parsePoints(values.quiz) === null) out.quiz = POINTS_RANGE;
+  const passChanged = differs(values.pass, original.pass);
   const pass = parsePoints(values.pass);
-  if (pass === null) out.pass = POINTS_RANGE;
-  else {
-    const over = passMarkError(pass, points, tierWord);
+  if (passChanged && pass === null) out.pass = POINTS_RANGE;
+  else if ((passChanged || (quizChanged && out.quiz === undefined)) && pass !== null) {
+    const over = passMarkError(pass, effectivePoints(tier, stored, values), tierWord);
     if (over) out.pass = over;
   }
   return out;

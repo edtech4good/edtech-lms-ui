@@ -103,6 +103,9 @@
       <span class="vis-label" id="node-vis-label">Visibility</span>
       <span class="vis-state" id="node-vis-state" data-testid="node-vis-state">{{ visible() ? 'Visible to learners' : 'Hidden from learners' }}</span>
       <span class="vis-note">Takes effect when you publish</span>
+      @if (canEdit() && switchBlockedByEdits()) {
+        <span class="vis-note" id="node-vis-dirty" data-testid="node-vis-dirty">Save or discard your changes first.</span>
+      }
       @if (blocked() && canEdit()) {
         <span class="vis-note" id="node-vis-reason" data-testid="node-vis-reason">{{ blockedText() }}</span>
       }
@@ -110,7 +113,7 @@
     <nz-switch
       [ngModel]="visible()"
       [nzControl]="true"
-      [nzDisabled]="!canEdit() || busy() || blocked()"
+      [nzDisabled]="!canEdit() || busy() || blocked() || switchBlockedByEdits()"
       [attr.data-testid]="'node-switch'"
       (click)="askSwitch()"
     />

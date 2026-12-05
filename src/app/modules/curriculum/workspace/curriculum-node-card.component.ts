@@ -26,6 +26,8 @@ import {
   changedNodeFields,
   gradeConfirmText,
   gradeSuccessText,
+  effectivePoints,
+  pointsOf,
   validateNode,
   valuesOf,
   visibilityLabel,
@@ -76,7 +78,7 @@ export class CurriculumNodeCardComponent {
   private readonly original = signal<NodeValues>({ name: '', description: '', quiz: '', pass: '' });
   readonly busy = computed(() => this.saving() || this.switching() || this.locked());
   readonly dirty = computed(() => Object.keys(changedNodeFields(this.tier(), this.original(), this.values())).length > 0);
-  readonly errors = computed<NodeErrors>(() => validateNode(this.tier(), this.values(), this.node().points, this.tierWord()));
+  readonly errors = computed<NodeErrors>(() => validateNode(this.tier(), this.original(), this.values(), pointsOf(this.node()), this.tierWord()));
   readonly touched = signal<Record<string, boolean>>({});
   readonly shown = computed<NodeErrors>(() => {
     const e = this.errors();
@@ -85,9 +87,10 @@ export class CurriculumNodeCardComponent {
     const pick = (k: keyof NodeErrors) => (all || t[k] ? e[k] : undefined);
     return { name: pick('name'), description: e.description, quiz: pick('quiz'), pass: pick('pass') };
   });
+  /** What the node is worth: a module's moves with the quiz points being typed while its quiz has an active question. */
   readonly pointsText = computed(() => {
-    const p = this.node().points;
-    return typeof p === 'number' ? `Worth ${formatPoints(p)} points` : null;
+    const p = effectivePoints(this.tier(), pointsOf(this.node()), this.values());
+    return p === null ? null : `Worth ${formatPoints(p)} points`;
   });
 
   // ---- the switch
@@ -104,28 +107,59 @@ export class CurriculumNodeCardComponent {
     this.node().tier === 'level' ? confirmText(this.moduleRow(), directionOf(this.moduleRow())) : gradeConfirmText(this.node().name, this.direction(), this.tierWord()),
   );
   readonly switchName = computed(() => visibilityLabel(this.node().name, this.node().off));
+  /** Unsaved edits: the switch waits for them to be saved or discarded (a re-read would otherwise be unclear about them). */
+  readonly switchBlockedByEdits = computed(() => this.dirty());
   readonly confirmOk = computed(() => (this.direction() === 'off' ? 'Switch off' : 'Switch on'));
 
   constructor() {
     // The library's inner button carries no name of its own: give it the one that says which node it switches.
     afterRenderEffect(() => {
       const name = this.switchName();
-      const reason = this.blocked() && this.canEdit();
+      const reasons = [this.blocked() && this.canEdit() ? 'node-vis-reason' : '', this.canEdit() && this.dirty() ? 'node-vis-dirty' : ''].filter(Boolean);
       const button = this.switchHost()?.nativeElement.querySelector('button');
       button?.setAttribute('aria-label', name);
-      if (reason) button?.setAttribute('aria-describedby', 'node-vis-reason');
+      button?.setAttribute('role', 'switch');
+      button?.setAttribute('aria-checked', String(this.visible()));
+      if (reasons.length > 0) button?.setAttribute('aria-describedby', reasons.join(' '));
       else button?.removeAttribute('aria-describedby');
     });
     effect(() => {
       const n = this.node();
       untracked(() => {
+        const sameNode = this.shownKey === n.key;
+        this.shownKey = n.key;
         this.canEdit.set(false);
         void this.permissions.hasPermission([n.tier === 'level' ? 'update_level' : 'update_grade']).then((ok) => this.canEdit.set(ok));
+        // A re-read of the same node (after a publish, say) must not wipe what is being typed: the fields keep the person's
+        // values and are compared with what is now stored. A different node, or a form with nothing typed, starts from the store.
+        const keep = sameNode && this.dirty();
         this.original.set(valuesOf(n));
-        this.reset();
+        if (!keep) this.reset();
         this.confirming.set(false);
       });
     });
+    // Focus goes back to the switch once it can take it again (after the re-read that follows a switch).
+    effect(() => {
+      const locked = this.locked();
+      const busy = this.busy();
+      untracked(() => {
+        if (locked) this.awaitingRead = false;
+        if (!busy && this.focusSwitchWhenFree && !this.awaitingRead) {
+          this.focusSwitchWhenFree = false;
+          afterNextRender(() => this.switchHost()?.nativeElement.querySelector<HTMLElement>('button')?.focus(), { injector: this.injector });
+        }
+      });
+    });
+  }
+
+  private shownKey = '';
+  private focusSwitchWhenFree = false;
+  /** A switch went through and the page has not yet started its re-read: wait for it to start and end before focusing. */
+  private awaitingRead = false;
+
+  /** Moves focus to the card's heading (after "Open" on a child row selected this node). */
+  focusHeading(): void {
+    this.heading().nativeElement.focus();
   }
 
   reset(): void {
@@ -205,14 +239,15 @@ export class CurriculumNodeCardComponent {
     } catch (error) {
       // A module's calls opt out of the interceptor, so its refusal is said here once; a grade's refusal is the interceptor's.
       if (n.tier === 'level') this.notification.create('error', 'Error', failureText(error), { nzDuration: 0 });
+      this.focusSwitchWhenFree = true;
       this.switching.set(false);
-      this.focusSwitch();
       return;
     }
     this.notification.create('success', 'Success', n.tier === 'level' ? successText(this.moduleRow(), direction) : gradeSuccessText(n.name, direction, PUBLISH_REMINDER));
+    this.focusSwitchWhenFree = true;
+    this.awaitingRead = true;
     this.switching.set(false);
     this.changed.emit();
-    this.focusSwitch();
   }
 
   private focusSwitch(): void {

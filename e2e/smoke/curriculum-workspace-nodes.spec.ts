@@ -86,6 +86,8 @@ class Central {
   /** Answers to PATCH level/grade, or the PUT switches; null means succeed and apply. */
   patchAnswer: { status: number; body: unknown } | null = null;
   switchAnswer: { status: number; body: unknown } | null = null;
+  /** Milliseconds the tree read waits before answering (the read after a save or a switch). */
+  treeDelay = 0;
   constructor() {
     this.reset();
   }
@@ -94,6 +96,8 @@ class Central {
       // two grades; the first has two modules (the second holds the points of the first's other)
       'c-school': curriculum('c-school', [grade('g1', G1, 1, [level('m1', M1, 1), level('m2', M2, 2, { levelstatus: false, state: 'never', levelquiz: { questioncount: 0 } })]), grade('g2', G2, 2, [level('m3', M3, 2)])]),
       // one grade hidden; its only live module is worth all the grade's points
+      // stored values that would fail a check on their own: a pass mark above the points, and none at all
+      'c-odd': curriculum('c-odd', [grade('g7', G1, 1, [], { points: 0, passing_points: 8 }), grade('g8', G2, 2, [], { passing_points: null })]),
       'c-hidden': curriculum('c-hidden', [grade('g9', G1, 1, [level('m9', M1, 1, { points: 1500 })])], true),
     };
   }
@@ -123,6 +127,7 @@ class Central {
     };
     const tree = /^\/curriculum\/tree\/(.+)$/.exec(path);
     if (method === 'GET' && tree) {
+      if (this.treeDelay) await new Promise((done) => setTimeout(done, this.treeDelay));
       const found = this.rows[tree[1]];
       return found ? reply(json(200, { error: false, data: [found] })) : reply(json(400, { error: true, errormessage: 'x', fields: [] }));
     }
@@ -130,6 +135,10 @@ class Central {
     if (method === 'GET' && pub) return reply(json(200, { error: false, data: { curriculumid: pub[1], publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
     const one = /^\/curriculum\/([^/]+)$/.exec(path);
     if (method === 'GET' && one && this.rows[one[1]]) return reply(json(200, { error: false, data: this.rows[one[1]] }));
+    if (method === 'PUT' && /^\/curriculum\/publish\//.test(path)) {
+      this.calls.push({ method, path, body: body() });
+      return reply(json(200, { error: false, data: { publicationid: 'p-1', push: { status: 'sent' } } }));
+    }
     if (method === 'PATCH' && /^\/(grade|level)\//.test(path)) {
       this.calls.push({ method, path, body: body() });
       if (this.patchAnswer) return reply(json(this.patchAnswer.status, this.patchAnswer.body));
@@ -265,8 +274,16 @@ test.describe('the workspace: grade and module nodes', () => {
     await open(page, 'c-school', '?node=level:m1');
     await expect(page.getByTestId('node-save')).toBeDisabled();
     await page.getByTestId('node-name').fill('ម៉ូឌុលថ្មី');
+    central.treeDelay = 1500;
     await page.getByTestId('node-save').click();
+    // saved, and the page is reading the tree again: the fields are read-only until it answers
     await expect(notices(page)).toHaveCount(1);
+    await expect(page.getByTestId('node-name')).toBeDisabled();
+    await expect(page.getByTestId('node-pass')).toBeDisabled();
+    await expect(page.getByTestId('node-save')).toBeDisabled();
+    await expect(page.getByTestId('node-switch').locator('button')).toBeDisabled();
+    await expect(page.getByTestId('node-name')).toBeEnabled();
+    central.treeDelay = 0;
     await expect(notices(page).first()).toContainText('Changes saved');
     expect(patches(central).map((c) => ({ path: c.path, body: c.body }))).toEqual([{ path: '/level/m1', body: { levelname: 'ម៉ូឌុលថ្មី' } }]);
     await expect(page.getByTestId('workspace-title')).toHaveText('ម៉ូឌុលថ្មី');
@@ -368,8 +385,9 @@ test.describe('the workspace: grade and module nodes', () => {
     await open(page, 'c-school', '?node=level:m1');
     await page.getByTestId('node-switch').click();
     await page.getByTestId('node-confirm-ok').click();
-    await expect(notices(page)).toHaveCount(1);
     await expect(notices(page).first()).toContainText('The grade would be worth 0 points.');
+    // read once after a fence, so a second notice from the interceptor has had time to arrive
+    await settled(page);
     await settled(page);
     expect(await notices(page).count()).toBe(1);
     await expect(page.getByTestId('node-vis-state')).toHaveText('Visible to learners');
@@ -384,5 +402,85 @@ test.describe('the workspace: grade and module nodes', () => {
     expect(central.calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual(['/grade/deactivate/g2']);
     await expect(page.getByTestId('node-vis-state')).toHaveText('Hidden from learners');
     await expect(rowFor(page, 'grade:g2').locator('[aria-label="Hidden from learners"]')).toHaveCount(1);
+  });
+
+  test('the switch waits while there are unsaved changes, and says so; Discard frees it', async ({ page }) => {
+    await open(page, 'c-school', '?node=level%3Am1');
+    const button = page.getByTestId('node-switch').locator('button');
+    await expect(button).toBeEnabled();
+    await expect(button).toHaveAttribute('role', 'switch');
+    await expect(button).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('node-name').fill('ម៉ូឌុលកែ');
+    await expect(button).toBeDisabled();
+    await expect(page.getByTestId('node-vis-dirty')).toHaveText('Save or discard your changes first.');
+    await expect(button).toHaveAttribute('aria-describedby', 'node-vis-dirty');
+    await page.getByTestId('node-discard').click();
+    await expect(button).toBeEnabled();
+    await expect(page.getByTestId('node-vis-dirty')).toHaveCount(0);
+  });
+
+  test('a re-read that is not this card\'s save (a publish) keeps what is being typed', async ({ page }) => {
+    await open(page, 'c-school', '?node=level%3Am1');
+    await page.getByTestId('node-name').fill('ម៉ូឌុលកែ');
+    await page.getByTestId('node-quiz').fill('300');
+    await page.getByTestId('publish-curriculum').click();
+    await page.getByTestId('confirm-publish').click();
+    await expect.poll(() => central.calls.filter((c) => c.method === 'PUT').length).toBe(1);
+    await settled(page);
+    await settled(page);
+    await expect(page.getByTestId('node-name')).toHaveValue('ម៉ូឌុលកែ');
+    await expect(page.getByTestId('node-quiz')).toHaveValue('300');
+    await expect(page.getByTestId('node-save')).toBeEnabled();
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
+    expect(patches(central)[0].body).toEqual({ levelname: 'ម៉ូឌុលកែ', quiz_points: 300 });
+  });
+
+  test('lowering quiz points and raising the pass mark together is refused against the new total, which shows as typed', async ({ page }) => {
+    await open(page, 'c-school', '?node=level%3Am1');
+    await page.getByTestId('node-quiz').fill('100');
+    await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,100 points');
+    await page.getByTestId('node-pass').fill('1150');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-pass-error')).toHaveText("The pass mark can't be more than the module's 1,100 points.");
+    expect(patches(central)).toHaveLength(0);
+    await page.getByTestId('node-quiz').fill('500');
+    await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,500 points');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
+    expect(patches(central)[0].body).toEqual({ quiz_points: 500, passing_points: 1150 });
+  });
+
+  test('a node whose stored pass mark is above its points, or empty, can still be renamed with only the name sent', async ({ page }) => {
+    await open(page, 'c-odd', '?node=grade%3Ag7');
+    await expect(page.getByTestId('node-pass')).toHaveValue('8');
+    await page.getByTestId('node-name').fill('ថ្នាក់កែ');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
+    await open(page, 'c-odd', '?node=grade%3Ag8');
+    await expect(page.getByTestId('node-pass')).toHaveValue('');
+    await page.getByTestId('node-name').fill('ថ្នាក់ពីរកែ');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(2);
+    expect(patches(central).map((c) => c.body)).toEqual([{ gradename: 'ថ្នាក់កែ' }, { gradename: 'ថ្នាក់ពីរកែ' }]);
+  });
+
+  test('focus goes to the card heading after Open, and back to the switch after a confirmed switch', async ({ page }) => {
+    await open(page, 'c-school', '?node=grade%3Ag1');
+    await page.getByTestId('child-open').first().click();
+    await expect(page.getByTestId('workspace-title')).toHaveText(M1);
+    await expect(page.getByTestId('node-heading')).toBeFocused();
+    central.treeDelay = 400;
+    await page.getByTestId('node-switch').click();
+    await page.getByTestId('node-confirm-ok').click();
+    await expect(page.getByTestId('node-vis-state')).toHaveText('Hidden from learners');
+    await expect(page.getByTestId('node-switch').locator('button')).toBeFocused();
+    // a refused switch also gives focus back
+    central.treeDelay = 0;
+    central.switchAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: 'x', fields: [{ field: 'levelid', message: 'Refused.' }] } };
+    await page.getByTestId('node-switch').click();
+    await page.getByTestId('node-confirm-ok').click();
+    await expect(notices(page).filter({ hasText: 'Refused.' })).toHaveCount(1);
+    await expect(page.getByTestId('node-switch').locator('button')).toBeFocused();
   });
 });

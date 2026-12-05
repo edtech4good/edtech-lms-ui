@@ -123,8 +123,9 @@ export interface TreeNode {
   description?: string;
   points?: number | null;
   passingPoints?: number | null;
-  /** Level rows only: the module quiz's own points. */
+  /** Level rows only: the module quiz's own points, and how many of its questions are active (quiz points count only with one). */
   quizPoints?: number | null;
+  activeQuestions?: number;
   /** Level rows only: the grade it sits in (kept even when that grade tier is not drawn), its name and its points. */
   gradeId?: string;
   gradeName?: string;
@@ -228,6 +229,7 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         points: num(level.points),
         passingPoints: num(level.passing_points),
         quizPoints: num(level.quiz_points),
+        activeQuestions: Number(level.levelquiz?.activequestioncount ?? 0) || 0,
         gradeId: grade.gradeid,
         gradeName: grade.gradename,
         gradePoints: num(grade.points),

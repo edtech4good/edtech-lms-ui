@@ -3,6 +3,7 @@ import {
   NodeValues,
   breadcrumbFor,
   changedNodeFields,
+  effectivePoints,
   gradeConfirmText,
   parsePoints,
   passMarkError,
@@ -24,6 +25,7 @@ const level = (id: string, order: number, extra: Record<string, unknown> = {}) =
   quiz_points: 200,
   passing_points: 600,
   lessons: [lesson(`${id}-s1`, 1)],
+  levelquiz: { questioncount: 3, activequestioncount: 2 },
   ...extra,
 });
 const grade = (id: string, order: number, levels: any[], extra: Record<string, unknown> = {}) => ({
@@ -80,7 +82,7 @@ test.describe('breadcrumb', () => {
   test('the hidden grade keeps its id on the curriculum and its name and points on the module', () => {
     const root = buildTree(cur({ grades: [grade('g1', 1, [level('l1', 1)])], labels: { hideSingleItemTiers: true } }));
     expect(root.hiddenGradeId).toBe('g1');
-    expect(root.children[0]).toMatchObject({ gradeId: 'g1', gradeName: 'ថ្នាក់ g1', gradePoints: 5000, points: 1200, quizPoints: 200, passingPoints: 600 });
+    expect(root.children[0]).toMatchObject({ gradeId: 'g1', gradeName: 'ថ្នាក់ g1', gradePoints: 5000, points: 1200, quizPoints: 200, passingPoints: 600, activeQuestions: 2 });
     expect(buildTree(cur()).hiddenGradeId).toBeUndefined();
   });
 });
@@ -109,26 +111,67 @@ test.describe('what a save sends', () => {
 });
 
 test.describe('the checks before a save', () => {
-  const v = (over: Partial<NodeValues> = {}): NodeValues => ({ name: 'ម៉ូឌុលមួយ', description: '', quiz: '10', pass: '10', ...over });
+  const base = (over: Partial<NodeValues> = {}): NodeValues => ({ name: 'ម៉ូឌុលមួយ', description: '', quiz: '200', pass: '600', ...over });
+  const stored = { points: 1200, quizPoints: 200, activeQuestions: 2 };
+  const check = (tier: 'grade' | 'level', over: Partial<NodeValues>, s = stored) => validateNode(tier, base(), base(over), s, tier === 'level' ? 'Module' : 'Track');
   test('the pass mark may equal the points but not exceed them', () => {
     expect(passMarkError(1200, 1200, 'Module')).toBeNull();
     expect(passMarkError(1201, 1200, 'Module')).toBe("The pass mark can't be more than the module's 1,200 points.");
     expect(passMarkError(5, null, 'Module')).toBeNull();
-    expect(validateNode('level', v({ pass: '1300' }), 1200, 'Module').pass).toBe("The pass mark can't be more than the module's 1,200 points.");
-    expect(validateNode('level', v({ pass: '1200' }), 1200, 'Module')).toEqual({});
+    expect(check('grade', { pass: '1300' }, { points: 1200 }).pass).toBe("The pass mark can't be more than the track's 1,200 points.");
+    expect(check('grade', { pass: '1200' }, { points: 1200 })).toEqual({});
   });
-  test('points are whole numbers from 0 to 100000', () => {
+  test('a module is worth its stored points plus the change in its quiz points, when the quiz has an active question', () => {
+    expect(effectivePoints('level', stored, { quiz: '200' })).toBe(1200);
+    expect(effectivePoints('level', stored, { quiz: '100' })).toBe(1100);
+    expect(effectivePoints('level', stored, { quiz: '500' })).toBe(1500);
+    expect(effectivePoints('level', { ...stored, activeQuestions: 0 }, { quiz: '500' })).toBe(1200);
+    expect(effectivePoints('level', stored, { quiz: 'x' })).toBe(1200);
+    expect(effectivePoints('grade', stored, { quiz: '500' })).toBe(1200);
+    expect(effectivePoints('level', { points: null }, { quiz: '5' })).toBeNull();
+  });
+  test('lowering the quiz points and raising the pass mark in one save is refused when it would exceed the new total', () => {
+    expect(check('level', { quiz: '100', pass: '1150' }).pass).toBe("The pass mark can't be more than the module's 1,100 points.");
+    expect(check('level', { quiz: '100', pass: '1100' })).toEqual({});
+  });
+  test('raising the quiz points and the pass mark together is accepted', () => {
+    expect(check('level', { quiz: '500', pass: '1500' })).toEqual({});
+    expect(check('level', { quiz: '500', pass: '1501' }).pass).toBeTruthy();
+  });
+  test('without an active quiz question a quiz change does not move the total', () => {
+    const none = { ...stored, activeQuestions: 0 };
+    expect(check('level', { quiz: '500', pass: '1201' }, none).pass).toBe("The pass mark can't be more than the module's 1,200 points.");
+    expect(check('level', { quiz: '0', pass: '1200' }, none)).toEqual({});
+  });
+  test('lowering only the quiz points re-checks the stored pass mark against the new total', () => {
+    expect(check('level', { quiz: '0' }, { ...stored, points: 1200 }).pass).toBeUndefined();
+    expect(validateNode('level', base({ pass: '1150' }), base({ pass: '1150', quiz: '100' }), stored, 'Module').pass).toBe("The pass mark can't be more than the module's 1,100 points.");
+  });
+  test('points are whole numbers from 0 to 100000, checked for the fields that changed', () => {
     for (const bad of ['', '-1', '1.5', '1e3', '100001', 'x', ' ']) expect(parsePoints(bad), bad).toBeNull();
     expect(parsePoints('0')).toBe(0);
     expect(parsePoints('100000')).toBe(100000);
-    expect(validateNode('level', v({ quiz: '100001' }), null, 'Module').quiz).toBeTruthy();
-    expect(validateNode('grade', v({ quiz: 'x' }), null, 'Track').quiz).toBeUndefined();
+    expect(check('level', { quiz: '100001' }).quiz).toBeTruthy();
+    expect(check('level', { pass: 'x' }).pass).toBeTruthy();
+    expect(check('grade', { quiz: 'x' }).quiz).toBeUndefined();
+  });
+  test('a field that was not touched never blocks a save', () => {
+    // points 0 and a stored pass mark of 8: a rename goes through
+    const o = base({ pass: '8', quiz: '' });
+    expect(validateNode('grade', o, { ...o, name: 'ថ្នាក់ថ្មី' }, { points: 0 }, 'Track')).toEqual({});
+    // a stored pass mark that is empty (null) does not block a rename either
+    const empty = base({ pass: '' });
+    expect(validateNode('grade', empty, { ...empty, name: 'ថ្នាក់ថ្មី' }, { points: 1500 }, 'Track')).toEqual({});
+    expect(changedNodeFields('grade', empty, { ...empty, name: 'ថ្នាក់ថ្មី' })).toEqual({ gradename: 'ថ្នាក់ថ្មី' });
+    // a module with an unparsable stored quiz value can still be renamed
+    const odd = base({ quiz: '' });
+    expect(validateNode('level', odd, { ...odd, name: 'ម៉ូឌុលថ្មី' }, stored, 'Module')).toEqual({});
   });
   test('name and description limits, with Khmer', () => {
-    expect(validateNode('grade', v({ name: 'ab' }), null, 'Track').name).toBe('A name needs 3 to 50 characters.');
-    expect(validateNode('grade', v({ name: 'ថ្នាក់ថ្មី' }), null, 'Track').name).toBeUndefined();
-    expect(validateNode('grade', v({ name: 'a&b c' }), null, 'Track').name).toBe('Special characters are not allowed.');
-    expect(validateNode('grade', v({ description: 'ab' }), null, 'Track').description).toBeTruthy();
+    expect(check('grade', { name: 'ab' }).name).toBe('A name needs 3 to 50 characters.');
+    expect(check('grade', { name: 'ថ្នាក់ថ្មី' }).name).toBeUndefined();
+    expect(check('grade', { name: 'a&b c' }).name).toBe('Special characters are not allowed.');
+    expect(check('grade', { description: 'ab' }).description).toBeTruthy();
   });
 });
 

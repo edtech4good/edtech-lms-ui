@@ -83,7 +83,7 @@
                     }
                     <span class="child-state" [class]="'st-' + child.state" data-testid="child-state">{{ wordsOf(child) }}</span>
                     @if (selectable(child)) {
-                      <a class="btn small" [routerLink]="[]" [queryParams]="selectParam(child)" [attr.aria-label]="'Open ' + nameOf(child)" data-testid="child-open">Open</a>
+                      <a class="btn small" [routerLink]="[]" [queryParams]="selectParam(child)" [attr.aria-label]="'Open ' + nameOf(child)" data-testid="child-open" (click)="openedFromList()">Open</a>
                     } @else {
                       <a class="btn small" [routerLink]="routeOf(child)" [attr.aria-label]="'Open ' + nameOf(child)" data-testid="child-open">Open</a>
                     }
@@ -121,7 +121,7 @@
                     <span class="child-meta" data-testid="child-count">{{ summaryOf(child) }}</span>
                   </div>
                   <span class="child-state" [class]="'st-' + child.state" data-testid="child-state">{{ wordsOf(child) }}</span>
-                  <a class="btn small" [routerLink]="[]" [queryParams]="selectParam(child)" [attr.aria-label]="'Open ' + child.name" data-testid="child-open">Open</a>
+                  <a class="btn small" [routerLink]="[]" [queryParams]="selectParam(child)" [attr.aria-label]="'Open ' + child.name" data-testid="child-open" (click)="openedFromList()">Open</a>
                 </li>
               }
             </ul>

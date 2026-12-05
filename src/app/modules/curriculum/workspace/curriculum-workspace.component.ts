@@ -1,5 +1,5 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgxPermissionsModule } from 'ngx-permissions';
@@ -65,6 +65,10 @@ export class CurriculumWorkspaceComponent {
 
   private readonly drawer = viewChild(PublishDrawerComponent);
   private readonly card = viewChild(CurriculumSettingsCardComponent);
+  private readonly nodeCard = viewChild(CurriculumNodeCardComponent);
+  private readonly injector = inject(Injector);
+  /** "Open" on a child row was pressed: when the selection arrives, focus goes to that node's card heading. */
+  private focusCardOnSelect = false;
 
   /** `?node=`: which node is selected; absent means the curriculum. */
   private readonly nodeParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
@@ -158,6 +162,14 @@ export class CurriculumWorkspaceComponent {
       this.overviewRead?.unsubscribe();
       this.read?.unsubscribe();
       this.crumbs.clear(this);
+    });
+    effect(() => {
+      this.selectedKey();
+      untracked(() => {
+        if (!this.focusCardOnSelect) return;
+        this.focusCardOnSelect = false;
+        afterNextRender(() => this.nodeCard()?.focusHeading(), { injector: this.injector });
+      });
     });
     effect(() => {
       const c = this.curriculum();
@@ -255,6 +267,10 @@ export class CurriculumWorkspaceComponent {
   }
 
   /** What "Open" on a child row links to by query: a grade or module is selected in place. */
+  /** Called by a child row's Open link that selects a node. */
+  openedFromList(): void {
+    this.focusCardOnSelect = true;
+  }
   selectParam(node: TreeNode): { [NODE_PARAM]: string } {
     return { [NODE_PARAM]: node.key };
   }

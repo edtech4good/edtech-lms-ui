@@ -44,6 +44,7 @@ export class GradeService {
   activate(gradeid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}grade/activate/${gradeid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -51,6 +52,7 @@ export class GradeService {
   deactivate(gradeid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}grade/deactivate/${gradeid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
