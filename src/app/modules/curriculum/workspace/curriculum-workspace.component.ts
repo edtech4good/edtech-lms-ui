@@ -393,6 +393,9 @@ export class CurriculumWorkspaceComponent {
       this.addBusy.set(false);
       if (error instanceof AddAnswerError) {
         this.notification.create('error', 'Error', `The ${this.labels()[plan.tier].one.toLowerCase()} could not be added. Try again.`);
+        // The grade exists though its id did not come back: read the tree again, so the curriculum's single grade is found as the
+        // hidden grade and a retry puts the module in it rather than making a second grade.
+        this.refresh();
         return;
       }
       // The interceptor says a 400 or 403 once; a taken name (409) it has no words for.

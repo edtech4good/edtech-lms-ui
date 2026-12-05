@@ -91,6 +91,8 @@ class Central {
   private next = 1;
   /** Milliseconds the tree read waits before answering (the re-read after a write). */
   treeDelay = 0;
+  /** A grade create makes the row but answers without its id. */
+  gradeAnswersWithoutId = false;
   constructor() {
     this.reset();
   }
@@ -164,7 +166,7 @@ class Central {
       const b = body();
       const row = grade(`new-g${this.next++}`, b.gradename, b.gradeorder, [], { passing_points: b.passing_points, points: 0 });
       this.rows[b.curriculumid].grades.push(row);
-      return reply(json(200, { error: false, data: row }));
+      return reply(json(200, { error: false, data: this.gradeAnswersWithoutId ? {} : row }));
     }
     if (method === 'POST' && path === '/level/create') {
       const b = body();
@@ -543,8 +545,12 @@ test.describe('the workspace: add and delete', () => {
     // the re-read is under way: every Add control waits
     await expect(page.getByTestId('add-header')).toBeDisabled();
     await expect(addRow(page, 'level:m2')).toHaveAttribute('aria-disabled', 'true');
-    await addRow(page, 'level:m2').click({ force: true });
+    // the keyboard on the tree's Add row does nothing either: no form opens while the re-read is under way
+    await addRow(page, 'level:m2').focus();
+    await page.keyboard.press('Enter');
+    await settled(page);
     await expect(page.getByTestId('add-row')).toHaveCount(0);
+    await expect(page.getByTestId('tree-add-form')).toHaveCount(0);
     central.treeDelay = 0;
     await expect(page.getByTestId('add-header')).toBeEnabled();
     await page.getByTestId('add-header').click();
@@ -567,8 +573,23 @@ test.describe('the workspace: add and delete', () => {
     await expect(addRow(page, 'level:m1')).toBeFocused();
   });
 
+  test('Enter in a form that is open does not send while the tree is read again', async ({ page }) => {
+    central.answers['POST /level/create'] = { status: 400, body: { error: true, errormessage: 'Not allowed', fields: [{ field: 'levelname', message: 'The module could not be created.' }] } };
+    await open(page, 'c-nogrades');
+    await page.getByTestId('empty-add').click();
+    await page.getByTestId('add-name').fill(NEW_MODULE);
+    central.treeDelay = 2500;
+    await page.getByTestId('add-name').press('Enter');
+    await expect(notices(page)).toHaveCount(1);
+    // the grade was made and the module refused; the form stays open while the tree is read again
+    await expect(page.getByTestId('add-submit')).toBeDisabled();
+    await page.getByTestId('add-name').press('Enter');
+    await settled(page);
+    expect(writes(central).map((w) => w.path)).toEqual(['/grade/create', '/level/create']);
+  });
+
   test('a grade made first that answers without an id says so once and sends no module', async ({ page }) => {
-    central.answers['POST /grade/create'] = { status: 200, body: { error: false, data: {} } };
+    central.gradeAnswersWithoutId = true;
     await open(page, 'c-nogrades');
     await page.getByTestId('empty-add').click();
     await page.getByTestId('add-name').fill(NEW_MODULE);
@@ -579,6 +600,15 @@ test.describe('the workspace: add and delete', () => {
     expect(await notices(page).count()).toBe(1);
     expect(writes(central).map((w) => w.path)).toEqual(['/grade/create']);
     await expect(page.getByTestId('add-name')).toHaveValue(NEW_MODULE);
+    // the grade was made all the same: a retry finds it in the re-read tree and puts the module in it, making no second grade
+    central.gradeAnswersWithoutId = false;
+    central.answers['POST /grade/create'] = undefined;
+    await expect(page.getByTestId('add-submit')).toBeEnabled();
+    await page.getByTestId('add-submit').click();
+    await expect(page.getByTestId('node-heading')).toBeFocused();
+    expect(writes(central).map((w) => w.path)).toEqual(['/grade/create', '/level/create']);
+    expect(writes(central)[1].body.gradeid).toBe('new-g1');
+    expect(central.rows['c-nogrades'].grades).toHaveLength(1);
   });
 });
 

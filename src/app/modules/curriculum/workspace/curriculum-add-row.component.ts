@@ -41,7 +41,7 @@ import { newNameError } from './curriculum-add-logic';
       .add-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 12px; background: var(--color-paper); box-shadow: inset 0 0 0 1.5px var(--color-field-edge); }
       .lbl { font: 600 12px/1.6 var(--font-body); color: #334155; }
       .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      .input { flex: 1 1 140px; min-width: 0; min-height: 36px; padding: 0 10px; border: none; border-radius: 10px; background: #fff; font: 500 14px/1.7 var(--font-body); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-field-edge); }
+      .input { flex: 1 1 0; min-width: 80px; min-height: 36px; padding: 0 10px; border: none; border-radius: 10px; background: #fff; font: 500 14px/1.7 var(--font-body); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-field-edge); }
       .input:focus-visible { outline: 2px solid var(--color-action); outline-offset: 1px; }
       .btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: none; border-radius: 10px; background: #fff; color: var(--color-ink); font: 600 13px/1 var(--font-body); cursor: pointer; box-shadow: 0 3px 0 #cbd5e1, inset 0 0 0 1.5px var(--color-field-edge); }
       .btn.primary { background: var(--color-action); color: #fff; box-shadow: 0 3px 0 var(--color-action-press); }
