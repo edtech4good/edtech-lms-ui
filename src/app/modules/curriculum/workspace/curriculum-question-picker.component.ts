@@ -65,9 +65,10 @@ import {
             @if (uploading()) {
               <p class="note-line" role="status" data-testid="qpicker-upload-note">{{ uploadRunning }}</p>
             }
-            <app-question-form mode="create" [embedded]="true" [busy]="busy()" [submitLabel]="writeSubmit" (submitted)="onWritten($event)" (cancelled)="close()" (uploading)="uploading.set($event)"></app-question-form>
+            <app-question-form mode="create" [embedded]="true" [busy]="busy()" [locked]="uploading()" [submitLabel]="writeSubmit" (submitted)="onWritten($event)" (cancelled)="close()" (uploading)="uploading.set($event)"></app-question-form>
           </div>
         } @else {
+        <div role="tabpanel" id="qpicker-panel-bank" aria-labelledby="qpicker-tab-bank" class="panel" data-testid="qpicker-bank">
         <div class="filters">
           <label class="field">
             <span class="lbl">Search by identifier</span>
@@ -128,6 +129,7 @@ import {
           <button type="button" class="btn" [attr.aria-disabled]="busy() ? 'true' : null" (click)="close()" data-testid="qpicker-cancel">Cancel</button>
           <button type="button" class="btn primary" [attr.aria-disabled]="selected().length === 0 || busy() ? 'true' : null" (click)="confirm()" data-testid="qpicker-add">{{ busy() ? 'Adding…' : addText() }}</button>
         </div>
+        </div>
         }
       </div>
     </div>
@@ -137,6 +139,7 @@ import {
       :host { font-family: var(--font-body); color: var(--color-ink); }
       .scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(30, 41, 59, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
       .dialog { width: 720px; max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(9, 16, 29, 0.24); padding: 24px 28px; display: flex; flex-direction: column; gap: 12px; }
+      .panel { display: flex; flex-direction: column; gap: 12px; }
       .dialog.wide { width: 1100px; }
       .tabs { display: flex; gap: 6px; border-bottom: 1.5px solid var(--color-edge); }
       .tab { border: none; background: none; padding: 8px 14px; font: 600 14px/1.6 var(--font-body); color: var(--color-text-2-dark); cursor: pointer; border-radius: 10px 10px 0 0; }
@@ -390,7 +393,7 @@ export class CurriculumQuestionPickerComponent implements OnInit {
     queueMicrotask(() => document.getElementById(`qpicker-tab-${next}`)?.focus());
   }
   onWritten(question: Question): void {
-    if (!this.busy()) this.written.emit(question);
+    if (!this.locked()) this.written.emit(question);
   }
   /** Central refused the identifier: say so against the field and keep the form as typed. */
   showIdentifierError(message: string): void {

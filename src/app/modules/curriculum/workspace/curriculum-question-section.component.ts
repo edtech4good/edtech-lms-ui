@@ -504,19 +504,26 @@ export class CurriculumQuestionSectionComponent implements OnInit {
       const r = await this.applyPlan(plan, target);
       failure = r.failure;
       groupId = r.groupId;
-      groupMade = r.created;
+      groupMade = r.created || r.failure?.stage === 'noid';
     }
     const out = writeOutcome({ identifier, questionid, link: failure ? { status: failure.status, body: failure.body } : null });
     this.adding.set(false);
     if (out.kind === 'created-not-added') {
       this.notification.create('error', 'Error', out.notice);
       // a practice or quiz made on the way is there now: the bank tab adds to it, not to a second one
-      if (groupMade) {
+      if (groupMade && groupId !== '') {
         this.pickTarget = groupId;
         this.held.set(new Set());
       }
       this.picker()?.switchToBank(out.search);
-      if (groupMade) await this.reread();
+      if (groupMade) {
+        await this.reread();
+        // central made the group but did not say its id: it is the lesson's only one now
+        if (groupId === '' && this.groups().length > 0) {
+          this.pickTarget = this.groups()[0].id;
+          this.held.set(new Set());
+        }
+      }
       return;
     }
     this.picking.set(false);

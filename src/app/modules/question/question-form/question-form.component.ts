@@ -5,6 +5,7 @@ import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
   DestroyRef,
+  ElementRef,
   EventEmitter,
   Input,
   NgZone,
@@ -69,6 +70,8 @@ export class QuestionFormComponent implements OnInit, AfterViewInit {
   @Input() loading = false;
   /** A request made from this form's answer is running: the submit button says so and does nothing. */
   @Input() busy = false;
+  /** Something else in the dialog is running (an upload): submit and Cancel say so and do nothing. */
+  @Input() locked = false;
   @Input() submitLabel = 'Submit';
   @Input() set question(value: Question | undefined) {
     this.initial = value;
@@ -124,6 +127,7 @@ export class QuestionFormComponent implements OnInit, AfterViewInit {
     private dts: QuestionTagService,
     private permissions: NgxPermissionsService,
     private cdr: ChangeDetectorRef,
+    private host: ElementRef<HTMLElement>,
     zone: NgZone,
     destroyRef: DestroyRef
   ) {
@@ -242,6 +246,7 @@ export class QuestionFormComponent implements OnInit, AfterViewInit {
 
   /** Central refused the identifier (it is taken): say so against the field and keep everything typed. */
   setIdentifierError(message: string): void {
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="question-form-identifier"]')?.focus(), 0);
     this.identifierMessage = message;
     const control = this.questionForm.controls['questionidentifier'];
     control.markAsDirty();
@@ -279,7 +284,7 @@ export class QuestionFormComponent implements OnInit, AfterViewInit {
 
   /** The submit button: say `submitted` with the finished question, or show what is wrong and say nothing. */
   submit = (): void => {
-    if (this.busy) return;
+    if (this.busy || this.locked) return;
     const question = this.getFormValue();
     if (question) {
       this.submitted.emit(question);

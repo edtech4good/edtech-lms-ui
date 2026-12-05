@@ -370,6 +370,7 @@ test.describe('the workspace: "Write a new one"', () => {
     await expect(writePanel(page).getByTestId('question-form-identifier')).toHaveValue(ID1);
     await expect(writePanel(page).getByTestId('question-form-text')).toHaveValue(TEXT1);
     await expect(writePanel(page).getByPlaceholder('Enter option text').nth(1)).toHaveValue('ថៃ');
+    await expect(writePanel(page).getByTestId('question-form-identifier')).toBeFocused();
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
     expect(writes(central).map((x) => `${x.method} ${x.path}`)).toEqual(['POST /question/create']);
     await expect(writePanel(page).getByTestId('question-form-submit')).not.toHaveAttribute('aria-disabled', 'true');
@@ -503,6 +504,62 @@ test.describe('the workspace: "Write a new one"', () => {
     await expect(dialog(page)).toHaveCount(0);
     expect(writes(central).filter((x) => x.path === '/document/upload')).toHaveLength(1);
     expect(createCalls(central)).toHaveLength(0);
+  });
+
+  test('a stalled upload in the form: "Create and add" and the form\'s Cancel say aria-disabled, a press creates nothing, the dialog stays', async ({ page }) => {
+    central.uploadDelay = 2500;
+    await open(page);
+    await practice(page).getByTestId('question-new').click();
+    await fillMcq(page);
+    await writePanel(page).getByTestId('question-form-upload-toggle').click();
+    await writePanel(page).locator('input[type="file"]').setInputFiles({ name: 'up.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+    await writePanel(page).getByTestId('upload-inline-submit').click();
+    await expect(page.getByTestId('qpicker-upload-note')).toBeVisible();
+    const submit = writePanel(page).getByTestId('question-form-submit');
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await expect(writePanel(page).getByTestId('question-form-cancel')).toHaveAttribute('aria-disabled', 'true');
+    await submit.click({ force: true });
+    await writePanel(page).getByTestId('question-form-cancel').click({ force: true });
+    await page.waitForTimeout(300);
+    await expect(dialog(page)).toBeVisible();
+    expect(createCalls(central)).toHaveLength(0);
+    await expect(page.getByTestId('qpicker-upload-note')).toHaveCount(0);
+    await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
+    await submit.click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(createCalls(central)).toHaveLength(1);
+  });
+
+  test('each tab controls a tabpanel that exists', async ({ page }) => {
+    await open(page);
+    await practice(page).getByTestId('question-add').click();
+    for (const t of ['bank', 'write']) {
+      await page.getByTestId(`qpicker-tab-${t}`).click();
+      const id = await page.getByTestId(`qpicker-tab-${t}`).getAttribute('aria-controls');
+      expect(id).toBe(`qpicker-panel-${t}`);
+      await expect(page.locator(`#${id}`)).toHaveAttribute('role', 'tabpanel');
+      await expect(page.locator(`#${id}`)).toHaveAttribute('aria-labelledby', `qpicker-tab-${t}`);
+    }
+  });
+
+  test('a quiz made without its id being returned: the lesson is read again, and the bank tab adds into that quiz, not a second one', async ({ page }) => {
+    central.answers['POST /lesson/quiz/s1'] = { status: 200, body: { error: false, data: {} } };
+    central.quizzes.push({ id: 'z-made', name: L1, status: true, order: 1, points: 50, links: [] });
+    await open(page);
+    await expect(quiz(page).getByTestId('group-name')).toHaveCount(0);
+    await quiz(page).getByTestId('question-new').click();
+    await fillMcq(page);
+    const before = rereads(central);
+    await writePanel(page).getByTestId('question-form-submit').click();
+    await expect(page.getByTestId('qpicker-tab-bank')).toHaveAttribute('aria-selected', 'true');
+    await expect(notices(page).first()).toContainText('The question was created in the bank but could not be added');
+    await expect(quiz(page).getByTestId('group-name')).toHaveText([L1]);
+    expect(rereads(central)).toBeGreaterThan(before);
+    await row(page, TEXT1).getByTestId('qpicker-check').check();
+    await page.getByTestId('qpicker-add').click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(writes(central).filter((x) => x.path === '/lesson/quiz/s1')).toHaveLength(1);
+    expect(writes(central).map((x) => x.path)).toContain('/lesson/quiz/question/z-made/qw1/1');
   });
 
   test('Cancel on the form closes the dialog and sends nothing', async ({ page }) => {

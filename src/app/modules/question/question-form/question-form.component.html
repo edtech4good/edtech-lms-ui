@@ -153,9 +153,9 @@
       </div>
     </div>
     <ng-content select="[formFooter]"></ng-content>
-    <button nz-button style="float: right" type="button" [nzType]="'primary'" [attr.aria-disabled]="busy ? 'true' : null" (click)="submit()" data-testid="question-form-submit">{{ busy ? 'Saving…' : submitLabel }}</button>
+    <button nz-button style="float: right" type="button" [nzType]="'primary'" [attr.aria-disabled]="busy || locked ? 'true' : null" (click)="submit()" data-testid="question-form-submit">{{ busy ? 'Saving…' : submitLabel }}</button>
     @if (embedded) {
-      <button nz-button style="float: right; margin-right: 8px" type="button" (click)="cancelled.emit()" data-testid="question-form-cancel">Cancel</button>
+      <button nz-button style="float: right; margin-right: 8px" type="button" [attr.aria-disabled]="busy || locked ? 'true' : null" (click)="busy || locked ? null : cancelled.emit()" data-testid="question-form-cancel">Cancel</button>
     }
   </nz-card>
   @if (!isCreate) {
