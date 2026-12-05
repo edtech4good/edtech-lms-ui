@@ -518,8 +518,9 @@ test.describe('the workspace: "Write a new one"', () => {
     const submit = writePanel(page).getByTestId('question-form-submit');
     await expect(submit).toHaveAttribute('aria-disabled', 'true');
     await expect(writePanel(page).getByTestId('question-form-cancel')).toHaveAttribute('aria-disabled', 'true');
-    await submit.click({ force: true });
-    await writePanel(page).getByTestId('question-form-cancel').click({ force: true });
+    // a click sent straight to the buttons (a spinner may cover them for a mouse): nothing may happen
+    await submit.evaluate((el) => (el as HTMLElement).click());
+    await writePanel(page).getByTestId('question-form-cancel').evaluate((el) => (el as HTMLElement).click());
     await page.waitForTimeout(300);
     await expect(dialog(page)).toBeVisible();
     expect(createCalls(central)).toHaveLength(0);
