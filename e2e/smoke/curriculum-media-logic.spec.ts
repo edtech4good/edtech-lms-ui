@@ -9,7 +9,11 @@ import {
   documentsIn,
   inOrder,
   mediaName,
+  fileNameShown,
+  holdsText,
   mediaRowsOf,
+  refusalLine,
+  switchLabel,
   pageCount,
   pickerFilter,
   refusalSentence,
@@ -37,19 +41,34 @@ test.describe('rows', () => {
   test('a learning row: name, the document title and its points, state, order and tile', () => {
     const rows = mediaRowsOf(content, 'learning');
     expect(rows.map((r) => [r.id, r.name, r.meta, r.off, r.order, r.documentid, r.tile])).toEqual([
-      ['a', K1, `${K1} · 20 points`, false, 1, 'd1', 'VID'],
-      ['b', 'ទីពីរ', 'k2.mp4', true, 4, 'd2', 'VID'],
+      ['a', K1, `Video · k1.mp4 · 20 points`, false, 1, 'd1', 'VID'],
+      ['b', 'ទីពីរ', 'Video · k2.mp4', true, 4, 'd2', 'VID'],
     ]);
   });
   test('a plan row: the title, else the file name; no points', () => {
-    expect(mediaRowsOf(content, 'plan').map((r) => [r.meta, r.tile, r.off])).toEqual([['sheet.pdf', 'PDF', false]]);
+    expect(mediaRowsOf(content, 'plan').map((r) => [r.meta, r.tile, r.off])).toEqual([['PDF · sheet.pdf', 'PDF', false]]);
   });
   test('one point is singular', () => {
-    expect(mediaRowsOf({ learnings: [{ lessonlearningid: 'x', lessonlearningname: 'abc', points: 1, documenttitle: 'T' }] }, 'learning')[0].meta).toBe('T · 1 point');
+    expect(mediaRowsOf({ learnings: [{ lessonlearningid: 'x', lessonlearningname: 'abc', points: 1, documenttitle: 'T' }] }, 'learning')[0].meta).toBe('File · 1 point');
   });
   test('an unknown type has the plain tile', () => {
     expect(tileOf(null)).toBe('FILE');
     expect(tileOf(99)).toBe('FILE');
+  });
+});
+
+test.describe('what a row or card holds', () => {
+  const KEY = '0b1c2d3e-0000-4000-8000-000000000000.pdf';
+  test('the type and the file name; a bare uuid key is left out when there is a title', () => {
+    expect(holdsText(2, 'Intro', 'intro.mp4')).toBe('Video · intro.mp4');
+    expect(holdsText(5, null, KEY)).toBe(`PDF · ${KEY}`);
+    expect(holdsText(5, 'Sheet', KEY)).toBe('PDF');
+    expect(fileNameShown('', KEY)).toBe(KEY);
+  });
+  test('a switch is named by its row; a refusal line starts with the file\'s title, escaped', () => {
+    expect(switchLabel(K1)).toBe(K1);
+    expect(refusalLine(K1, 409, { errormessage: 'No.' })).toBe(`${K1}: No.`);
+    expect(refusalLine('<b>x', 409, { errormessage: 'No.' })).toBe('&lt;b&gt;x: No.');
   });
 });
 
@@ -85,7 +104,7 @@ test.describe('the picker request', () => {
     expect([pageCount(0), pageCount(12), pageCount(13)]).toEqual([1, 1, 2]);
     expect(toggled(['a'], 'b')).toEqual(['a', 'b']);
     expect(toggled(['a', 'b'], 'a')).toEqual(['b']);
-    expect([addButtonText(1), addButtonText(3), addedText(1), addedText(2)]).toEqual(['Add 1 file', 'Add 3 files', 'Added 1 file.', 'Added 2 files.']);
+    expect([addButtonText(0), addButtonText(1), addButtonText(3), addedText(1), addedText(2)]).toEqual(['Add files', 'Add 1 file', 'Add 3 files', 'Added 1 file.', 'Added 2 files.']);
   });
 });
 

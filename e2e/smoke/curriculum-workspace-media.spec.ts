@@ -59,6 +59,7 @@ class Central {
   next = 1;
   contentDelay = 0;
   uploadAs: Doc | null = null;
+  uploadDelay = 0;
   async handle(route: Route): Promise<void> {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -118,6 +119,7 @@ class Central {
     }
     if (method === 'POST' && path === '/document/upload') {
       this.calls.push({ method, path, body: null });
+      if (this.uploadDelay) await new Promise((done) => setTimeout(done, this.uploadDelay));
       const made = this.uploadAs ?? doc('d-new', 'ឯកសារថ្មី', 'new.mp4', 2);
       this.library.unshift(made);
       return reply(json(200, { error: false, data: made }));
@@ -226,7 +228,7 @@ test.describe('the workspace: Learning and Teacher plan', () => {
   test('the sections list their rows with the handle, tile, title, what they hold, a switch and a remove', async ({ page }) => {
     await open(page);
     await expect(names(learning(page))).toHaveText([V1, V2]);
-    await expect(learning(page).getByTestId('section-row-meta')).toHaveText([`${V1} · 50 points`, V2]);
+    await expect(learning(page).getByTestId('section-row-meta')).toHaveText(['Video · v1.mp4 · 50 points', 'Video · v2.mp4']);
     await expect(learning(page).getByTestId('media-tile')).toHaveText(['VID', 'VID']);
     await expect(learning(page).getByTestId('media-switch')).toHaveCount(2);
     await expect(learning(page).getByTestId('media-switch').first()).toHaveAttribute('aria-checked', 'true');
@@ -288,7 +290,7 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await pick(page, V3, V4, 'វីដេអូទីប្រាំ');
     await page.getByTestId('picker-add').click();
     await expect(notices(page)).toHaveCount(2);
-    await expect(notices(page).filter({ hasText: 'That file is already in this lesson.' })).toHaveCount(1);
+    await expect(notices(page).filter({ hasText: `${V4}: That file is already in this lesson.` })).toHaveCount(1);
     await expect(notices(page).filter({ hasText: 'Added 1 file.' })).toHaveCount(1);
     expect(writes(central).map((c) => c.body.documentid)).toEqual(['d3', 'd4']);
     expect(writes(central)).toHaveLength(2);
@@ -307,7 +309,42 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await settled(page);
     expect(await notices(page).count()).toBe(1);
     await expect(page.getByTestId('media-picker')).toBeVisible();
-    await expect(page.getByTestId('picker-add')).toBeEnabled();
+    await expect(page.getByTestId('picker-add')).not.toHaveAttribute('aria-disabled', 'true');
+    // focus stayed inside the dialog (the button is never disabled), and Escape still closes it
+    await expect(page.getByTestId('picker-add')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toHaveCount(0);
+  });
+
+  test('"Add files" with nothing selected is aria-disabled and does nothing', async ({ page }) => {
+    await open(page);
+    await learning(page).getByTestId('media-add').click();
+    await expect(page.getByTestId('picker-add')).toHaveText('Add files');
+    await expect(page.getByTestId('picker-add')).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('picker-add').click({ force: true });
+    expect(writes(central)).toEqual([]);
+    await expect(page.getByTestId('media-picker')).toBeVisible();
+  });
+
+  test('picker cards say what they hold: the type and the file name, and no bare uuid key beside a title', async ({ page }) => {
+    central.library.unshift(doc('d-key', 'ចំណងជើងមួយ', '0b1c2d3e-0000-4000-8000-000000000000.mp4', 2), doc('d-nokey', null, '0b1c2d3e-0000-4000-8000-000000000001.mp4', 2));
+    await open(page);
+    await learning(page).getByTestId('media-add').click();
+    await expect(card(page, 'ចំណងជើងមួយ').getByTestId('picker-card-meta')).toHaveText('Video');
+    await expect(card(page, V3).getByTestId('picker-card-meta')).toHaveText('Video · v3.mp4');
+    await expect(card(page, '0b1c2d3e-0000-4000-8000-000000000001.mp4').getByTestId('picker-card-title')).toHaveText('0b1c2d3e-0000-4000-8000-000000000001.mp4');
+  });
+
+  test('Escape in the type select closes only its list; with the list shut it closes the dialog', async ({ page }) => {
+    await open(page);
+    await plan(page).getByTestId('media-add').click();
+    const type = page.getByTestId('picker-type');
+    await type.focus();
+    await type.dispatchEvent('mousedown');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toHaveCount(0);
   });
 
   test('the search is sent as a name search (videos only for Learning), paging asks for the next page, and a selection survives both', async ({ page }) => {
@@ -376,12 +413,38 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await page.getByTestId('picker-upload').locator('input[type="file"]').setInputFiles({ name: 'up.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
     await page.getByTestId('upload-inline-submit').click();
     await expect(page.getByTestId('picker-library')).toBeVisible();
+    // focus is inside the dialog (the library tab), and Escape still closes it
+    await expect(page.getByTestId('picker-tab-library')).toBeFocused();
     await expect(card(page, N1).getByTestId('picker-check')).toBeChecked();
     await expect(page.getByTestId('picker-add')).toHaveText('Add 1 file');
     await page.getByTestId('picker-add').click();
     await expect(notices(page).filter({ hasText: 'Added 1 file.' })).toHaveCount(1);
     expect(writes(central)).toEqual([{ method: 'POST', path: '/lesson/learning/s1', body: { documentid: 'd-up', lessonlearningorder: 3, lessonlearningname: N1, lessonlearningdescription: N1, lessonlearningtype: 'video' } }]);
     await expect(names(learning(page))).toHaveText([V1, V2, N1]);
+  });
+
+  test('while an upload is running the buttons keep focus, the dialog says so and cannot be closed; when it ends focus is in the dialog and Escape closes it', async ({ page }) => {
+    central.uploadAs = doc('d-up', N1, 'up.mp4', 2);
+    central.uploadDelay = 1500;
+    await open(page);
+    await learning(page).getByTestId('media-add').click();
+    await page.getByTestId('picker-tab-upload').click();
+    await page.getByTestId('picker-upload').locator('input[type="file"]').setInputFiles({ name: 'up.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+    const submit = page.getByTestId('upload-inline-submit');
+    await submit.focus();
+    await submit.click();
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await expect(submit).toBeFocused();
+    await expect(page.getByTestId('picker-count')).toHaveText('An upload is in progress. You can close this when it finishes.');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('picker-cancel').click({ force: true });
+    await expect(page.getByTestId('media-picker')).toBeVisible();
+    await expect(page.getByTestId('picker-cancel')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('picker-tab-library')).toBeFocused();
+    await expect(page.getByTestId('picker-count')).toHaveText('1 selected');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toHaveCount(0);
+    await expect(learning(page).getByTestId('media-add')).toBeFocused();
   });
 
   test('a file that is not a video, uploaded while adding to Learning, is not selected, and says so', async ({ page }) => {
@@ -419,9 +482,12 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await expect(first).toHaveAttribute('aria-checked', 'false');
     await expect(first).toBeFocused();
     // a refusal
+    const readsBefore = rereads(central);
     central.answers['PUT /lesson/learning/activate/l1'] = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'lessonlearningid', message: 'The pass mark would be out of reach.' }] } };
     await first.click();
     await expect(notices(page).filter({ hasText: 'The pass mark would be out of reach.' })).toHaveCount(1);
+    // the refusal reads the lesson again
+    await expect.poll(() => rereads(central)).toBeGreaterThan(readsBefore);
     await settled(page);
     expect(await notices(page).filter({ hasText: 'The pass mark would be out of reach.' }).count()).toBe(1);
     await expect(first).toHaveAttribute('aria-checked', 'false');
@@ -469,9 +535,11 @@ test.describe('the workspace: Learning and Teacher plan', () => {
   test('a remove central refuses is shown once and the row stays', async ({ page }) => {
     central.answers['DELETE /lesson/learning/l1'] = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'lessonlearningid', message: 'The last switched-on step cannot be removed.' }] } };
     await open(page);
+    const readsBefore = rereads(central);
     await learning(page).getByTestId('media-remove').first().click();
     await page.getByTestId('media-remove-ok').click();
     await expect(notices(page).filter({ hasText: 'The last switched-on step cannot be removed.' })).toHaveCount(1);
+    await expect.poll(() => rereads(central)).toBeGreaterThan(readsBefore);
     await settled(page);
     expect(await notices(page).count()).toBe(1);
     await expect(page.getByTestId('media-remove-confirm')).toHaveCount(0);

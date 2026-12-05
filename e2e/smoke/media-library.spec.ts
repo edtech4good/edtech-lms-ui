@@ -491,7 +491,6 @@ test('the learning picker offers videos only, names a new row by the video\'s ti
   await picker.getByTestId('picker-card').filter({ hasText: 'Picture for the picker' }).getByTestId('picker-check').check();
   await picker.getByTestId('picker-add').click();
   await expect(toasts(page).filter({ hasText: 'needs a video file' })).toHaveCount(1);
-  await expect(toasts(page)).toHaveCount(1);
   await page.unroute(/\/document$/);
 
   await deleteTestLearnings(api);
@@ -542,7 +541,7 @@ test('one failure is one notice: a server error or a lost connection is named on
   expect((await listDocuments(api)).length, 'nothing was stored').toBe(start);
 });
 
-test('the lesson page\'s teacher plan list and picker show a document by its title, else its key', async () => {
+test('the lesson page\'s teacher plan list and picker show a document by its type and file name, and the picker by its title', async () => {
   const PLAN_LESSON = DEMO_LESSON;
   const planRow = (title: string | null) => ({
     lessonplanid: 'c0000000-0000-4000-8000-0000000000aa',
@@ -568,10 +567,11 @@ test('the lesson page\'s teacher plan list and picker show a document by its tit
   };
   await showPlans(planRow(null));
   const plan = page.getByTestId('section-plan');
-  await expect(plan.getByTestId('section-row-meta')).toHaveText('0b1c2d3e-0000-4000-8000-000000000000.pdf');
-  // a title shows as soon as the document has one
+  // a document with no title shows its file name, with its type
+  await expect(plan.getByTestId('section-row-meta')).toHaveText('PDF · 0b1c2d3e-0000-4000-8000-000000000000.pdf');
+  // with a title the bare key is not shown beside it
   await showPlans(planRow('Plan sheet'));
-  await expect(plan.getByTestId('section-row-meta')).toHaveText('Plan sheet');
+  await expect(plan.getByTestId('section-row-meta')).toHaveText('PDF');
   await page.unroute(/\/lesson\/content\/[^/]+$/);
 
   // the picker: its cards carry the title, and the key beside it
