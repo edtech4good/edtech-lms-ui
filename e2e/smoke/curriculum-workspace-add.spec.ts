@@ -258,6 +258,33 @@ test.describe('the workspace: add and delete', () => {
     await expect(page.getByTestId('add-row')).toHaveCount(0);
   });
 
+  test('focus lands on the new node\'s heading in every add path, even when the tree re-read is slow', async ({ page }) => {
+    // a slow re-read leaves the new key unknown for a while: the selection falls back to the curriculum meanwhile
+    const add = async (open_: () => Promise<void>, name: string, urlRe: RegExp) => {
+      central.treeDelay = 700;
+      await open_();
+      await page.getByTestId('add-name').fill(name);
+      await page.getByTestId('add-name').press('Enter');
+      await expect(page).toHaveURL(urlRe);
+      await expect(page.getByTestId('workspace-title')).toHaveText(name);
+      await expect(page.getByTestId('node-heading')).toBeFocused();
+      central.treeDelay = 0;
+    };
+    await open(page, 'c-school');
+    await add(() => page.getByTestId('add-header').click(), NEW_GRADE, /\?node=grade:new-g/);
+    await page.goto('/curriculum/workspace/c-school?node=grade:g1');
+    await expect(page.getByTestId('workspace-title')).toHaveText(G1);
+    await add(() => page.getByTestId('add-header').click(), NEW_MODULE, /\?node=level:new-m/);
+    await page.goto('/curriculum/workspace/c-school?node=grade:g1');
+    await expect(page.getByTestId('workspace-title')).toHaveText(G1);
+    await add(() => addRow(page, 'grade:g1').click(), 'ម៉ូឌុលទីបី', /\?node=level:new-m/);
+    await page.goto('/curriculum/workspace/c-school');
+    await expect(page.getByTestId('workspace-title')).toHaveText(CUR);
+    await add(() => addRow(page, 'cur:c-school').click(), 'ថ្នាក់ទីបួន', /\?node=grade:new-g/);
+    await open(page, 'c-hidden');
+    await add(() => addRow(page, 'cur:c-hidden').click(), 'ម៉ូឌុលទីបួន', /\?node=level:new-m/);
+  });
+
   test('a grade is added from the curriculum child list header, in the next order', async ({ page }) => {
     await open(page, 'c-school');
     await expect(page.getByTestId('add-header')).toHaveText('+ Add track');

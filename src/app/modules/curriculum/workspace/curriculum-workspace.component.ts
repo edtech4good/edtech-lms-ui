@@ -46,6 +46,9 @@ import {
   tierLabels,
 } from './curriculum-tree-logic';
 
+/** Focus the card of whatever node is selected next. */
+const ANY_NODE = '*';
+
 /** A create answered without the id of the row it made, so the next call cannot be made. */
 class AddAnswerError extends Error {}
 
@@ -83,8 +86,12 @@ export class CurriculumWorkspaceComponent {
   private readonly card = viewChild(CurriculumSettingsCardComponent);
   private readonly nodeCard = viewChild(CurriculumNodeCardComponent);
   private readonly injector = inject(Injector);
-  /** "Open" on a child row was pressed: when the selection arrives, focus goes to that node's card heading. */
-  private focusCardOnSelect = false;
+  /**
+   * Where focus goes once the selection arrives: the key of the node whose card heading takes it, or ANY for whatever is selected
+   * next. A new node is named by key: until the tree has been read again the key is unknown and the selection falls back to the
+   * curriculum, and that passing change must not use the request up.
+   */
+  private focusCardOnSelect: string | null = null;
 
   /** `?node=`: which node is selected; absent means the curriculum. */
   private readonly nodeParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
@@ -217,8 +224,9 @@ export class CurriculumWorkspaceComponent {
         // an Add opened from the middle belongs to the node that was selected then
         const a = this.adding();
         if (a !== null && a.origin !== 'tree' && a.parentKey !== key) this.adding.set(null);
-        if (!this.focusCardOnSelect) return;
-        this.focusCardOnSelect = false;
+        const want = this.focusCardOnSelect;
+        if (want === null || (want !== ANY_NODE && want !== key)) return;
+        this.focusCardOnSelect = null;
         afterNextRender(() => (this.onNode() ? this.nodeCard()?.focusHeading() : this.card()?.focusCard()), { injector: this.injector });
       });
     });
@@ -249,7 +257,7 @@ export class CurriculumWorkspaceComponent {
     this.curriculum.set(null);
     this.overview.set(null);
     this.crumbs.clear(this);
-    this.focusCardOnSelect = false;
+    this.focusCardOnSelect = null;
     this.adding.set(null);
     // a grade made by a failed try belongs to the curriculum it was made in
     this.madeGradeId = null;
@@ -328,7 +336,7 @@ export class CurriculumWorkspaceComponent {
   /** What "Open" on a child row links to by query: a grade or module is selected in place. */
   /** Called by a child row's Open link that selects a node. */
   openedFromList(): void {
-    this.focusCardOnSelect = true;
+    this.focusCardOnSelect = ANY_NODE;
   }
   selectParam(node: TreeNode): { [NODE_PARAM]: string } {
     return { [NODE_PARAM]: node.key };
@@ -416,7 +424,7 @@ export class CurriculumWorkspaceComponent {
       return;
     }
     if (id !== null) {
-      this.focusCardOnSelect = true;
+      this.focusCardOnSelect = `${plan.tier}:${id}`;
       void this.router.navigate([], { relativeTo: this.route, queryParams: { [NODE_PARAM]: `${plan.tier}:${id}` }, queryParamsHandling: 'merge' });
     }
     this.refresh();
@@ -456,13 +464,13 @@ export class CurriculumWorkspaceComponent {
   onDeleted(parentKey: string): void {
     const r = this.root();
     if (r === null) return;
-    this.focusCardOnSelect = true;
+    this.focusCardOnSelect = parentKey;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { [NODE_PARAM]: paramFor(r, parentKey) }, queryParamsHandling: 'merge' });
     this.refresh();
   }
 
   /** A link in the blocked-delete dialog: a grade or module is selected with focus on its card; a lesson opens its own screen. */
   onBlockerChosen(node: TreeNode): void {
-    if (isSelectable(node)) this.focusCardOnSelect = true;
+    if (isSelectable(node)) this.focusCardOnSelect = ANY_NODE;
   }
 }
