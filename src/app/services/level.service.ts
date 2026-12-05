@@ -47,6 +47,11 @@ export class LevelService {
     );
   }
 
+  /** Changes only the fields named (PATCH). A refusal is the interceptor's one notice, so the caller adds none. */
+  patch(levelid: string, body: Record<string, unknown>) {
+    return this.http.patch(`${this.coreService.CORE_API()}level/${levelid}`, body, this.coreService.jsonhttpOptions);
+  }
+
   update(level: any) {
     return this.http.put(
       `${this.coreService.CORE_API()}level/${level.levelid}`, {

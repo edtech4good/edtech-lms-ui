@@ -7,7 +7,22 @@
     @let top = root()!;
     <div class="workspace" data-testid="workspace">
       <div class="main-col">
+        @let sel = selected()!;
         <header class="head">
+          @if (onNode()) {
+            <div class="head-tile" [class.round]="sel.tier === 'grade'" aria-hidden="true" data-testid="node-tile">{{ nodeTile() }}</div>
+            <div class="head-text">
+              <h1 data-testid="workspace-title">{{ sel.name }}</h1>
+              <div class="head-state" data-testid="node-state">
+                <span>{{ nodeStateWords() }}</span>
+                @if (sel.off) {
+                  <span class="hidden-note" data-testid="node-hidden"><app-ws-icon name="hidden" [size]="14" />Hidden from learners</span>
+                } @else {
+                  <span>Visible to learners</span>
+                }
+              </div>
+            </div>
+          } @else {
           <div class="head-tile" aria-hidden="true">{{ tile() }}</div>
           <div class="head-text">
             <h1 data-testid="workspace-title">{{ cur.curriculumname }}</h1>
@@ -27,6 +42,7 @@
               <app-owned-by [id]="cur.organisationid" />
             </div>
           </div>
+          }
           <div class="publish" *ngxPermissionsOnly="['publish_curriculum']">
             <button
               type="button"
@@ -45,6 +61,38 @@
           </div>
         </header>
 
+        @if (onNode()) {
+          <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" />
+          <section class="card" aria-labelledby="children-h" data-testid="node-children">
+            <h2 id="children-h">
+              {{ kidsHeading() }} <span class="count">· {{ kids().length }}</span>
+            </h2>
+            @if (kids().length === 0) {
+              <p class="description" data-testid="children-empty">Nothing here yet.</p>
+            } @else {
+              <ul class="children">
+                @for (child of kids(); track child.key) {
+                  <li class="child" [attr.data-key]="child.key" data-testid="child-row">
+                    <span class="child-tile" [class.round]="child.tier === 'grade'" aria-hidden="true">{{ tileOf(child) }}</span>
+                    <div class="child-text">
+                      <span class="child-name" data-testid="child-name">{{ nameOf(child) }}</span>
+                      <span class="child-meta" data-testid="child-count">{{ metaOf(child) }}</span>
+                    </div>
+                    @if (child.off) {
+                      <app-ws-icon name="hidden" [size]="16" label="Hidden from learners" />
+                    }
+                    <span class="child-state" [class]="'st-' + child.state" data-testid="child-state">{{ wordsOf(child) }}</span>
+                    @if (selectable(child)) {
+                      <a class="btn small" [routerLink]="[]" [queryParams]="selectParam(child)" [attr.aria-label]="'Open ' + nameOf(child)" data-testid="child-open" (click)="openedFromList()">Open</a>
+                    } @else {
+                      <a class="btn small" [routerLink]="routeOf(child)" [attr.aria-label]="'Open ' + nameOf(child)" data-testid="child-open">Open</a>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        } @else {
         <app-curriculum-settings-card [curriculumid]="cur.curriculumid" (saved)="refresh()" />
 
         @if (empty()) {
@@ -73,15 +121,16 @@
                     <span class="child-meta" data-testid="child-count">{{ summaryOf(child) }}</span>
                   </div>
                   <span class="child-state" [class]="'st-' + child.state" data-testid="child-state">{{ wordsOf(child) }}</span>
-                  <a class="btn small" [routerLink]="routeOf(child)" [attr.aria-label]="'Open ' + child.name" data-testid="child-open">Open</a>
+                  <a class="btn small" [routerLink]="[]" [queryParams]="selectParam(child)" [attr.aria-label]="'Open ' + child.name" data-testid="child-open" (click)="openedFromList()">Open</a>
                 </li>
               }
             </ul>
           }
         </section>
         }
+        }
       </div>
-      <app-curriculum-tree [root]="top" [labels]="labels()" [selectedKey]="top.key" (activate)="openNode($event)" />
+      <app-curriculum-tree [root]="top" [labels]="labels()" [selectedKey]="selectedKey()" (activate)="openNode($event)" />
     </div>
     <app-publish-drawer (published)="onPublished()" (missing)="onMissing()" />
   }

@@ -5,7 +5,6 @@ import {
   TreeNode,
   TierLabels,
   ViewRow,
-  activationRoute,
   allExpandable,
   collapseAll,
   initialsOf,
@@ -57,9 +56,9 @@ export class CurriculumTreeComponent {
 
   readonly root = input.required<TreeNode>();
   readonly labels = input.required<TierLabels>();
-  /** The node that is selected (the curriculum, in this slice). */
+  /** The node that is selected. */
   readonly selectedKey = input.required<string>();
-  /** A node other than the selected one was activated: the page opens its old edit screen. */
+  /** A node was activated (click or Enter): the page selects it, or opens its own screen for a lesson or quiz row. */
   readonly activate = output<TreeNode>();
 
   readonly open = signal(readPanelOpen());
@@ -143,6 +142,6 @@ export class CurriculumTreeComponent {
   }
 
   private activateNode(node: TreeNode): void {
-    if (activationRoute(node) !== null) this.activate.emit(node);
+    this.activate.emit(node);
   }
 }

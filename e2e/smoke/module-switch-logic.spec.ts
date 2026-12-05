@@ -10,7 +10,7 @@ import {
   switchLabel,
   wouldBeWorthZero,
   zeroPointsReason,
-} from '../../src/app/modules/level/level-index/module-switch';
+} from '../../src/app/shared/curriculum/module-switch';
 
 /**
  * The words and the numbers of the module switch on the Level list (module-switch.ts), in Node. The confirmation says what the

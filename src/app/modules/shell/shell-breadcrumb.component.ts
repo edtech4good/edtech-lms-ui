@@ -8,6 +8,8 @@ export interface Crumb {
   label: string;
   /** Absent on the group (it has no page of its own) and on the last crumb. */
   link?: string;
+  /** Query parameters of the link (the workspace's `?node=`). */
+  queryParams?: Record<string, string>;
 }
 
 /**
