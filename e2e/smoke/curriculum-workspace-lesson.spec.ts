@@ -380,7 +380,7 @@ test.describe('the workspace: a lesson', () => {
   });
 
   test('a switch central refuses (400) is its reason, shown once, and the state is unchanged', async ({ page }) => {
-    central.switchAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: 'x', fields: [{ field: 'lessonid', message: 'The track would be worth 0 points.' }] } };
+    central.switchAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'lessonid', message: 'The track would be worth 0 points.' }] } };
     await open(page, '?node=lesson:s1');
     await page.getByTestId('lesson-switch').click();
     await page.getByTestId('lesson-confirm-ok').click();
@@ -443,7 +443,7 @@ test.describe('the workspace: a lesson', () => {
   });
 
   test('a delete central refuses is its reason, shown once, and the lesson stays', async ({ page }) => {
-    central.deleteAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: 'x', fields: [{ field: 'lessonid', message: 'The track would be worth 0 points.' }] } };
+    central.deleteAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'lessonid', message: 'The track would be worth 0 points.' }] } };
     await open(page, '?node=lesson:s1');
     await page.getByTestId('lesson-delete').click();
     await page.getByTestId('delete-ok').click();
@@ -469,10 +469,14 @@ test.describe('the workspace: a lesson', () => {
     await expect(page.getByTestId('section-quiz').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/quiz/s1');
     await expect(page.getByTestId('section-plan').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/teacher-plan/s1');
     await expect(page.getByTestId('section-edit')).toHaveText(Array(4).fill('Edit in the old screen'));
-    await expect(practice.getByTestId('section-row-edit')).toHaveAttribute('href', '/lesson/practice/question/s1-p1');
+    await expect(practice.getByTestId('section-row-edit').first()).toHaveAttribute('href', '/lesson/practice/question/s1-p1');
     await expect(practice.getByTestId('section-row-edit').nth(1)).toHaveAttribute('href', '/lesson/practice/question/s1-p2');
     await expect(page.getByTestId('section-quiz').getByTestId('section-row-edit')).toHaveAttribute('href', '/lesson/quiz/question/s1-z1');
-    await shot(page, '3b-lesson-sections');
+    if (SHOTS) {
+      await page.getByTestId('section-quiz').scrollIntoViewIfNeeded();
+      await page.getByTestId('section-plan').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/3b-lesson-sections.png` });
+    }
   });
 
   test('the sections overview follows the selected lesson', async ({ page }) => {
