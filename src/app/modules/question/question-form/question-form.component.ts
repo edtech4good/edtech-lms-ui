@@ -1,14 +1,18 @@
 import { CommonModule } from '@angular/common';
 import {
   AfterViewInit,
+  ChangeDetectorRef,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  DestroyRef,
   EventEmitter,
   Input,
+  NgZone,
   OnInit,
   Output,
   ViewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, UntypedFormBuilder, UntypedFormGroup, Validators } from '@angular/forms';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { BehaviorSubject, Observable } from 'rxjs';
@@ -118,8 +122,17 @@ export class QuestionFormComponent implements OnInit, AfterViewInit {
     private ut: UtilService,
     private documentService: DocumentService,
     private dts: QuestionTagService,
-    private permissions: NgxPermissionsService
-  ) {}
+    private permissions: NgxPermissionsService,
+    private cdr: ChangeDetectorRef,
+    zone: NgZone,
+    destroyRef: DestroyRef
+  ) {
+    // Inside a dialog whose own change detection waits for its signals, an answer that arrives later (the types, the tags, a file
+    // search, a heading search) would not be drawn: the form checks itself after each turn of the zone, then.
+    zone.onMicrotaskEmpty.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
+      if (this.embedded && this.viewReady) this.cdr.detectChanges();
+    });
+  }
 
   async ngOnInit() {
     this.dataloading = this.isCreate;

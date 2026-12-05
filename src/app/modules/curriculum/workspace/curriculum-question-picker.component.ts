@@ -1,13 +1,22 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import { IPaging } from 'src/app/models/IPaging';
 import { QuestionTagService } from 'src/app/services/question-tag.service';
+import { Question } from 'src/app/models/question.model';
+import { QuestionFormComponent } from '../../question/question-form/question-form.component';
 import { QuestionService } from '../../question/services/question.service';
+import { UPLOAD_RUNNING } from './curriculum-media-logic';
 import {
   ALREADY_ADDED,
   BANK_FAILED,
+  BANK_TAB,
+  PickerTab,
+  WRITE_SUBMIT,
+  WRITE_TAB,
+  startTabOf,
+  tabsOf,
   BANK_PAGE_SIZE,
   BankQuestion,
   QuestionKind,
@@ -37,13 +46,28 @@ import {
 @Component({
   selector: 'app-curriculum-question-picker',
   standalone: true,
-  imports: [A11yModule],
+  imports: [A11yModule, QuestionFormComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="scrim" (mousedown)="onScrim($event)" data-testid="qpicker-scrim">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="qpicker-title" aria-describedby="qpicker-sub" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown)="onKey($event)" data-testid="question-picker">
+      <div class="dialog" [class.wide]="tab() === 'write'" role="dialog" aria-modal="true" aria-labelledby="qpicker-title" aria-describedby="qpicker-sub" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown)="onKey($event)" data-testid="question-picker">
         <h2 id="qpicker-title" data-testid="qpicker-title">{{ title() }}</h2>
         <p id="qpicker-sub" class="sub" data-testid="qpicker-sub">{{ subtitle() }}</p>
+        @if (tabs().length > 1) {
+          <div class="tabs" role="tablist" aria-label="How to add a question">
+            @for (t of tabs(); track t) {
+              <button type="button" role="tab" [id]="'qpicker-tab-' + t" class="tab" [attr.aria-selected]="tab() === t" [attr.tabindex]="tab() === t ? 0 : -1" [attr.aria-controls]="'qpicker-panel-' + t" [attr.aria-disabled]="locked() ? 'true' : null" (click)="selectTab(t)" (keydown)="onTabKey($event)" [attr.data-testid]="'qpicker-tab-' + t">{{ t === 'bank' ? bankTab : writeTab }}</button>
+            }
+          </div>
+        }
+        @if (tab() === 'write') {
+          <div class="panel" role="tabpanel" id="qpicker-panel-write" aria-labelledby="qpicker-tab-write" data-testid="qpicker-write">
+            @if (uploading()) {
+              <p class="note-line" role="status" data-testid="qpicker-upload-note">{{ uploadRunning }}</p>
+            }
+            <app-question-form mode="create" [embedded]="true" [busy]="busy()" [submitLabel]="writeSubmit" (submitted)="onWritten($event)" (cancelled)="close()" (uploading)="uploading.set($event)"></app-question-form>
+          </div>
+        } @else {
         <div class="filters">
           <label class="field">
             <span class="lbl">Search by identifier</span>
@@ -104,6 +128,7 @@ import {
           <button type="button" class="btn" [attr.aria-disabled]="busy() ? 'true' : null" (click)="close()" data-testid="qpicker-cancel">Cancel</button>
           <button type="button" class="btn primary" [attr.aria-disabled]="selected().length === 0 || busy() ? 'true' : null" (click)="confirm()" data-testid="qpicker-add">{{ busy() ? 'Adding…' : addText() }}</button>
         </div>
+        }
       </div>
     </div>
   `,
@@ -112,6 +137,13 @@ import {
       :host { font-family: var(--font-body); color: var(--color-ink); }
       .scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(30, 41, 59, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
       .dialog { width: 720px; max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(9, 16, 29, 0.24); padding: 24px 28px; display: flex; flex-direction: column; gap: 12px; }
+      .dialog.wide { width: 1100px; }
+      .tabs { display: flex; gap: 6px; border-bottom: 1.5px solid var(--color-edge); }
+      .tab { border: none; background: none; padding: 8px 14px; font: 600 14px/1.6 var(--font-body); color: var(--color-text-2-dark); cursor: pointer; border-radius: 10px 10px 0 0; }
+      .tab[aria-selected='true'] { color: var(--color-ink); box-shadow: inset 0 -3px 0 var(--color-action); }
+      .tab[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+      .tab:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
+      .note-line { margin: 0 0 8px; font: 500 13px/1.7 var(--font-body); color: var(--color-text-2-dark); }
       h2 { margin: 0; font: 700 20px/1.7 var(--font-body); }
       .sub { margin: -6px 0 0; font: 400 13px/1.7 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
       .btn:focus-visible, .input:focus-visible, .check:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
@@ -141,7 +173,7 @@ import {
     `,
   ],
 })
-export class CurriculumQuestionPickerComponent {
+export class CurriculumQuestionPickerComponent implements OnInit {
   private readonly questions = inject(QuestionService);
   private readonly tagService = inject(QuestionTagService);
   private readonly destroyRef = inject(DestroyRef);
@@ -154,8 +186,30 @@ export class CurriculumQuestionPickerComponent {
   readonly busy = input(false);
   /** Only this organisation's questions are listed (null: no narrowing). */
   readonly organisationId = input<string | null>(null);
+  /** The tab to open on, when the person's rights allow it. */
+  readonly startTab = input<PickerTab>('bank');
+  /** May read the bank (the first tab). */
+  readonly canBank = input(true);
+  /** May write a question into the bank (the second tab). */
+  readonly canWrite = input(false);
   readonly closed = output<void>();
   readonly confirmed = output<BankQuestion[]>();
+  /** The question form's finished question: the page creates it, adds it, and says how it went. */
+  readonly written = output<Question>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly form = viewChild(QuestionFormComponent);
+
+  readonly bankTab = BANK_TAB;
+  readonly writeTab = WRITE_TAB;
+  readonly writeSubmit = WRITE_SUBMIT;
+  readonly uploadRunning = UPLOAD_RUNNING;
+  readonly tabs = computed(() => tabsOf(this.canBank(), this.canWrite()));
+  readonly tab = signal<PickerTab>('bank');
+  /** An upload started from the form is running: the dialog cannot be closed until it ends (its note says so). */
+  readonly uploading = signal(false);
+  readonly locked = computed(() => this.busy() || this.uploading());
+  /** Escape was pressed inside an open select: it closes the list, not the dialog. */
+  private escapeInSelect = false;
 
   readonly title = computed(() => pickerTitle(this.kind()));
   readonly subtitle = computed(() => pickerSubtitle(this.lessonName(), this.kind()));
@@ -190,6 +244,17 @@ export class CurriculumQuestionPickerComponent {
   private readonly typed = new Subject<string>();
 
   constructor() {
+    // an Escape that closes a select's list is not the dialog's: noted on the way down, before the select has closed itself
+    this.host.nativeElement.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape') return;
+        this.escapeInSelect = e.target instanceof Element && e.target.closest('.ant-select-open') !== null;
+        // the note lasts for this key press only (the select may stop the event before the dialog hears it)
+        setTimeout(() => (this.escapeInSelect = false), 0);
+      },
+      true,
+    );
     this.requests
       .pipe(
         switchMap(() => {
@@ -229,7 +294,12 @@ export class CurriculumQuestionPickerComponent {
         const list = (res as { data?: { data?: Array<{ questiontagname?: string }> } } | null)?.data?.data;
         if (Array.isArray(list)) this.tags.set(list.map((t) => (t.questiontagname ?? '').trim()).filter((t) => t !== ''));
       });
-    queueMicrotask(() => this.requests.next());
+  }
+
+  /** The first tab shown is the one asked for (when the rights allow it); the bank is read only when it can be shown. */
+  ngOnInit(): void {
+    this.tab.set(startTabOf(this.startTab(), this.tabs()));
+    if (this.canBank()) this.requests.next();
   }
 
   tile = (q: BankQuestion): string => tileOf(q.templatetypeid);
@@ -271,7 +341,7 @@ export class CurriculumQuestionPickerComponent {
   }
 
   close(): void {
-    if (!this.busy()) this.closed.emit();
+    if (!this.locked()) this.closed.emit();
   }
   confirm(): void {
     if (this.busy()) return;
@@ -288,6 +358,10 @@ export class CurriculumQuestionPickerComponent {
   }
   onKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
+      if (this.escapeInSelect) {
+        this.escapeInSelect = false;
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       this.close();
@@ -302,4 +376,34 @@ export class CurriculumQuestionPickerComponent {
     }
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') this.typeOpen = true;
   }
+  selectTab(t: PickerTab): void {
+    if (this.locked() || this.tab() === t) return;
+    this.tab.set(t);
+  }
+  onTabKey(e: KeyboardEvent): void {
+    const tabs = this.tabs();
+    if (tabs.length < 2 || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    if (this.locked()) return;
+    const next = tabs[(tabs.indexOf(this.tab()) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    this.tab.set(next);
+    queueMicrotask(() => document.getElementById(`qpicker-tab-${next}`)?.focus());
+  }
+  onWritten(question: Question): void {
+    if (!this.busy()) this.written.emit(question);
+  }
+  /** Central refused the identifier: say so against the field and keep the form as typed. */
+  showIdentifierError(message: string): void {
+    this.form()?.setIdentifierError(message);
+  }
+  /** The question was made but not added: go to the bank, searching for it, so it can be added from there. */
+  switchToBank(search: string): void {
+    if (!this.tabs().includes('bank')) return;
+    this.tab.set('bank');
+    this.search.set(search);
+    this.pageIndex.set(1);
+    this.requests.next();
+    queueMicrotask(() => document.getElementById('qpicker-tab-bank')?.focus());
+  }
+
 }
