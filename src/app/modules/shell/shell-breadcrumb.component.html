@@ -3,7 +3,7 @@
     @for (crumb of crumbs(); track $index; let last = $last) {
       <li [class.last]="last">
         @if (crumb.link) {
-          <a [routerLink]="crumb.link">{{ crumb.label }}</a>
+          <a [routerLink]="crumb.link" [queryParams]="crumb.queryParams">{{ crumb.label }}</a>
         } @else {
           <span>{{ crumb.label }}</span>
         }

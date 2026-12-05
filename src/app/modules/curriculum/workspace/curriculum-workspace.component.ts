@@ -1,6 +1,6 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgxPermissionsModule } from 'ngx-permissions';
 import { Subscription } from 'rxjs';
@@ -12,7 +12,10 @@ import { PublicationOverview } from 'src/app/shared/publication/publication.mode
 import { PublicationPillComponent } from 'src/app/shared/publication/publication-pill.component';
 import { pillDate, pillOf } from 'src/app/shared/publication/publication.model';
 import { ShellCrumbOverrideService } from '../../shell/shell-crumb-override.service';
+import { CurriculumNodeCardComponent } from './curriculum-node-card.component';
+import { NODE_PARAM, breadcrumbFor, isSelectable, paramFor, findNode, resolveSelection } from './curriculum-node-logic';
 import { CurriculumSettingsCardComponent } from './curriculum-settings-card.component';
+import { WorkspaceIconComponent } from './workspace-icon.component';
 import {
   PUBLISH_BLOCKED_REASON,
   changesWaiting,
@@ -31,6 +34,7 @@ import {
   buildTree,
   childSummary,
   initialsOf,
+  nodeMeta,
   nodeName,
   stateWords,
   tierLabels,
@@ -48,7 +52,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, WorkspaceIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -61,6 +65,15 @@ export class CurriculumWorkspaceComponent {
 
   private readonly drawer = viewChild(PublishDrawerComponent);
   private readonly card = viewChild(CurriculumSettingsCardComponent);
+  private readonly nodeCard = viewChild(CurriculumNodeCardComponent);
+  private readonly injector = inject(Injector);
+  /** "Open" on a child row was pressed: when the selection arrives, focus goes to that node's card heading. */
+  private focusCardOnSelect = false;
+
+  /** `?node=`: which node is selected; absent means the curriculum. */
+  private readonly nodeParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  /** The tree is being read again after a save or a switch: the node card stays read-only until it has answered. */
+  readonly refreshing = signal(false);
 
   readonly state = signal<'loading' | 'ready' | 'notfound' | 'failed'>('loading');
   /** What a publish now would do; null until read, and when it could not be (the count is then left out). */
@@ -74,6 +87,33 @@ export class CurriculumWorkspaceComponent {
   readonly root = computed<TreeNode | null>(() => {
     const c = this.curriculum();
     return c === null ? null : buildTree(c);
+  });
+  /** The selected node's key: an unknown or deleted `?node=` selects the curriculum. */
+  readonly selectedKey = computed(() => {
+    const r = this.root();
+    return r === null ? '' : resolveSelection(r, this.nodeParam().get(NODE_PARAM));
+  });
+  readonly selected = computed<TreeNode | null>(() => {
+    const r = this.root();
+    return r === null ? null : findNode(r, this.selectedKey());
+  });
+  /** A grade or module is selected (not the curriculum). */
+  readonly onNode = computed(() => {
+    const n = this.selected();
+    return n !== null && n.tier !== 'curriculum';
+  });
+  readonly nodeTile = computed(() => {
+    const n = this.selected();
+    return n === null ? '' : n.tier === 'curriculum' ? initialsOf(n.name) : String(n.position);
+  });
+  readonly nodeStateWords = computed(() => stateWords(this.selected()?.state ?? 'never'));
+  /** What the selected node holds: a grade's modules, a module's lessons then its quiz row. */
+  readonly kids = computed(() => this.selected()?.children ?? []);
+  readonly kidsHeading = computed(() => {
+    const n = this.selected();
+    const labels = this.labels();
+    if (n === null || n.tier === 'curriculum') return this.childrenHeading();
+    return n.tier === 'grade' ? labels.level.other : labels.lesson.other;
   });
   readonly tile = computed(() => initialsOf(this.curriculum()?.curriculumname ?? ''));
   readonly pill = computed(() => {
@@ -123,6 +163,28 @@ export class CurriculumWorkspaceComponent {
       this.read?.unsubscribe();
       this.crumbs.clear(this);
     });
+    effect(() => {
+      this.selectedKey();
+      untracked(() => {
+        if (!this.focusCardOnSelect) return;
+        this.focusCardOnSelect = false;
+        afterNextRender(() => this.nodeCard()?.focusHeading(), { injector: this.injector });
+      });
+    });
+    effect(() => {
+      const c = this.curriculum();
+      const r = this.root();
+      const key = this.selectedKey();
+      if (c === null || r === null) return;
+      this.crumbs.set(
+        this,
+        breadcrumbFor(r, key).map((crumb) => {
+          if (crumb.list) return { label: crumb.label, link: '/curriculum/index' };
+          if (crumb.node === undefined) return { label: crumb.label };
+          return { label: crumb.label, link: `/curriculum/workspace/${c.curriculumid}`, ...(crumb.node ? { queryParams: { [NODE_PARAM]: crumb.node } } : {}) };
+        }),
+      );
+    });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => this.load(params.get('curriculumid') ?? ''));
   }
 
@@ -138,6 +200,7 @@ export class CurriculumWorkspaceComponent {
 
   /** Reads the tree and the overview again without leaving the page (after a save or a publish). */
   refresh(): void {
+    this.refreshing.set(true);
     this.read?.unsubscribe();
     this.readTree(this.current, true);
   }
@@ -146,21 +209,18 @@ export class CurriculumWorkspaceComponent {
     this.read = this.service.curriculumtree(id, new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true)).subscribe({
       next: (res: unknown) => {
         const list = (res as { data?: ApiCurriculum[] } | null)?.data;
+        this.refreshing.set(false);
         const found = Array.isArray(list) ? list.find((c) => c.curriculumid === id) : undefined;
         if (!found) {
           this.state.set('notfound');
           return;
         }
         this.curriculum.set(found);
-        this.crumbs.set(this, [
-          { label: 'Content' },
-          { label: 'Curricula', link: '/curriculum/index' },
-          { label: found.curriculumname },
-        ]);
         this.state.set('ready');
         this.readOverview(id);
       },
       error: (error: HttpErrorResponse) => {
+        this.refreshing.set(false);
         if (silent) return;
         this.state.set(error.status === 400 || error.status === 404 ? 'notfound' : 'failed');
       },
@@ -195,9 +255,33 @@ export class CurriculumWorkspaceComponent {
 
   readonly errorText = computed(() => (this.state() === 'notfound' ? NOT_FOUND_TEXT : LOAD_FAILED_TEXT));
 
+  /** The curriculum, a grade or a module is selected; a lesson or a quiz row opens its own screen. */
   openNode(node: TreeNode): void {
+    const r = this.root();
+    if (r !== null && isSelectable(node)) {
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { [NODE_PARAM]: paramFor(r, node.key) }, queryParamsHandling: 'merge' });
+      return;
+    }
     const target = activationRoute(node);
     if (target) void this.router.navigate(target);
+  }
+
+  /** What "Open" on a child row links to by query: a grade or module is selected in place. */
+  /** Called by a child row's Open link that selects a node. */
+  openedFromList(): void {
+    this.focusCardOnSelect = true;
+  }
+  selectParam(node: TreeNode): { [NODE_PARAM]: string } {
+    return { [NODE_PARAM]: node.key };
+  }
+  selectable(node: TreeNode): boolean {
+    return isSelectable(node);
+  }
+  metaOf(node: TreeNode): string {
+    return this.summaryOf(node) || nodeMeta(node);
+  }
+  tileOf(node: TreeNode): string {
+    return node.tier === 'quiz' ? 'Q' : String(node.position);
   }
 
   routeOf(node: TreeNode): string[] {

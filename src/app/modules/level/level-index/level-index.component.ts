@@ -7,7 +7,7 @@ import { IFilter, IPaging } from 'src/app/models/IPaging';
 import { LevelService } from 'src/app/services/level.service';
 import { organisationOf, withOrganisationFilter } from 'src/app/shared/owner/owner-view';
 import { OwnerViewService } from 'src/app/shared/owner/owner-view.service';
-import { ModuleRow, SwitchDirection, confirmText, directionOf, failureText, successText, switchLabel, wouldBeWorthZero, zeroPointsReason } from './module-switch';
+import { ModuleRow, SwitchDirection, confirmText, directionOf, failureText, successText, switchLabel, wouldBeWorthZero, zeroPointsReason } from 'src/app/shared/curriculum/module-switch';
 
 @Component({
     selector: 'app-level-index',
