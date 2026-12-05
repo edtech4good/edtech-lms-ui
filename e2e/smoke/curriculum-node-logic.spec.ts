@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  NodePoints,
   NodeValues,
   breadcrumbFor,
   changedNodeFields,
@@ -112,7 +113,7 @@ test.describe('what a save sends', () => {
 
 test.describe('the checks before a save', () => {
   const base = (over: Partial<NodeValues> = {}): NodeValues => ({ name: 'ម៉ូឌុលមួយ', description: '', quiz: '200', pass: '600', ...over });
-  const stored = { points: 1200, quizPoints: 200, activeQuestions: 2 };
+  const stored: NodePoints = { points: 1200, quizPoints: 200, activeQuestions: 2 };
   const check = (tier: 'grade' | 'level', over: Partial<NodeValues>, s = stored) => validateNode(tier, base(), base(over), s, tier === 'level' ? 'Module' : 'Track');
   test('the pass mark may equal the points but not exceed them', () => {
     expect(passMarkError(1200, 1200, 'Module')).toBeNull();
