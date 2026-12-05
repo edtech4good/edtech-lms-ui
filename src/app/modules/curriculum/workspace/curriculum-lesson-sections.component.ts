@@ -22,7 +22,9 @@ import { WorkspaceIconComponent } from './workspace-icon.component';
             <h2 [id]="'sec-h-' + section.key" data-testid="section-title">{{ section.title }} <span class="count" data-testid="section-count">· {{ section.count }}</span></h2>
             <span class="subline" data-testid="section-subline">{{ section.subline }}</span>
           </div>
-          <a class="btn small" [routerLink]="section.editRoute" [attr.aria-label]="editLabel + ': ' + section.title" data-testid="section-edit">{{ editLabel }}</a>
+          @if (section.editRoute; as route) {
+          <a class="btn small" [routerLink]="route" [attr.aria-label]="editLabel + ': ' + section.title" data-testid="section-edit">{{ editLabel }}</a>
+          }
         </div>
         @if (section.rows.length === 0) {
           <p class="empty" data-testid="section-empty">Nothing here yet.</p>

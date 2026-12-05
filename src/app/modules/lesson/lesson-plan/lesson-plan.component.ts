@@ -240,11 +240,7 @@ export class LessonPlanComponent implements OnInit {
     let old = this.data[index];
     let newdata = this.data[index - 1];
     await this.lessonlearningService
-      .reorderlearning(old.lessonlearningid, newdata.lessonlearningorder)
-      .pipe(first())
-      .toPromise();
-    await this.lessonlearningService
-      .reorderlearning(newdata.lessonlearningid, old.lessonlearningorder)
+      .reorder(this.route.snapshot.paramMap.get('lessonid') ?? '', this.data.map((d: any, i: number) => (i === index ? newdata : i === index - 1 ? old : d).lessonplanid))
       .pipe(first())
       .toPromise();
     await this.loadDataFromServer();
@@ -252,7 +248,7 @@ export class LessonPlanComponent implements OnInit {
 
   activatedocument = async (lessonlearningdocumentid: string) => {
     await this.lessonlearningService
-      .activatelearning(lessonlearningdocumentid)
+      .activateplan(lessonlearningdocumentid)
       .pipe(first())
       .toPromise();
     this.notification.create(
@@ -265,7 +261,7 @@ export class LessonPlanComponent implements OnInit {
 
   deactivatedocument = async (lessonlearningdocumentid: string) => {
     await this.lessonlearningService
-      .deactivatelearning(lessonlearningdocumentid)
+      .deactivateplan(lessonlearningdocumentid)
       .pipe(first())
       .toPromise();
     this.notification.create(
