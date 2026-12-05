@@ -156,22 +156,22 @@ test('a child page keeps its parent active and shows the breadcrumb', async () =
   await expect(nav.locator('[aria-current="page"]')).toHaveText('Curricula');
   await expect(nav.getByRole('link', { name: 'Lessons', exact: true })).toHaveCount(0);
 
-  // The demo seed has curricula with lessons: open the first curriculum, a lesson in its tree, then its Quiz in the old screen.
+  // The demo seed has curricula with lessons: open the first curriculum, then a lesson in its tree; its Quiz is edited in the page.
   await page.getByRole('link', { name: /^Open/ }).first().click();
   await expect(page).toHaveURL(/\/curriculum\/workspace\//);
   const lessonRow = page.locator('[data-testid="tree-row"][data-tier="lesson"]').first();
   await expect(lessonRow).toBeVisible();
   await lessonRow.click();
-  await page.getByTestId('section-quiz').getByTestId('section-edit').click();
-  await expect(page).toHaveURL(/\/lesson\/quiz\//);
+  await expect(page.getByTestId('section-quiz')).toBeVisible();
 
   // Still Curricula, and the only current item.
   await expect(nav.locator('[aria-current="page"]')).toHaveText('Curricula');
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 
-  // Content > Curricula > Quiz; the middle crumb links back to the curriculum list.
-  await expect(crumbs).toHaveText(['Content', 'Curricula', 'Quiz']);
-  await expect(page.locator('nav[aria-label="Breadcrumb"] a')).toHaveAttribute('href', '/curriculum/index');
+  // Content > Curricula > the curriculum and down to the lesson; the Curricula crumb links back to the curriculum list.
+  await expect(crumbs.nth(0)).toHaveText('Content');
+  await expect(crumbs.nth(1)).toHaveText('Curricula');
+  await expect(page.locator('nav[aria-label="Breadcrumb"] a').first()).toHaveAttribute('href', '/curriculum/index');
 });
 
 test('the collapsed rail persists across a reload', async () => {

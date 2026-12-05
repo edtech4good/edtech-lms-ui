@@ -4,7 +4,7 @@ import { API_URL } from '../fixtures/env';
 
 /**
  * The Curricula workspace, slice 3b: selecting a lesson, its card (title, description, visibility, the points card,
- * translations, delete), the read-only overview of its four sections, and the retired lesson list, create and edit addresses.
+ * translations, delete), its four sections, and the retired lesson list, create and edit addresses.
  * Every answer is a mocked route and the session is a token written into session storage: no API, no sign-in, no database.
  * Names are invented, in Khmer.
  */
@@ -24,6 +24,7 @@ const L2 = 'មេរៀនទីពីរ';
 const L3 = 'មេរៀនទីបី';
 const L4 = 'មេរៀនម៉ូឌុលពីរ';
 
+const qlink = (id: string, questionid: string, identifier: string, text: string) => ({ id, questionid, status: true, order: 1, questionidentifier: identifier, questiontext: text, templatetypeid: 1, questionstatus: true, isdeleted: false });
 const lessonRow = (id: string, name: string, order: number, extra: Record<string, unknown> = {}) => ({ lessonid: id, lessonname: name, lessonorder: order, lessonstatus: true, isdeleted: false, state: 'never', ...extra });
 const levelRow = (id: string, name: string, order: number, lessons: unknown[]) => ({
   levelid: id,
@@ -138,10 +139,10 @@ class Central {
             quizzes_points: 50,
             learnings: [{ lessonlearningid: `${hit.lessonid}-ln1`, lessonlearningname: 'វីដេអូណែនាំ', lessonlearningstatus: true }],
             practices: [
-              { lessonpracticeid: `${hit.lessonid}-p1`, lessonpracticename: 'អនុវត្តមួយ', lessonpracticestatus: true, questions: [{ questionid: 'q1' }, { questionid: 'q2' }, { questionid: 'q3', isdeleted: true }] },
+              { lessonpracticeid: `${hit.lessonid}-p1`, lessonpracticename: 'អនុវត្តមួយ', lessonpracticestatus: true, questions: [qlink('l1', 'q1', 'សំណួរ-001', 'តើអ្វីជាមួយ?'), qlink('l2', 'q2', 'សំណួរ-002', 'តើអ្វីជាពីរ?'), { ...qlink('l3', 'q3', 'សំណួរ-003', 'តើអ្វីជាបី?'), isdeleted: true }] },
               { lessonpracticeid: `${hit.lessonid}-p2`, lessonpracticename: 'អនុវត្តពីរ', lessonpracticestatus: false, questions: [] },
             ],
-            quizzes: [{ lessonquizid: `${hit.lessonid}-z1`, lessonquizname: 'ប្រលងមួយ', lessonquizstatus: true, questions: [{ questionid: 'q9' }] }],
+            quizzes: [{ lessonquizid: `${hit.lessonid}-z1`, lessonquizname: 'ប្រលងមួយ', lessonquizstatus: true, questions: [qlink('z1', 'q9', 'សំណួរ-009', 'តើអ្វីជាប្រាំបួន?')] }],
             plans: [{ lessonplanid: `${hit.lessonid}-pl1`, lessonplanname: 'ផែនការគ្រូ', lessonplanstatus: true }],
           },
         }),
@@ -481,23 +482,18 @@ test.describe('the workspace: a lesson', () => {
     await expect(rowFor(page, 'lesson:s1')).toHaveCount(1);
   });
 
-  test('the sections overview lists the four sections with counts, rows, states and links to the old screens', async ({ page }) => {
+  test('the four sections list their rows and counts, with no link to an old screen', async ({ page }) => {
     await open(page, '?node=lesson:s1');
     await expect(page.getByTestId('section-title')).toHaveText(['Learning · 1 item', 'Practice · 2 questions', 'Quiz · 1 question', 'Teacher plan · 1 item']);
     await expect(page.getByTestId('section-subline')).toHaveText(['Media learners watch or read', 'Ungraded · unlimited retries', 'Graded · counts toward the pass mark', 'For the facilitator, not shown to learners']);
     const practice = page.getByTestId('section-practice');
-    await expect(practice.getByTestId('section-row-name')).toHaveText(['អនុវត្តមួយ', 'អនុវត្តពីរ']);
-    await expect(practice.getByTestId('section-row-meta')).toHaveText(['2 questions', '0 questions']);
-    await expect(practice.getByTestId('section-row-state')).toHaveText(['On', 'Off']);
-    await expect(practice.getByTestId('section-edit')).toHaveAttribute('href', '/lesson/practice/s1');
-    await expect(page.getByTestId('section-quiz').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/quiz/s1');
-    // Learning and Teacher plan are edited in the page now: no link to an old screen
-    await expect(page.getByTestId('section-learning').getByTestId('section-edit')).toHaveCount(0);
-    await expect(page.getByTestId('section-plan').getByTestId('section-edit')).toHaveCount(0);
-    await expect(page.getByTestId('section-edit')).toHaveText(Array(2).fill('Edit in the old screen'));
-    await expect(practice.getByTestId('section-row-edit').first()).toHaveAttribute('href', '/lesson/practice/question/s1-p1');
-    await expect(practice.getByTestId('section-row-edit').nth(1)).toHaveAttribute('href', '/lesson/practice/question/s1-p2');
-    await expect(page.getByTestId('section-quiz').getByTestId('section-row-edit')).toHaveAttribute('href', '/lesson/quiz/question/s1-z1');
+    await expect(practice.getByTestId('group-name')).toHaveText(['អនុវត្តមួយ', 'អនុវត្តពីរ']);
+    await expect(practice.getByTestId('group-state')).toHaveText(['On', 'Off']);
+    await expect(practice.getByTestId('question-text')).toHaveText(['តើអ្វីជាមួយ?', 'តើអ្វីជាពីរ?', 'តើអ្វីជាបី?']);
+    await expect(page.getByTestId('section-quiz').getByTestId('question-text')).toHaveText(['តើអ្វីជាប្រាំបួន?']);
+    await expect(page.getByTestId('section-edit')).toHaveCount(0);
+    await expect(page.getByTestId('section-row-edit')).toHaveCount(0);
+    await expect(page.getByText('Edit in the old screen')).toHaveCount(0);
     if (SHOTS) {
       await page.getByTestId('section-quiz').scrollIntoViewIfNeeded();
       await page.getByTestId('section-plan').scrollIntoViewIfNeeded();
@@ -505,13 +501,13 @@ test.describe('the workspace: a lesson', () => {
     }
   });
 
-  test('the sections overview follows the selected lesson', async ({ page }) => {
+  test('the sections follow the selected lesson', async ({ page }) => {
     await open(page, '?node=lesson:s1');
-    await expect(page.getByTestId('section-practice').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/practice/s1');
+    await expect(page.getByTestId('section-practice').getByTestId('group-name')).toHaveCount(2);
     await rowFor(page, 'lesson:s3').click();
     await expect(page.getByTestId('workspace-title')).toHaveText(L3);
-    await expect(page.getByTestId('section-practice').getByTestId('section-edit')).toHaveAttribute('href', '/lesson/practice/s3');
     await expect(page.getByTestId('lesson-name')).toHaveValue(L3);
+    await expect(page.getByTestId('section-practice').getByTestId('group-name')).toHaveCount(2);
   });
 
   test('a lesson whose read says not found shows that in the card, with no second notice', async ({ page }) => {
@@ -600,10 +596,11 @@ test.describe('the retired lesson list, create and edit addresses', () => {
     await expect(notices(page).last()).toContainText('That lesson could not be opened. Check the connection and try again.');
   });
 
-  test('the practice and quiz screens still open at their own addresses, under Curricula', async ({ page }) => {
-    await page.goto('/lesson/practice/s1');
-    await expect(page).toHaveURL(/\/lesson\/practice\/s1$/);
-    await expect(page.locator('nav[aria-label="Main"]').getByRole('link', { name: 'Curricula', exact: true })).toHaveAttribute('aria-current', 'page');
+  test('the practice and quiz addresses of a lesson go to the workspace with that lesson selected', async ({ page }) => {
+    for (const address of ['/lesson/practice/s1', '/lesson/quiz/s1']) {
+      await page.goto(address);
+      await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
+    }
   });
 
   test('a lesson clicked on the Map lands in the workspace', async ({ page }) => {
