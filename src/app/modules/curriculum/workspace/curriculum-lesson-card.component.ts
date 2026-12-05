@@ -103,12 +103,15 @@ export class CurriculumLessonCardComponent {
   readonly colours: Record<SplitPart['key'], string> = { learning: '#0E8A94', practice: '#6D5BD0', quiz: '#E0560A' };
   readonly split = computed<SplitPart[]>(() => splitOf(this.content() ?? { lessonid: '', lessonname: '' }));
   readonly shares = computed(() => splitShares(this.split(), parseTotal(this.original().total)));
-  /** Where the pass mark sits on the bar, as a share of the stored total; none for 0 or a mark the bar cannot show. */
+  /** Where the pass mark sits on the bar, measured against the total as typed (the stored one while that is not a number); a mark of 0 sits at 80%, as it counts. */
   readonly passShare = computed(() => {
-    const total = parseTotal(this.original().total);
+    const total = parseTotal(this.values().total) ?? parseTotal(this.original().total);
     const pass = parsePoints(this.values().pass);
-    return total === null || pass === null || pass <= 0 ? null : Math.min(100, (pass / total) * 100);
+    if (total === null || pass === null) return null;
+    return pass === 0 ? 80 : Math.min(100, (pass / total) * 100);
   });
+  /** What the bar's label says: the typed mark, or 80% of the total for 0. */
+  readonly passLabel = computed(() => (parsePoints(this.values().pass) === 0 ? 'Pass 80%' : `Pass ${this.values().pass}`));
   readonly passHint = computed(() => passMarkHint(this.values().pass));
   splitValue = splitText;
 

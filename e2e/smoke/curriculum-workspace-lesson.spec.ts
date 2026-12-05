@@ -111,6 +111,7 @@ class Central {
       return treeM[1] === 'c-school' ? reply(json(200, { error: false, data: [this.row] })) : reply(json(400, { error: true, errormessage: 'x', fields: [] }));
     }
     if (method === 'GET' && /^\/curriculum\/publication\//.test(path)) return reply(json(200, { error: false, data: { curriculumid: 'c-school', publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
+    if (method === 'PUT' && /^\/curriculum\/publish\//.test(path)) return reply(json(200, { error: false, data: { publicationid: 'p-1', push: { status: 'sent' } } }));
     if (method === 'GET' && path === '/curriculum/c-school') return reply(json(200, { error: false, data: this.row }));
     const content = /^\/lesson\/content\/([^/]+)$/.exec(path);
     if (method === 'GET' && content) {
@@ -278,7 +279,7 @@ test.describe('the workspace: a lesson', () => {
     await expect(page.getByTestId('lesson-pass-hint')).toHaveText('0 (80% of the total)');
   });
 
-  test('saving the title sends only the title, locks until both re-reads answer, and the tree shows the new name', async ({ page }) => {
+  test('saving the title sends only the title, and the card stays locked until the tree and the lesson have both been read again', async ({ page }) => {
     await open(page, '?node=lesson:s1');
     await expect(page.getByTestId('lesson-save')).toBeDisabled();
     await page.getByTestId('lesson-name').fill('មេរៀនថ្មី');
@@ -289,13 +290,37 @@ test.describe('the workspace: a lesson', () => {
     await expect(page.getByTestId('lesson-total')).toBeDisabled();
     await expect(page.getByTestId('lesson-save')).toBeDisabled();
     await expect(page.getByTestId('lesson-switch').locator('button')).toBeDisabled();
-    await expect(page.getByTestId('lesson-name')).toBeEnabled();
+    // the tree answers first: the lesson's own read is then slow, and the fields wait for it too
     central.treeDelay = 0;
+    central.contentDelay = 2500;
+    await expect(page.getByTestId('workspace-title')).toHaveText('មេរៀនថ្មី');
+    await expect(page.getByTestId('lesson-name')).toBeDisabled();
+    await expect(page.getByTestId('lesson-total')).toBeDisabled();
+    await expect(page.getByTestId('lesson-switch').locator('button')).toBeDisabled();
+    await expect(page.getByTestId('lesson-name')).toBeEnabled();
+    central.contentDelay = 0;
     await expect(notices(page).first()).toContainText('Changes saved');
     expect(patches(central).map((c) => ({ path: c.path, body: c.body }))).toEqual([{ path: '/lesson/s1', body: { lessonname: 'មេរៀនថ្មី' } }]);
-    await expect(page.getByTestId('workspace-title')).toHaveText('មេរៀនថ្មី');
     await expect(rowFor(page, 'lesson:s1').getByTestId('tree-row-name')).toHaveText('មេរៀនថ្មី');
     await expect(page.getByTestId('lesson-save')).toBeDisabled();
+  });
+
+  test('what is typed survives a re-read of the lesson, and Save then sends only that field', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-description').fill('ពិពណ៌នាថ្មី');
+    const reads = () => central.calls.filter((c) => c.method === 'GET' && c.path === '/lesson/content/s1').length;
+    const before = reads();
+    // Publish reads the tree again, which makes the card read the lesson again
+    await page.getByTestId('publish-curriculum').click();
+    await expect(page.getByTestId('publish-drawer')).toBeVisible();
+    await page.getByTestId('confirm-publish').click();
+    await expect.poll(reads).toBeGreaterThan(before);
+    await expect(page.getByTestId('lesson-name')).toBeEnabled();
+    await expect(page.getByTestId('lesson-description')).toHaveValue('ពិពណ៌នាថ្មី');
+    await expect(page.getByTestId('lesson-save')).toBeEnabled();
+    await page.getByTestId('lesson-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
+    expect(patches(central).map((c) => c.body)).toEqual([{ lessondescription: 'ពិពណ៌នាថ្មី' }]);
   });
 
   test('a changed total and pass mark are sent as numbers, and nothing else', async ({ page }) => {

@@ -63,7 +63,7 @@
         <h3 id="lesson-points-h">Points</h3>
         <div class="bar" aria-hidden="true">
           @if (passShare(); as share) {
-            <span class="bar-pass" [style.left.%]="share">Pass {{ values().pass }}</span>
+            <span class="bar-pass" [style.left.%]="share">{{ passLabel() }}</span>
             <span class="bar-mark" [style.left.%]="share"></span>
           }
           <div class="bar-track">
@@ -117,14 +117,14 @@
             <span class="hint" id="lesson-pass-hint" data-testid="lesson-pass-hint">{{ passHint() }}</span>
           </div>
         </div>
-        <div class="fields" data-testid="lesson-split">
+        <dl class="fields split" data-testid="lesson-split">
           @for (part of split(); track part.key) {
             <div class="field">
-              <span class="vis-label"><span class="dot" aria-hidden="true" [style.background]="colours[part.key]"></span>{{ part.label }}</span>
-              <span class="split-value" [attr.data-testid]="'lesson-split-' + part.key">{{ splitValue(part) }}</span>
+              <dt class="vis-label"><span class="dot" aria-hidden="true" [style.background]="colours[part.key]"></span>{{ part.label }}</dt>
+              <dd class="split-value" [attr.data-testid]="'lesson-split-' + part.key">{{ splitValue(part) }}</dd>
             </div>
           }
-        </div>
+        </dl>
         <span class="hint" data-testid="lesson-split-note">{{ splitNote }}</span>
       </div>
 

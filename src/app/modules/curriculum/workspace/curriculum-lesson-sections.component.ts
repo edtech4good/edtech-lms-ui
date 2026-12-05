@@ -37,7 +37,7 @@ import { WorkspaceIconComponent } from './workspace-icon.component';
                   }
                 </div>
                 @if (row.off) {
-                  <app-ws-icon name="hidden" [size]="16" label="Switched off" />
+                  <app-ws-icon name="hidden" [size]="16" />
                 }
                 <span class="row-state" data-testid="section-row-state">{{ row.off ? 'Off' : 'On' }}</span>
                 @if (row.questionsRoute; as route) {
