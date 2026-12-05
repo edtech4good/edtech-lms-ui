@@ -20,6 +20,9 @@ import { pillDate, pillOf } from 'src/app/shared/publication/publication.model';
 import { ShellCrumbOverrideService } from '../../shell/shell-crumb-override.service';
 import { CurriculumAddRowComponent } from './curriculum-add-row.component';
 import { AddPlan, AddTier, addPlanFor, addRowsFor, addedText, createdId, nameLabel } from './curriculum-add-logic';
+import { CurriculumLessonCardComponent } from './curriculum-lesson-card.component';
+import { CurriculumLessonSectionsComponent } from './curriculum-lesson-sections.component';
+import { ApiLessonContent, lessonPlace } from './curriculum-lesson-logic';
 import { CurriculumNodeCardComponent } from './curriculum-node-card.component';
 import { NODE_PARAM, breadcrumbFor, isSelectable, paramFor, findNode, resolveSelection } from './curriculum-node-logic';
 import { CurriculumSettingsCardComponent } from './curriculum-settings-card.component';
@@ -88,7 +91,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, CurriculumLessonCardComponent, CurriculumLessonSectionsComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -109,6 +112,7 @@ export class CurriculumWorkspaceComponent {
   private readonly drawer = viewChild(PublishDrawerComponent);
   private readonly card = viewChild(CurriculumSettingsCardComponent);
   private readonly nodeCard = viewChild(CurriculumNodeCardComponent);
+  private readonly lessonCard = viewChild(CurriculumLessonCardComponent);
   private readonly injector = inject(Injector);
   /**
    * Where focus goes once the selection arrives: the key of the node whose card heading takes it, or ANY for whatever is selected
@@ -144,10 +148,24 @@ export class CurriculumWorkspaceComponent {
     const r = this.root();
     return r === null ? null : findNode(r, this.selectedKey());
   });
-  /** A grade or module is selected (not the curriculum). */
+  /** A grade, module or lesson is selected (not the curriculum). */
   readonly onNode = computed(() => {
     const n = this.selected();
     return n !== null && n.tier !== 'curriculum';
+  });
+  /** A lesson is selected: its card and its sections take the middle. */
+  readonly onLesson = computed(() => this.selected()?.tier === 'lesson');
+  /** "Lesson 2 of 5 in Module one", over the lesson's title. */
+  readonly lessonWhere = computed(() => {
+    const r = this.root();
+    const n = this.selected();
+    return r === null || n === null || n.tier !== 'lesson' ? '' : lessonPlace(r, n, this.labels());
+  });
+  /** The selected lesson as its card read it, for the sections overview. */
+  readonly lessonContent = signal<ApiLessonContent | null>(null);
+  readonly lessonSections = computed(() => {
+    const c = this.lessonContent();
+    return c !== null && c.lessonid === this.selected()?.id ? c : null;
   });
   readonly nodeTile = computed(() => {
     const n = this.selected();
@@ -289,7 +307,7 @@ export class CurriculumWorkspaceComponent {
         const want = this.focusCardOnSelect;
         if (want === null || (want !== ANY_NODE && want !== key)) return;
         this.focusCardOnSelect = null;
-        afterNextRender(() => (this.onNode() ? this.nodeCard()?.focusHeading() : this.card()?.focusCard()), { injector: this.injector });
+        afterNextRender(() => (this.onLesson() ? this.lessonCard()?.focusHeading() : this.onNode() ? this.nodeCard()?.focusHeading() : this.card()?.focusCard()), { injector: this.injector });
       });
     });
     for (const tier of ['grade', 'level', 'lesson'] as const) {

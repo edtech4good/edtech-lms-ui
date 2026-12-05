@@ -36,7 +36,7 @@ import { TierLabels, TreeNode, activationRoute, nodeName } from './curriculum-tr
           <div class="actions"><button type="button" class="btn" cdkFocusInitial (click)="closed.emit()" data-testid="delete-close">Close</button></div>
         } @else {
           <h2 id="delete-title" data-testid="delete-title">{{ question() }}</h2>
-          <p id="delete-body" data-testid="delete-body">{{ consequence }} {{ warning }}</p>
+          <p id="delete-body" data-testid="delete-body">{{ consequenceText() }} {{ warning }}</p>
           <div class="actions">
             <button type="button" class="btn" cdkFocusInitial [disabled]="busy()" (click)="closed.emit()" data-testid="delete-cancel">Cancel</button>
             <button type="button" class="btn danger" [disabled]="busy()" (click)="confirmed.emit()" data-testid="delete-ok">{{ busy() ? 'Deleting…' : 'Delete' }}</button>
@@ -67,6 +67,8 @@ export class CurriculumDeleteDialogComponent {
   readonly node = input.required<TreeNode>();
   readonly labels = input.required<TierLabels>();
   readonly busy = input(false);
+  /** What is lost, when it is not the grade's or module's usual sentence (a lesson takes its sections with it). */
+  readonly consequence = input<string | null>(null);
   readonly closed = output<void>();
   readonly confirmed = output<void>();
   /** A blocker's link was pressed. */
@@ -78,7 +80,7 @@ export class CurriculumDeleteDialogComponent {
   readonly caption = computed(() => blockedCaption(this.node(), this.labels()));
   readonly question = computed(() => deleteQuestion(this.node().name));
   readonly advice = BLOCKED_ADVICE;
-  readonly consequence = DELETE_CONSEQUENCE;
+  readonly consequenceText = computed(() => this.consequence() ?? DELETE_CONSEQUENCE);
   readonly warning = DELETE_WARNING;
 
   selectable = isSelectable;
