@@ -28,7 +28,7 @@ export class LevelService {
   }
 
   /**
-   * Switch a module on or off. The Level list says every failure itself, so these two calls opt out of the interceptor's
+   * Switch a module on or off. The workspace says every failure itself, so these two calls opt out of the interceptor's
    * notices and a refusal is one message, never two.
    */
   activate(levelid: string) {
@@ -50,6 +50,11 @@ export class LevelService {
   /** Changes only the fields named (PATCH). A refusal is the interceptor's one notice, so the caller adds none. */
   patch(levelid: string, body: Record<string, unknown>) {
     return this.http.patch(`${this.coreService.CORE_API()}level/${levelid}`, body, this.coreService.jsonhttpOptions);
+  }
+
+  /** Saves a grade's modules in this order: the list holds every module that is not deleted, once each. A refusal is the interceptor's one notice. */
+  reorder(gradeid: string, levelids: string[]) {
+    return this.http.put(`${this.coreService.CORE_API()}level/reorder/${gradeid}`, { levelids }, this.coreService.jsonhttpOptions);
   }
 
   update(level: any) {
@@ -83,6 +88,14 @@ export class LevelService {
       `${this.coreService.CORE_API()}level/${levelid}`,
       this.coreService.jsonhttpOptions
     );
+  }
+
+  /** One module, read for the old Level address to find the grade it is in. The caller says every failure, so the interceptor stays quiet. */
+  lookup(levelid: string) {
+    return this.http.get<{ data?: { gradeid?: string } }>(`${this.coreService.CORE_API()}level/${levelid}`, {
+      ...this.coreService.jsonhttpOptions,
+      context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true),
+    });
   }
 
   getAllLevels(levelname: string = '', gradeid: string = '') {

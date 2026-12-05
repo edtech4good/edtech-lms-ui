@@ -325,10 +325,6 @@ export function childSummary(node: TreeNode, labels: TierLabels): string {
 /** The old edit screen a node opens; null for the curriculum, which stays selected. */
 export function activationRoute(node: TreeNode): string[] | null {
   switch (node.tier) {
-    case 'grade':
-      return ['/grade', 'update', node.id];
-    case 'level':
-      return ['/level', 'update', node.id];
     case 'quiz':
       return ['/level', 'quiz', node.id];
     case 'lesson':

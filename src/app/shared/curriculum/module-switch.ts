@@ -1,12 +1,12 @@
 /**
- * Switching a module (a level) on or off from the Level list. The words and the numbers are here, away from the component, so a
+ * Switching a module (a level) on or off from its card in the workspace. The words and the numbers are here, away from the component, so a
  * logic spec can pin them: the confirmation says what the switch does to the grade's points, because a learner's overall
  * percentage is worked out of that total.
  */
 
 export type SwitchDirection = 'on' | 'off';
 
-/** The fields of a Level list row that a switch reads. `points` and `gradepoints` come from the API's list. */
+/** The fields of a module that a switch reads. `points` and `gradepoints` come from the API's tree. */
 export interface ModuleRow {
   levelid: string;
   levelname: string;

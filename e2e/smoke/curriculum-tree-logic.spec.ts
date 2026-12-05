@@ -195,13 +195,13 @@ test.describe('labels', () => {
 });
 
 test.describe('activation and tiles', () => {
-  test('a grade, level, quiz row and lesson open their old edit screens; the curriculum opens nothing', async () => {
+  test('a quiz row and a lesson open their own screens; the curriculum, grades and modules open nothing (they are selected)', async () => {
     const root = buildTree(curriculum());
     const g = root.children[0];
     const l = g.children[0];
     expect(activationRoute(root)).toBeNull();
-    expect(activationRoute(g)).toEqual(['/grade', 'update', 'g1']);
-    expect(activationRoute(l)).toEqual(['/level', 'update', 'l1']);
+    expect(activationRoute(g)).toBeNull();
+    expect(activationRoute(l)).toBeNull();
     expect(activationRoute(l.children[0])).toEqual(['/lesson', 'update', 's1']);
     expect(activationRoute(l.children[2])).toEqual(['/level', 'quiz', 'l1']);
   });
