@@ -238,8 +238,18 @@ export class CurriculumMediaSectionComponent {
     setTimeout(() => this.announcement.set(text), 30);
   }
 
+  /** Focus goes to the control once it is drawn and enabled (the section and the page unlock a moment after the write answers). */
   private focus(selector: string): void {
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+    const tryFocus = (left: number): void => {
+      const el = this.host.nativeElement.querySelector<HTMLButtonElement>(selector);
+      if (!el) return;
+      if (el.disabled && left > 0) {
+        requestAnimationFrame(() => tryFocus(left - 1));
+        return;
+      }
+      el.focus();
+    };
+    afterNextRender(() => tryFocus(120), { injector: this.injector });
   }
 
   /** Reads the lesson again after a write: the answer is handed up, and the section unlocks (a failed read says so once). */

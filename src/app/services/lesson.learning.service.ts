@@ -44,6 +44,7 @@ export class LessonLearningService {
   activatelearning(lessonlearningid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/learning/activate/${lessonlearningid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -51,6 +52,7 @@ export class LessonLearningService {
   deactivatelearning(lessonlearningid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/learning/deactivate/${lessonlearningid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
