@@ -21,6 +21,7 @@ import { QuestionDistractorComponent } from '../question-distractor/question-dis
 import { QuestionHeadingComponent } from '../question-heading/question-heading.component';
 import { QuestionOptionHolderComponent } from '../question-option-holder/question-option-holder.component';
 import { QuestionService } from '../services/question.service';
+import { returnTarget } from './question-return-logic';
 
 @Component({
     selector: 'app-question-update',
@@ -42,6 +43,7 @@ export class QuestionUpdateComponent implements OnInit {
   };
   dataloading = false;
   link: any;
+  lesson: any;
   level:any;
   practice: any;
   public defaultOption: Array<any> = [];
@@ -221,6 +223,7 @@ export class QuestionUpdateComponent implements OnInit {
   questionupdateonSubmit = async () => {
     this.route.params.subscribe((params) => {
       this.link = params.link;
+      this.lesson = params.lesson;
       this.practice = params.practice;
       this.level = params.level;
       // console.log('practice',params.practice);
@@ -239,16 +242,7 @@ export class QuestionUpdateComponent implements OnInit {
         'Success',
         'Question updated sucessfully'
       );
-      if (this.practice === undefined && this.link !== undefined && this.level === undefined) {
-        this.router.navigate(['/lesson/quiz/question/' + this.link]);
-      } else if (this.link === undefined && this.level === undefined && this.practice !== undefined) {
-        this.router.navigate(['/lesson/practice/question/' + this.practice]);
-      } else if (this.level !== undefined && this.link === undefined && this.practice === undefined) {
-        this.router.navigate(['/level/quiz/' + this.level]);
-      }
-      else {
-        this.router.navigate(['question/index']);
-      }
+      this.router.navigate(returnTarget({ lesson: this.lesson, link: this.link, practice: this.practice, level: this.level }));
     } else {
       return;
     }

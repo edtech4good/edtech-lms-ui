@@ -1,7 +1,13 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CoreService } from 'src/app/services/core.service';
 
+/**
+ * The lesson's quizzes as the lesson page edits them: one is made when the first question is added to a lesson that has none,
+ * and one is switched on and off. Adding says every failure itself (the caller words it with the question's name), so the
+ * interceptor stays quiet for it; the switch's refusal is the interceptor's one notice.
+ */
 @Injectable({
   providedIn: 'root'
 })
@@ -12,31 +18,10 @@ export class LessonQuizService {
     private readonly coreService: CoreService,
   ) { }
 
-
-  getquizs(lessonid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}lesson/quiz/${lessonid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-  getquiz(lessonid: string, lessonquizid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}lesson/quiz/${lessonid}/${lessonquizid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-  reorderquiz(lessonquizid: string, lessonquizorder: number) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}lesson/quiz/order/${lessonquizid}/${lessonquizorder}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
   activatequiz(lessonquizid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/quiz/activate/${lessonquizid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -44,48 +29,24 @@ export class LessonQuizService {
   deactivatequiz(lessonquizid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/quiz/deactivate/${lessonquizid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
 
-  deletequiz(lessonquizid: string) {
-    return this.http.delete(
-      `${this.coreService.CORE_API()}lesson/quiz/${lessonquizid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
+  /** Makes the lesson's quiz; the answer's `data` is the created row, with its id. */
   addquiz(lessonid: string, lessonquiz: {
     "lessonquizorder": number;
     "lessonquizname": string;
     "lessonquizdescription": string;
     "points": number;
   }) {
-    return this.http.post(
+    return this.http.post<{ data?: Record<string, unknown> }>(
       `${this.coreService.CORE_API()}lesson/quiz/${lessonid}`,
       {
         ...lessonquiz
       },
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-
-  updatequiz(lessonquizid: string, lessonquiz: {
-    "lessonquizname": string;
-    "lessonquizdescription": string;
-    "lessonid": string;
-    "points": number;
-  }) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}lesson/quiz/${lessonquizid}`,
-      {
-        "lessonid": lessonquiz.lessonid,
-        "lessonquizname": lessonquiz.lessonquizname,
-        "lessonquizdescription": lessonquiz.lessonquizdescription,
-        "points": lessonquiz.points
-      },
-      this.coreService.jsonhttpOptions
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
     );
   }
 
