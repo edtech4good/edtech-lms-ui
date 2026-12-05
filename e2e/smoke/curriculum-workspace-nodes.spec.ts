@@ -490,4 +490,21 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(notices(page).filter({ hasText: 'Refused.' })).toHaveCount(1);
     await expect(page.getByTestId('node-switch').locator('button')).toBeFocused();
   });
+
+  test('a re-read keeps only the fields that were typed: a stored change to another field is shown, and Save sends only the typed one', async ({ page }) => {
+    await open(page, 'c-school', '?node=level%3Am1');
+    await page.getByTestId('node-name').fill('ម៉ូឌុលកែ');
+    // the server changes the description and the pass mark meanwhile
+    central.rows['c-school'].grades[0].levels[0].leveldescription = 'ពិពណ៌នាថ្មីពីម៉ាស៊ីន';
+    central.rows['c-school'].grades[0].levels[0].passing_points = 650;
+    await page.getByTestId('publish-curriculum').click();
+    await page.getByTestId('confirm-publish').click();
+    await expect.poll(() => central.calls.filter((c) => c.method === 'PUT').length).toBe(1);
+    await expect(page.getByTestId('node-description')).toHaveValue('ពិពណ៌នាថ្មីពីម៉ាស៊ីន');
+    await expect(page.getByTestId('node-pass')).toHaveValue('650');
+    await expect(page.getByTestId('node-name')).toHaveValue('ម៉ូឌុលកែ');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
+    expect(patches(central)[0].body).toEqual({ levelname: 'ម៉ូឌុលកែ' });
+  });
 });

@@ -132,9 +132,19 @@ export class CurriculumNodeCardComponent {
         void this.permissions.hasPermission([n.tier === 'level' ? 'update_level' : 'update_grade']).then((ok) => this.canEdit.set(ok));
         // A re-read of the same node (after a publish, say) must not wipe what is being typed: the fields keep the person's
         // values and are compared with what is now stored. A different node, or a form with nothing typed, starts from the store.
-        const keep = sameNode && this.dirty();
-        this.original.set(valuesOf(n));
-        if (!keep) this.reset();
+        const stored = valuesOf(n);
+        if (sameNode && this.dirty()) {
+          // Only what the person typed is kept; every other field takes what is stored now (the server may have changed it), so
+          // Save sends only the typed fields and never puts an older value back.
+          const before = this.original();
+          const typed = this.values();
+          const pick = (k: keyof NodeValues): string => (typed[k].trim() !== before[k].trim() ? typed[k] : stored[k]);
+          this.original.set(stored);
+          this.values.set({ name: pick('name'), description: pick('description'), quiz: pick('quiz'), pass: pick('pass') });
+        } else {
+          this.original.set(stored);
+          this.reset();
+        }
         this.confirming.set(false);
       });
     });
