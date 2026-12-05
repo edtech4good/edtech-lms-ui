@@ -146,7 +146,7 @@ export class CurriculumNodeCardComponent {
         if (locked) this.awaitingRead = false;
         if (!busy && this.focusSwitchWhenFree && !this.awaitingRead) {
           this.focusSwitchWhenFree = false;
-          afterNextRender(() => this.switchHost()?.nativeElement.querySelector<HTMLElement>('button')?.focus(), { injector: this.injector });
+          afterNextRender(() => this.focusSwitchWhenEnabled(30), { injector: this.injector });
         }
       });
     });
@@ -248,6 +248,17 @@ export class CurriculumNodeCardComponent {
     this.awaitingRead = true;
     this.switching.set(false);
     this.changed.emit();
+  }
+
+  /** The library's button is enabled a moment after the card is: try on the next frames until it takes focus. */
+  private focusSwitchWhenEnabled(triesLeft: number): void {
+    const button = this.switchHost()?.nativeElement.querySelector<HTMLButtonElement>('button');
+    if (!button) return;
+    if (button.disabled && triesLeft > 0) {
+      requestAnimationFrame(() => this.focusSwitchWhenEnabled(triesLeft - 1));
+      return;
+    }
+    button.focus();
   }
 
   private focusSwitch(): void {
