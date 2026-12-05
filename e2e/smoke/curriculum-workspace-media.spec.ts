@@ -447,6 +447,39 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await expect(learning(page).getByTestId('media-add')).toBeFocused();
   });
 
+  test('a press on the dimmed area during a stalled upload keeps the dialog open and focus inside it; Escape stays blocked until the upload ends, then closes', async ({ page }) => {
+    central.uploadAs = doc('d-up', N1, 'up.mp4', 2);
+    central.uploadDelay = 3000;
+    await open(page);
+    await learning(page).getByTestId('media-add').click();
+    await page.getByTestId('picker-tab-upload').click();
+    await page.getByTestId('picker-upload').locator('input[type="file"]').setInputFiles({ name: 'up.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') });
+    await page.getByTestId('upload-inline-submit').click();
+    await expect(page.getByTestId('picker-count')).toHaveText('An upload is in progress. You can close this when it finishes.');
+    await page.getByTestId('picker-scrim').click({ position: { x: 5, y: 5 } });
+    await expect(page.getByTestId('media-picker')).toBeVisible();
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="media-picker"]'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toBeVisible();
+    await expect(page.getByTestId('picker-count')).toHaveText('An upload is in progress. You can close this when it finishes.');
+    await expect(page.getByTestId('picker-tab-library')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toHaveCount(0);
+  });
+
+  test('after a type is picked, the first Escape closes the dialog', async ({ page }) => {
+    await open(page);
+    await plan(page).getByTestId('media-add').click();
+    const type = page.getByTestId('picker-type');
+    await type.focus();
+    await type.dispatchEvent('mousedown');
+    await type.selectOption('5');
+    await expect(page.getByTestId('picker-card-title')).toHaveText([PDF1]);
+    await type.focus();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('media-picker')).toHaveCount(0);
+  });
+
   test('a file that is not a video, uploaded while adding to Learning, is not selected, and says so', async ({ page }) => {
     central.uploadAs = doc('d-img', 'រូបថតថ្មី', 'photo.png', 6);
     await open(page);

@@ -234,6 +234,7 @@ export class CurriculumMediaPickerComponent {
     this.typed.next(text);
   }
   onType(value: string): void {
+    this.typeOpen = false;
     this.typeId.set(value);
     this.pageIndex.set(1);
     this.requests.next();
@@ -286,7 +287,10 @@ export class CurriculumMediaPickerComponent {
   }
 
   onScrim(e: MouseEvent): void {
-    if (e.target === e.currentTarget) this.close();
+    if (e.target !== e.currentTarget) return;
+    // a press on the dimmed area must not move focus to the page behind (Escape would stop working)
+    e.preventDefault();
+    this.close();
   }
   onKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
