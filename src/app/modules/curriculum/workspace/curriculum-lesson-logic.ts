@@ -13,9 +13,16 @@ import { TierLabels, TreeNode, questionsText } from './curriculum-tree-logic';
 
 // ---- What `GET lesson/content/:lessonid` answers (the parts the page reads) -------------------------------
 
+/** One question link of a practice or a quiz, with what the question says about itself (nulls when it is another organisation's or gone). */
 export interface ApiContentQuestion {
   id?: string;
   questionid?: string;
+  status?: boolean | number | null;
+  order?: number | null;
+  questionidentifier?: string | null;
+  questiontext?: string | null;
+  templatetypeid?: number | null;
+  questionstatus?: boolean | number | null;
   isdeleted?: boolean | number | null;
 }
 export interface ApiLessonContent {
@@ -31,8 +38,8 @@ export interface ApiLessonContent {
   practices_points?: number | null;
   quizzes_points?: number | null;
   learnings?: ContentLearning[];
-  practices?: Array<{ lessonpracticeid: string; lessonpracticename: string; lessonpracticestatus?: boolean | number; questions?: ApiContentQuestion[] }>;
-  quizzes?: Array<{ lessonquizid: string; lessonquizname: string; lessonquizstatus?: boolean | number; questions?: ApiContentQuestion[] }>;
+  practices?: Array<{ lessonpracticeid: string; lessonpracticename: string; lessonpracticestatus?: boolean | number; lessonpracticeorder?: number | null; points?: number | null; questions?: ApiContentQuestion[] }>;
+  quizzes?: Array<{ lessonquizid: string; lessonquizname: string; lessonquizstatus?: boolean | number; lessonquizorder?: number | null; points?: number | null; questions?: ApiContentQuestion[] }>;
   plans?: ContentPlan[];
 }
 
@@ -197,7 +204,7 @@ export const lessonSuccessText = (name: string, direction: 'on' | 'off', reminde
 export const lessonDeleteConsequence = (): string =>
   'Its learning, practice, quiz and teacher plan go with it. Learners stop seeing it after the next publish.';
 
-// ---- The four sections, read-only ---------------------------------------------------------------------------------
+// ---- The four sections (their headers and counts) ---------------------------------------------------------------------------------
 
 export type SectionKey = 'learning' | 'practice' | 'quiz' | 'plan';
 
@@ -207,8 +214,6 @@ export interface SectionRow {
   /** Practice and quiz rows: "3 questions" (deleted questions are not counted). */
   meta: string;
   off: boolean;
-  /** Practice and quiz rows: the old screen of the row's questions. */
-  questionsRoute: string[] | null;
 }
 
 export interface Section {
@@ -218,8 +223,6 @@ export interface Section {
   /** "2 items" or "3 questions", as the design's section header counts. */
   count: string;
   rows: SectionRow[];
-  /** The old screen that edits the section; null for Learning and Teacher plan, which are edited in the page. */
-  editRoute: string[] | null;
 }
 
 const isOff = (status: unknown): boolean => status === false || status === 0 || status === '0';
@@ -233,8 +236,6 @@ export const SECTION_SUBLINES: Readonly<Record<SectionKey, string>> = {
   plan: 'For the facilitator, not shown to learners',
 };
 
-export const EDIT_OLD_SCREEN = 'Edit in the old screen';
-
 /**
  * The lesson's four sections in the design's order, each with its rows. Every practice and every quiz is listed, however many
  * there are. A row's questions count leaves out the deleted ones; the section header counts items (learning, teacher plan) or
@@ -242,15 +243,15 @@ export const EDIT_OLD_SCREEN = 'Edit in the old screen';
  */
 export function sectionsOf(c: ApiLessonContent): Section[] {
   const id = c.lessonid;
-  const practices = (c.practices ?? []).map((p): SectionRow => ({ id: p.lessonpracticeid, name: p.lessonpracticename, meta: questionsText(liveQuestions(p.questions)), off: isOff(p.lessonpracticestatus), questionsRoute: ['/lesson', 'practice', 'question', p.lessonpracticeid] }));
-  const quizzes = (c.quizzes ?? []).map((q): SectionRow => ({ id: q.lessonquizid, name: q.lessonquizname, meta: questionsText(liveQuestions(q.questions)), off: isOff(q.lessonquizstatus), questionsRoute: ['/lesson', 'quiz', 'question', q.lessonquizid] }));
-  const learnings = (c.learnings ?? []).map((l): SectionRow => ({ id: l.lessonlearningid, name: l.lessonlearningname, meta: '', off: isOff(l.lessonlearningstatus), questionsRoute: null }));
-  const plans = (c.plans ?? []).map((p): SectionRow => ({ id: p.lessonplanid, name: p.lessonplanname, meta: '', off: isOff(p.lessonplanstatus), questionsRoute: null }));
+  const practices = (c.practices ?? []).map((p): SectionRow => ({ id: p.lessonpracticeid, name: p.lessonpracticename, meta: questionsText(liveQuestions(p.questions)), off: isOff(p.lessonpracticestatus) }));
+  const quizzes = (c.quizzes ?? []).map((q): SectionRow => ({ id: q.lessonquizid, name: q.lessonquizname, meta: questionsText(liveQuestions(q.questions)), off: isOff(q.lessonquizstatus) }));
+  const learnings = (c.learnings ?? []).map((l): SectionRow => ({ id: l.lessonlearningid, name: l.lessonlearningname, meta: '', off: isOff(l.lessonlearningstatus) }));
+  const plans = (c.plans ?? []).map((p): SectionRow => ({ id: p.lessonplanid, name: p.lessonplanname, meta: '', off: isOff(p.lessonplanstatus) }));
   const sumQuestions = (qs: Array<{ questions?: ApiContentQuestion[] }> | undefined) => (qs ?? []).reduce((n, x) => n + liveQuestions(x.questions), 0);
   return [
-    { key: 'learning', title: 'Learning', subline: SECTION_SUBLINES.learning, count: itemsText(learnings.length), rows: learnings, editRoute: null },
-    { key: 'practice', title: 'Practice', subline: SECTION_SUBLINES.practice, count: questionsText(sumQuestions(c.practices)), rows: practices, editRoute: ['/lesson', 'practice', id] },
-    { key: 'quiz', title: 'Quiz', subline: SECTION_SUBLINES.quiz, count: questionsText(sumQuestions(c.quizzes)), rows: quizzes, editRoute: ['/lesson', 'quiz', id] },
-    { key: 'plan', title: 'Teacher plan', subline: SECTION_SUBLINES.plan, count: itemsText(plans.length), rows: plans, editRoute: null },
+    { key: 'learning', title: 'Learning', subline: SECTION_SUBLINES.learning, count: itemsText(learnings.length), rows: learnings },
+    { key: 'practice', title: 'Practice', subline: SECTION_SUBLINES.practice, count: questionsText(sumQuestions(c.practices)), rows: practices },
+    { key: 'quiz', title: 'Quiz', subline: SECTION_SUBLINES.quiz, count: questionsText(sumQuestions(c.quizzes)), rows: quizzes },
+    { key: 'plan', title: 'Teacher plan', subline: SECTION_SUBLINES.plan, count: itemsText(plans.length), rows: plans },
   ];
 }
