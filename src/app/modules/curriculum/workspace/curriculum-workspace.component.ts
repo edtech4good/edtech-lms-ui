@@ -1,10 +1,12 @@
+import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgxPermissionsModule, NgxPermissionsService } from 'ngx-permissions';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { Observable, Subscription, firstValueFrom } from 'rxjs';
 import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CurriculumService } from 'src/app/services/curriculum.service';
 import { GradeService } from 'src/app/services/grade.service';
@@ -21,6 +23,28 @@ import { AddPlan, AddTier, addPlanFor, addRowsFor, addedText, createdId, nameLab
 import { CurriculumNodeCardComponent } from './curriculum-node-card.component';
 import { NODE_PARAM, breadcrumbFor, isSelectable, paramFor, findNode, resolveSelection } from './curriculum-node-logic';
 import { CurriculumSettingsCardComponent } from './curriculum-settings-card.component';
+import {
+  Grab,
+  ORDER_SAVED,
+  REORDER_PERMISSION,
+  ReorderList,
+  ReorderTier,
+  cancelGrab,
+  cancelledText,
+  canReorder,
+  dropGrab,
+  droppedText,
+  edgeText,
+  grab,
+  grabbedText,
+  handleLabel,
+  moveGrab,
+  moveId,
+  movedText,
+  orderedChildren,
+  positionOf,
+  reorderListFor,
+} from './curriculum-reorder-logic';
 import { WorkspaceIconComponent } from './workspace-icon.component';
 import {
   PUBLISH_BLOCKED_REASON,
@@ -64,7 +88,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, WorkspaceIconComponent, CurriculumAddRowComponent],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -181,6 +205,42 @@ export class CurriculumWorkspaceComponent {
     return c === null ? 'grade' : topTier(c);
   });
 
+  // ---- Reorder
+  /** What the person may update (update_grade, update_level, update_lesson): the handles of that tier's list. */
+  readonly canUpdate = signal<Record<ReorderTier, boolean>>({ grade: false, level: false, lesson: false });
+  /** The tree's filter is applied: its rows are only some of the siblings, so nothing is reordered. */
+  readonly filtered = computed(() => (this.tree()?.filter() ?? '').trim() !== '');
+  /** The list the middle shows the children of, and whether its rows can be moved. */
+  readonly reorderList = computed<ReorderList | null>(() => {
+    const n = this.selected();
+    return n === null ? null : reorderListFor(n);
+  });
+  readonly handles = computed(() => canReorder(this.reorderList(), this.canUpdate(), this.filtered()));
+  /** The order being shown instead of the tree's: while a row is grabbed, and from a drop until the save and the re-read answer. */
+  private readonly order = signal<{ parentKey: string; ids: string[] } | null>(null);
+  /** The row held by the keyboard. */
+  readonly grabbed = signal<Grab | null>(null);
+  /** A new order is being saved: every handle is locked until the save and the re-read have answered. */
+  readonly saving = signal(false);
+  /** What a screen reader is told: an aria-live region. */
+  readonly announcement = signal('');
+  /** The ids in the order shown for the list the middle shows. */
+  readonly shownIds = computed<string[] | null>(() => {
+    const list = this.reorderList();
+    const o = this.order();
+    return list !== null && o !== null && o.parentKey === list.parentKey ? o.ids : null;
+  });
+  /** The middle's child rows: the tree's, or in the pending order with the quiz row last. */
+  readonly shown = computed<TreeNode[]>(() => {
+    const kids = this.selected()?.children ?? [];
+    const list = this.reorderList();
+    return list === null ? kids : orderedChildren(kids, this.shownIds(), list.tier);
+  });
+  /** Forbids sorting into a place after the last movable row (the quiz row's). */
+  readonly sortPredicate = (index: number): boolean => index < (this.shownIds() ?? this.reorderList()?.ids ?? []).length;
+  /** No mouse drag while saving or while a row is held by the keyboard: pressing another handle only puts the held row back. */
+  readonly dragOff = computed(() => !this.handles() || this.saving() || this.grabbed() !== null);
+
   // ---- Add
   /** What the person may create (create_grade, create_level, create_lesson). */
   readonly canCreate = signal<Record<AddTier, boolean>>({ grade: false, level: false, lesson: false });
@@ -224,6 +284,8 @@ export class CurriculumWorkspaceComponent {
         // an Add opened from the middle belongs to the node that was selected then
         const a = this.adding();
         if (a !== null && a.origin !== 'tree' && a.parentKey !== key) this.adding.set(null);
+        // a row held by the keyboard is put back when another node is selected
+        if (this.grabbed() !== null) this.cancelHold();
         const want = this.focusCardOnSelect;
         if (want === null || (want !== ANY_NODE && want !== key)) return;
         this.focusCardOnSelect = null;
@@ -232,6 +294,7 @@ export class CurriculumWorkspaceComponent {
     });
     for (const tier of ['grade', 'level', 'lesson'] as const) {
       void this.permissions.hasPermission([`create_${tier}`]).then((ok) => this.canCreate.update((c) => ({ ...c, [tier]: ok })));
+      void this.permissions.hasPermission([REORDER_PERMISSION[tier]]).then((ok) => this.canUpdate.update((c) => ({ ...c, [tier]: ok })));
     }
     effect(() => {
       const c = this.curriculum();
@@ -261,6 +324,10 @@ export class CurriculumWorkspaceComponent {
     this.adding.set(null);
     // a grade made by a failed try belongs to the curriculum it was made in
     this.madeGradeId = null;
+    this.grabbed.set(null);
+    this.order.set(null);
+    this.saving.set(false);
+    this.reorderFinish = null;
     this.readTree(id, false);
   }
 
@@ -279,16 +346,23 @@ export class CurriculumWorkspaceComponent {
         const found = Array.isArray(list) ? list.find((c) => c.curriculumid === id) : undefined;
         if (!found) {
           this.state.set('notfound');
+          this.flushReorder(false);
           return;
         }
         this.curriculum.set(found);
+        this.flushReorder(true);
+        // an order kept after a failed read is stale once a read has answered
+        if (!this.saving() && this.grabbed() === null) this.order.set(null);
         this.state.set('ready');
         this.readOverview(id);
         done?.();
       },
       error: (error: HttpErrorResponse) => {
         this.refreshing.set(false);
-        if (silent) return;
+        if (silent) {
+          this.flushReorder(false);
+          return;
+        }
         this.state.set(error.status === 400 || error.status === 404 ? 'notfound' : 'failed');
       },
     });
@@ -457,6 +531,172 @@ export class CurriculumWorkspaceComponent {
       return;
     }
     if (tries > 0) requestAnimationFrame(() => this.focusRowWhenDrawn(selector, tries - 1));
+  }
+
+  // ---- Reorder: keyboard, mouse, save
+  /** Whether this row has a handle: the person may reorder this list and the row is one of its movable rows. */
+  movable(node: TreeNode): boolean {
+    const list = this.reorderList();
+    return this.handles() && list !== null && node.tier === list.tier;
+  }
+  handleName(node: TreeNode): string {
+    return handleLabel(this.nameOf(node));
+  }
+  /** The tile's number: the row's place in the order being shown. */
+  tileNumber(node: TreeNode): string {
+    const ids = this.shownIds();
+    return node.tier !== 'quiz' && ids !== null && ids.includes(node.id) ? String(ids.indexOf(node.id) + 1) : this.tileOf(node);
+  }
+
+  /** The text is cleared first so a message said twice is announced twice. */
+  private say(text: string): void {
+    this.announcement.set('');
+    setTimeout(() => this.announcement.set(text), 30);
+  }
+
+  /** The keys of a handle: Space or Enter grabs, the arrows move, Space or Enter drops, Escape puts back. */
+  onHandleKey(event: KeyboardEvent, node: TreeNode): void {
+    const list = this.reorderList();
+    if (list === null || !this.handles() || !this.movable(node)) return;
+    const key = event.key;
+    const hold = this.grabbed();
+    const name = this.nameOf(node);
+    if (this.saving()) {
+      if (key === ' ' || key === 'Enter') event.preventDefault();
+      return;
+    }
+    if (hold === null) {
+      if (key !== ' ' && key !== 'Enter') return;
+      event.preventDefault();
+      const g = grab(this.shownIds() ?? list.ids, node.id);
+      if (g === null) return;
+      this.grabbed.set(g);
+      this.say(grabbedText(name, positionOf(g), g.current.length));
+      return;
+    }
+    if (hold.id !== node.id) return;
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      event.preventDefault();
+      const moved = moveGrab(hold, key === 'ArrowUp' ? -1 : 1);
+      if (moved === hold) {
+        this.say(edgeText(name, positionOf(hold), hold.current.length));
+        return;
+      }
+      this.grabbed.set(moved);
+      this.order.set({ parentKey: list.parentKey, ids: moved.current });
+      this.say(movedText(name, positionOf(moved), moved.current.length));
+      this.focusHandle(node.key);
+    } else if (key === ' ' || key === 'Enter') {
+      event.preventDefault();
+      const dropped = dropGrab(hold);
+      this.grabbed.set(null);
+      this.say(droppedText(name, positionOf(hold), hold.current.length));
+      if (!dropped.changed) {
+        this.order.set(null);
+        return;
+      }
+      this.saveOrder(list, dropped.ids, node.key);
+    } else if (key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelHold(node.key);
+    }
+  }
+
+  /** The handle lost focus to somewhere else while a row was held: it is put back. */
+  onHandleBlur(event: FocusEvent, node: TreeNode): void {
+    const hold = this.grabbed();
+    if (hold === null || hold.id !== node.id) return;
+    // A move re-draws the row and drops focus for a moment, and focusHandle gives it back; focus that has not come back by
+    // then went elsewhere (a click on blank page or on another control), so the row is put back.
+    setTimeout(() => {
+      const still = this.grabbed();
+      if (still === null || still.id !== node.id) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement && active.closest('[data-testid="child-row"]')?.getAttribute('data-key') === node.key && active.matches('[data-testid="reorder-handle"]'))) this.cancelHold();
+    }, 0);
+  }
+
+  /** A mouse drag started on any row: a row held by the keyboard is put back first. */
+  onDragStarted(): void {
+    this.cancelHold();
+  }
+
+  /** Puts the held row back where it started and says so. */
+  private cancelHold(focusKey?: string): void {
+    const hold = this.grabbed();
+    if (hold === null) return;
+    const original = cancelGrab(hold);
+    this.grabbed.set(null);
+    this.order.set(null);
+    const node = this.selected()?.children.find((c) => c.id === hold.id);
+    const place = original.indexOf(hold.id) + 1;
+    if (node) this.say(cancelledText(this.nameOf(node), place, original.length));
+    if (focusKey) this.focusHandle(focusKey);
+  }
+
+  /** A drop with the mouse: the row goes to the place it was let go at. */
+  onDrop(event: CdkDragDrop<unknown>): void {
+    const list = this.reorderList();
+    if (list === null || !this.handles() || this.saving()) return;
+    const ids = this.shownIds() ?? list.ids;
+    const from = event.previousIndex;
+    const to = Math.max(0, Math.min(ids.length - 1, event.currentIndex));
+    if (from === to || from < 0 || from >= ids.length) return;
+    const moved = this.selected()?.children.find((c) => c.id === ids[from]);
+    const next = moveId(ids, from, to);
+    if (moved) this.say(droppedText(this.nameOf(moved), to + 1, ids.length));
+    this.saveOrder(list, next, moved?.key ?? '');
+  }
+
+  private reorderCall(list: ReorderList, ids: string[]): Observable<unknown> {
+    if (list.tier === 'grade') return this.grades.reorder(list.parentId, ids);
+    if (list.tier === 'level') return this.levels.reorder(list.parentId, ids);
+    return this.lessons.reorder(list.parentId, ids);
+  }
+
+  /**
+   * Shows the new order at once and sends it: the whole list, switched-off rows included. Handles stay locked until the save and
+   * the re-read have answered. A refusal puts the old order back; the interceptor says why, once.
+   */
+  private saveOrder(list: ReorderList, ids: string[], focusKey: string): void {
+    this.order.set({ parentKey: list.parentKey, ids });
+    this.saving.set(true);
+    this.reorderCall(list, ids).subscribe({
+      next: () => {
+        this.notification.create('success', 'Success', ORDER_SAVED);
+        // the saved order is on the server: the tree is read again, and the order shown stays until it has answered
+        // whichever read answers next (this one, or one that replaces it) ends the lock
+        this.reorderFinish = (read) => this.finishSave(focusKey, false, !read);
+        this.refresh();
+      },
+      error: () => {
+        // The old order comes back, and the tree is read again before the lock ends: a refusal may mean the list was stale
+        // (a row added elsewhere), and the next try must send fresh ids.
+        this.order.set(null);
+        this.reorderFinish = () => this.finishSave(focusKey, true);
+        this.refresh();
+      },
+    });
+  }
+
+  /** Ends the lock of a save that is waiting for the tree: called by whichever read of the tree answers next. */
+  private reorderFinish: ((read: boolean) => void) | null = null;
+  private flushReorder(read: boolean): void {
+    const finish = this.reorderFinish;
+    this.reorderFinish = null;
+    finish?.(read);
+  }
+
+  private finishSave(focusKey: string, restore: boolean, keepShown = false): void {
+    this.saving.set(false);
+    if (restore || !keepShown) this.order.set(null);
+    if (focusKey) this.focusHandle(focusKey);
+  }
+
+  /** Focus goes back to the row's handle once the row has been drawn in its new place. */
+  private focusHandle(key: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="child-row"][data-key="${key}"] [data-testid="reorder-handle"]`)?.focus(), { injector: this.injector });
   }
 
   // ---- Delete

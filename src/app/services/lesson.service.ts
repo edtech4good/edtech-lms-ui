@@ -40,6 +40,11 @@ export class LessonService {
     );
   }
 
+  /** Saves a module's lessons in this order: the list holds every lesson that is not deleted, once each. A refusal is the interceptor's one notice. */
+  reorder(levelid: string, lessonids: string[]) {
+    return this.http.put(`${this.coreService.CORE_API()}lesson/reorder/${levelid}`, { lessonids }, this.coreService.jsonhttpOptions);
+  }
+
   update(lesson: any) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/${lesson.lessonid}`, {

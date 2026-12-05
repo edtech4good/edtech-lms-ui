@@ -101,14 +101,15 @@ const routes: Routes = [
         },
       },
       {
+        // The old Grade screens are retired: every address goes to the curriculum list or the workspace.
         path: 'grade',
         loadChildren: () =>
-          import('./grade/grade.module').then((m) => m.GradeModule),
+          import('./curriculum/legacy-redirect').then((m) => m.LEGACY_GRADE_ROUTES),
         canActivate: [AuthGuard],
         data: {
           group: 'Content',
-          crumb: 'Grades',
-          crumbLink: '/grade/index',
+          crumb: 'Curricula',
+          crumbLink: '/curriculum/index',
           role: [],
         },
       },
@@ -119,8 +120,8 @@ const routes: Routes = [
         canActivate: [AuthGuard],
         data: {
           group: 'Content',
-          crumb: 'Levels',
-          crumbLink: '/level/index',
+          crumb: 'Curricula',
+          crumbLink: '/curriculum/index',
           role: [],
         },
       },
