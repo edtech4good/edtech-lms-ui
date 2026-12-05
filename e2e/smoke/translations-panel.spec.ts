@@ -269,8 +269,9 @@ test.describe('the Translations panel, signed in as the organisation\'s admin', 
   const save = () => panel(page).getByTestId('save-translations');
 
   async function openLesson(): Promise<void> {
+    // the old address redirects to the workspace with the lesson selected; its card holds the panel
     await page.goto(`/lesson/update/${ids.lesson}`);
-    await expect(page.locator('input[formcontrolname="lessonname"]')).not.toHaveValue('');
+    await expect(page.getByTestId('lesson-name')).not.toHaveValue('');
     await page.getByTestId('open-translations').click();
     await expect(panel(page)).toBeVisible();
     await expect(panel(page).getByTestId('base-language')).toBeVisible();
@@ -498,7 +499,7 @@ test.describe('the Translations panel, signed in as the organisation\'s admin', 
 
 // ---- 3. an account that may view lessons but not change them -------------------------------------
 test.describe('an account without update_lesson', () => {
-  test('is not offered the Translations button on the lesson editor, and the API refuses its save', async ({ browser }) => {
+  test('is not offered the Translations button on the lesson card, and the API refuses its save', async ({ browser }) => {
     const made = await created(
       await sa.post('/user/create', {
         data: { lmsusername: LIMITED, lmsuserpasswordhash: PASSWORD, lmsuserroles: [ROLE.user, ROLE.teacher], organisationid: orgId, countryids: [], schoolids: [] },
@@ -511,7 +512,7 @@ test.describe('an account without update_lesson', () => {
       await loginViaUi(lp, LIMITED, PASSWORD);
       // The editor has loaded the lesson (it may be opened by a link) ...
       await lp.goto(`/lesson/update/${ids.lesson}`);
-      await expect(lp.locator('input[formcontrolname="lessonname"]')).toHaveValue(LESSON_RENAMED);
+      await expect(lp.getByTestId('lesson-name')).toHaveValue(LESSON_RENAMED);
       // ... and offers no way into the panel. The same page, signed in as the admin, offers it (the tests above).
       await expect(lp.getByTestId('open-translations')).toHaveCount(0);
       // The rule is the API's: a direct call with this account's token is refused and writes nothing.

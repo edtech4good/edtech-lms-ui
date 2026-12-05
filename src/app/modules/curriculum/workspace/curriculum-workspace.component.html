@@ -12,6 +12,9 @@
           @if (onNode()) {
             <div class="head-tile" [class.round]="sel.tier === 'grade'" aria-hidden="true" data-testid="node-tile">{{ nodeTile() }}</div>
             <div class="head-text">
+              @if (onLesson()) {
+                <div class="eyebrow" data-testid="lesson-where">{{ lessonWhere() }}</div>
+              }
               <h1 data-testid="workspace-title">{{ sel.name }}</h1>
               <div class="head-state" data-testid="node-state">
                 <span>{{ nodeStateWords() }}</span>
@@ -19,6 +22,9 @@
                   <span class="hidden-note" data-testid="node-hidden"><app-ws-icon name="hidden" [size]="14" />Hidden from learners</span>
                 } @else {
                   <span>Visible to learners</span>
+                }
+                @if (onLesson()) {
+                  <app-owned-by [id]="cur.organisationid" />
                 }
               </div>
             </div>
@@ -61,7 +67,12 @@
           </div>
         </header>
 
-        @if (onNode()) {
+        @if (onLesson()) {
+          <app-curriculum-lesson-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (loaded)="lessonContent.set($event)" />
+          @if (lessonSections(); as content) {
+            <app-curriculum-lesson-sections [content]="content" />
+          }
+        } @else if (onNode()) {
           <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (openChild)="onBlockerChosen($event)" />
           <section class="card" aria-labelledby="children-h" data-testid="node-children">
             <div class="card-head">

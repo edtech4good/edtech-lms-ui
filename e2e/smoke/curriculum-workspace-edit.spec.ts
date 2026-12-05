@@ -737,7 +737,7 @@ test.describe('the new-curriculum form, the old routes and the menu', () => {
     await expect(link).toHaveAttribute('href', '/curriculum/index');
     for (const name of ['Grades', 'Levels', 'Lessons', 'Map', 'Curriculum list']) await expect(nav(page).getByRole('link', { name, exact: true })).toHaveCount(0);
     await expect(nav(page).getByRole('button', { name: 'Curricula', exact: true })).toHaveCount(0);
-    // (/grade/index and /level/index are redirects to the list now; the level quiz is still its own screen)
+    // (/grade/index, /level/index and /lesson/index are redirects to the list now; the level quiz is still its own screen)
     for (const url of ['/curriculum/index', '/curriculum/workspace/c-full', '/grade/index', '/level/index', '/level/quiz/m-1', '/lesson/index', '/map/index']) {
       await page.goto(url);
       await expect(link, url).toHaveAttribute('aria-current', 'page');

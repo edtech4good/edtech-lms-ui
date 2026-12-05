@@ -5,8 +5,9 @@ import { Observable, catchError, map, of, switchMap } from 'rxjs';
 import { AuthGuard } from 'src/app/guards/auth-guard.service';
 import { Role } from 'src/app/models/enums/role.enum';
 import { GradeService } from 'src/app/services/grade.service';
+import { LessonService } from 'src/app/services/lesson.service';
 import { LevelService } from 'src/app/services/level.service';
-import { LIST_COMMANDS, LIST_URL, LegacyKind, curriculumIdOfGrade, gradeIdOfLevel, legacyParam, lookupFailedText, workspaceTarget } from './legacy-redirect-logic';
+import { LIST_COMMANDS, LIST_URL, LegacyKind, curriculumIdOfGrade, gradeIdOfLevel, legacyParam, levelIdOfLesson, lookupFailedText, workspaceTarget } from './legacy-redirect-logic';
 
 /** A read that answered without the id the next step needs: treated as a missing row. */
 class NoIdError extends Error {
@@ -24,6 +25,7 @@ export const legacyRedirect =
     const router = inject(Router);
     const grades = inject(GradeService);
     const levels = inject(LevelService);
+    const lessons = inject(LessonService);
     const notification = inject(NzNotificationService);
     const id = route.paramMap.get(legacyParam(kind)) ?? '';
     const need = <T>(value: T | null): T => {
@@ -31,8 +33,13 @@ export const legacyRedirect =
       return value;
     };
     const curriculumOfGrade = (gradeId: string): Observable<string> => grades.lookup(gradeId).pipe(map((a) => need(curriculumIdOfGrade(a))));
+    const curriculumOfLevel = (levelId: string): Observable<string> => levels.lookup(levelId).pipe(map((a) => need(gradeIdOfLevel(a))), switchMap(curriculumOfGrade));
     const curriculum$: Observable<string> =
-      kind === 'grade' ? curriculumOfGrade(id) : levels.lookup(id).pipe(map((a) => need(gradeIdOfLevel(a))), switchMap(curriculumOfGrade));
+      kind === 'grade'
+        ? curriculumOfGrade(id)
+        : kind === 'level'
+          ? curriculumOfLevel(id)
+          : lessons.lookup(id).pipe(map((a) => need(levelIdOfLesson(a))), switchMap(curriculumOfLevel));
     return curriculum$.pipe(
       map((curriculumId) => {
         const target = workspaceTarget(curriculumId, kind, id);
@@ -62,4 +69,12 @@ export const LEGACY_LEVEL_ROUTES: Routes = [
   toList('index'),
   toList('create'),
   { path: 'update/:levelid', canActivate: [AuthGuard, legacyRedirect('level')], data: { roles: ROLES }, children: [] },
+];
+
+/** The same for `/lesson/…`: the lists and the create form go to the curriculum list; an edit address goes to the workspace. The screens of a lesson's sections are not here. */
+export const LEGACY_LESSON_ROUTES: Routes = [
+  toList(''),
+  toList('index'),
+  toList('create'),
+  { path: 'update/:lessonid', canActivate: [AuthGuard, legacyRedirect('lesson')], data: { roles: ROLES }, children: [] },
 ];

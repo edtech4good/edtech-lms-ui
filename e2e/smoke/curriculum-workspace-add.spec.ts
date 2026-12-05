@@ -482,7 +482,7 @@ test.describe('the workspace: add and delete', () => {
     await expect(page.getByTestId('delete-caption')).toHaveText('Lessons · 2');
     await expect(page.getByTestId('delete-advice')).toHaveText('Remove these first, then you can delete it.');
     await expect(page.getByTestId('delete-blocker')).toHaveText(['មេរៀនមួយ', 'មេរៀនពីរ']);
-    await expect(page.getByTestId('delete-blocker').first()).toHaveAttribute('href', '/lesson/update/s1');
+    await expect(page.getByTestId('delete-blocker').first()).toHaveAttribute('href', '/curriculum/workspace/c-school?node=lesson:s1');
     await expect(page.getByTestId('delete-ok')).toHaveCount(0);
     await shot(page, '2b-delete-blocked');
     await page.getByTestId('delete-close').click();

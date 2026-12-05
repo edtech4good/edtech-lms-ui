@@ -1,0 +1,173 @@
+<section class="card" aria-labelledby="lesson-h" data-testid="lesson-card">
+  <div class="card-head">
+    <h2 id="lesson-h" #heading tabindex="-1" data-testid="lesson-heading">{{ tierWord() }} settings</h2>
+    @if (content(); as c) {
+      <app-translations-panel tablename="lessons" [rowid]="c.lessonid" [row]="c" what="Lesson" />
+    }
+  </div>
+
+  @switch (readState()) {
+    @case ('loading') {
+      <p class="note" role="status" data-testid="lesson-loading">Loading the {{ tierWord().toLowerCase() }}…</p>
+    }
+    @case ('missing') {
+      <p class="note" role="alert" data-testid="lesson-missing">This {{ tierWord().toLowerCase() }} could not be found. It may have been deleted.</p>
+    }
+    @case ('failed') {
+      <p class="note" role="alert" data-testid="lesson-failed">
+        This {{ tierWord().toLowerCase() }} could not be loaded. Check the connection and try again.
+        <button type="button" class="btn" (click)="retry()" data-testid="lesson-retry">Try again</button>
+      </p>
+    }
+    @default {
+      <div class="grid">
+        <div class="field wide">
+          <label for="lesson-name">{{ tierWord() }} title <span class="req" aria-hidden="true">*</span></label>
+          <input
+            id="lesson-name"
+            type="text"
+            class="input"
+            [value]="values().name"
+            [disabled]="!canEdit() || busy()"
+            [attr.aria-invalid]="shown().name ? 'true' : null"
+            [attr.aria-describedby]="shown().name ? 'lesson-name-error' : null"
+            required
+            data-testid="lesson-name"
+            (input)="set('name', $any($event.target).value)"
+            (blur)="touch('name')"
+          />
+          @if (shown().name) {
+            <p class="error" id="lesson-name-error" data-testid="lesson-name-error">{{ shown().name }}</p>
+          }
+        </div>
+        <div class="field wide">
+          <label for="lesson-description">Description</label>
+          <textarea
+            id="lesson-description"
+            class="input area"
+            rows="3"
+            [value]="values().description"
+            [disabled]="!canEdit() || busy()"
+            [attr.aria-invalid]="shown().description ? 'true' : null"
+            [attr.aria-describedby]="shown().description ? 'lesson-description-error' : null"
+            data-testid="lesson-description"
+            (input)="set('description', $any($event.target).value)"
+          ></textarea>
+          @if (shown().description) {
+            <p class="error" id="lesson-description-error" data-testid="lesson-description-error">{{ shown().description }}</p>
+          }
+        </div>
+      </div>
+
+      <div class="points" data-testid="lesson-points">
+        <h3 id="lesson-points-h">Points</h3>
+        <div class="bar" aria-hidden="true">
+          @if (passShare(); as share) {
+            <span class="bar-pass" [style.left.%]="share">{{ passLabel() }}</span>
+            <span class="bar-mark" [style.left.%]="share"></span>
+          }
+          <div class="bar-track">
+            @for (part of split(); track part.key; let i = $index) {
+              <span [style.width.%]="shares()[i]" [style.background]="colours[part.key]"></span>
+            }
+          </div>
+        </div>
+        <div class="fields" role="group" aria-labelledby="lesson-points-h">
+          <div class="field">
+            <label for="lesson-total">Total points</label>
+            <input
+              id="lesson-total"
+              type="number"
+              min="1"
+              max="100000"
+              step="1"
+              class="input"
+              [value]="values().total"
+              [disabled]="!canEdit() || busy()"
+              [attr.aria-invalid]="shown().total ? 'true' : null"
+              [attr.aria-describedby]="shown().total ? 'lesson-total-error' : null"
+              data-testid="lesson-total"
+              (input)="set('total', $any($event.target).value)"
+              (blur)="touch('total')"
+            />
+            @if (shown().total) {
+              <p class="error" id="lesson-total-error" data-testid="lesson-total-error">{{ shown().total }}</p>
+            }
+          </div>
+          <div class="field">
+            <label for="lesson-pass">Pass mark (points)</label>
+            <input
+              id="lesson-pass"
+              type="number"
+              min="0"
+              max="100000"
+              step="1"
+              class="input"
+              [value]="values().pass"
+              [disabled]="!canEdit() || busy()"
+              [attr.aria-invalid]="shown().pass ? 'true' : null"
+              [attr.aria-describedby]="shown().pass ? 'lesson-pass-error' : 'lesson-pass-hint'"
+              data-testid="lesson-pass"
+              (input)="set('pass', $any($event.target).value)"
+              (blur)="touch('pass')"
+            />
+            @if (shown().pass) {
+              <p class="error" id="lesson-pass-error" data-testid="lesson-pass-error">{{ shown().pass }}</p>
+            }
+            <span class="hint" id="lesson-pass-hint" data-testid="lesson-pass-hint">{{ passHint() }}</span>
+          </div>
+        </div>
+        <dl class="fields split" data-testid="lesson-split">
+          @for (part of split(); track part.key) {
+            <div class="field">
+              <dt class="vis-label"><span class="dot" aria-hidden="true" [style.background]="colours[part.key]"></span>{{ part.label }}</dt>
+              <dd class="split-value" [attr.data-testid]="'lesson-split-' + part.key">{{ splitValue(part) }}</dd>
+            </div>
+          }
+        </dl>
+        <span class="hint" data-testid="lesson-split-note">{{ splitNote }}</span>
+      </div>
+
+      @if (canEdit()) {
+        <div class="actions">
+          <button type="button" class="btn" [disabled]="!dirty() || busy()" (click)="reset()" data-testid="lesson-discard">Discard</button>
+          <button type="button" class="btn primary" #saveButton [disabled]="!dirty() || busy()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="lesson-save">
+            {{ saving() ? 'Saving…' : 'Save changes' }}
+          </button>
+        </div>
+      }
+
+      <div class="visibility" #switchHost data-testid="lesson-visibility">
+        <div class="vis-text">
+          <span class="vis-label" id="lesson-vis-label">Visibility</span>
+          <span class="vis-state" id="lesson-vis-state" data-testid="lesson-vis-state">{{ visible() ? 'Visible to learners' : 'Hidden from learners' }}</span>
+          <span class="vis-note">Takes effect when you publish</span>
+          @if (canEdit() && dirty()) {
+            <span class="vis-note" id="lesson-vis-dirty" data-testid="lesson-vis-dirty">Save or discard your changes first.</span>
+          }
+        </div>
+        <nz-switch [ngModel]="visible()" [nzControl]="true" [nzDisabled]="!canEdit() || busy() || dirty()" [attr.data-testid]="'lesson-switch'" (click)="askSwitch()" />
+      </div>
+      @if (confirming()) {
+        <div class="confirm" role="alertdialog" aria-labelledby="lesson-confirm-text" data-testid="lesson-confirm" (keydown)="onConfirmKey($event)">
+          <p id="lesson-confirm-text" data-testid="lesson-confirm-text">{{ confirmQuestion() }}</p>
+          <div class="actions">
+            <button type="button" class="btn" (click)="cancelSwitch()" data-testid="lesson-confirm-cancel">Cancel</button>
+            <button type="button" class="btn primary" #confirmButton (click)="confirmSwitch()" data-testid="lesson-confirm-ok">{{ confirmOk() }}</button>
+          </div>
+        </div>
+      }
+      @if (canDelete()) {
+        <div class="danger-zone" data-testid="lesson-delete-zone">
+          <button type="button" class="btn danger" #deleteButton [disabled]="busy() || dirty()" [attr.aria-describedby]="dirty() ? 'lesson-delete-dirty' : null" (click)="askDelete()" data-testid="lesson-delete">{{ deleteName() }}</button>
+          @if (dirty()) {
+            <span class="vis-note" id="lesson-delete-dirty" data-testid="lesson-delete-dirty">Save or discard your changes first.</span>
+          }
+        </div>
+      }
+      @if (deleting()) {
+        <app-curriculum-delete-dialog [node]="node()" [labels]="labels()" [busy]="deleteBusy()" [consequence]="deleteConsequence" (closed)="closeDelete()" (confirmed)="confirmDelete()" (chosen)="closeDelete()" />
+      }
+    }
+  }
+</section>

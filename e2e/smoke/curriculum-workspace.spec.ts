@@ -356,7 +356,7 @@ test.describe('the Curricula workspace', () => {
     await expect(page.getByTestId('tree-show')).toHaveCount(0);
   });
 
-  test('keys: Down, Up, Right, Left, Home, End move the one tab stop; Enter on a lesson opens its edit screen', async ({ page }) => {
+  test('keys: Down, Up, Right, Left, Home, End move the one tab stop; Enter on a lesson selects it', async ({ page }) => {
     await openWorkspace(page, 'c-co');
     const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-key') ?? null);
     await rowFor(page, 'cur:c-co').focus();
@@ -387,7 +387,8 @@ test.describe('the Curricula workspace', () => {
     await page.keyboard.press('ArrowUp');
     expect(await focused()).toBe('lesson:s-4');
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/lesson\/update\/s-4$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co\?node=lesson:s-4$/);
+    await expect(rowFor(page, 'lesson:s-4')).toHaveAttribute('aria-selected', 'true');
   });
 
   test('Enter on the curriculum stays; Enter on a quiz row, a level and a click on a grade open their old edit screens', async ({ page }) => {
@@ -400,7 +401,7 @@ test.describe('the Curricula workspace', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/level\/quiz\/m-1$/);
     await openWorkspace(page, 'c-sc');
-    // a grade or a module is selected in place (slice 2a); only a lesson or a quiz row still opens its old screen
+    // a grade or a module is selected in place (slice 2a); only a quiz row still opens its old screen (a lesson is selected in place since 3b)
     await rowFor(page, 'grade:g-b').click();
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-sc\?node=grade:g-b$/);
     await expect(rowFor(page, 'grade:g-b')).toHaveAttribute('aria-selected', 'true');
@@ -420,8 +421,8 @@ test.describe('the Curricula workspace', () => {
     await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
     // and an old edit screen reached from the tree has its own crumbs, not the workspace's
     await openWorkspace(page, 'c-co');
-    await rowFor(page, 'lesson:s-1').click();
-    await expect(page).toHaveURL(/\/lesson\/update\/s-1$/);
+    await rowFor(page, 'quiz:m-1').click();
+    await expect(page).toHaveURL(/\/level\/quiz\/m-1$/);
     await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
   });
 

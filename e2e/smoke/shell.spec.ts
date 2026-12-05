@@ -147,24 +147,31 @@ test('every link navigates and becomes the one current page', async () => {
 });
 
 test('a child page keeps its parent active and shows the breadcrumb', async () => {
+  // The old lesson list is retired: its address goes to the curriculum list.
   await page.goto('/lesson/index');
+  await expect(page).toHaveURL(/\/curriculum\/index$/);
   const crumbs = page.locator('nav[aria-label="Breadcrumb"] li');
-  await expect(crumbs).toHaveText(['Content', 'Lessons']);
+  await expect(crumbs).toHaveText(['Content', 'Curricula']);
   // The Grades, Levels, Lessons and Map screens have no menu entry of their own: Curricula is the current item.
   await expect(nav.locator('[aria-current="page"]')).toHaveText('Curricula');
   await expect(nav.getByRole('link', { name: 'Lessons', exact: true })).toHaveCount(0);
 
-  // The demo seed has lessons; open the first one's Quiz page.
-  await page.locator('main a[href*="/lesson/quiz/"]').first().click();
+  // The demo seed has curricula with lessons: open the first curriculum, a lesson in its tree, then its Quiz in the old screen.
+  await page.getByRole('link', { name: /^Open/ }).first().click();
+  await expect(page).toHaveURL(/\/curriculum\/workspace\//);
+  const lessonRow = page.locator('[data-testid="tree-row"][data-tier="lesson"]').first();
+  await expect(lessonRow).toBeVisible();
+  await lessonRow.click();
+  await page.getByTestId('section-quiz').getByTestId('section-edit').click();
   await expect(page).toHaveURL(/\/lesson\/quiz\//);
 
   // Still Curricula, and the only current item.
   await expect(nav.locator('[aria-current="page"]')).toHaveText('Curricula');
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 
-  // Content > Lessons > Quiz; the middle crumb links back to the list.
-  await expect(crumbs).toHaveText(['Content', 'Lessons', 'Quiz']);
-  await expect(page.locator('nav[aria-label="Breadcrumb"] a')).toHaveAttribute('href', '/lesson/index');
+  // Content > Curricula > Quiz; the middle crumb links back to the curriculum list.
+  await expect(crumbs).toHaveText(['Content', 'Curricula', 'Quiz']);
+  await expect(page.locator('nav[aria-label="Breadcrumb"] a')).toHaveAttribute('href', '/curriculum/index');
 });
 
 test('the collapsed rail persists across a reload', async () => {
