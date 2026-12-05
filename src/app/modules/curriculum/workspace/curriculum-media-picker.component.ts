@@ -1,5 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
@@ -15,6 +15,7 @@ import {
   PICKER_PAGE_SIZE,
   PickerDoc,
   TYPE_FILTER_OPTIONS,
+  UPLOAD_RUNNING,
   addButtonText,
   docLabel,
   pageCount,
@@ -22,7 +23,7 @@ import {
   pickerTitle,
   tileOf,
   toggled,
-  typeWord,
+  holdsText,
 } from './curriculum-media-logic';
 
 /**
@@ -57,7 +58,7 @@ import {
               @if (kind() === 'plan') {
                 <label class="field">
                   <span class="lbl">Type</span>
-                  <select class="input" [value]="typeId()" (change)="onType($any($event.target).value)" data-testid="picker-type">
+                  <select class="input" [value]="typeId()" (change)="onType($any($event.target).value)" (mousedown)="typeOpen = true" (keydown)="onTypeKey($event)" (blur)="typeOpen = false" data-testid="picker-type">
                     @for (o of typeOptions; track o.value) {
                       <option [value]="o.value" [selected]="o.value === typeId()">{{ o.label }}</option>
                     }
@@ -78,11 +79,11 @@ import {
                 @for (d of docs(); track d.documentid) {
                   <li>
                     <label class="card" [class.disabled]="held().has(d.documentid)" [class.on]="isSelected(d.documentid)" data-testid="picker-card" [attr.data-id]="d.documentid">
-                      <input type="checkbox" class="check" [checked]="isSelected(d.documentid) || held().has(d.documentid)" [disabled]="held().has(d.documentid) || busy()" (change)="toggle(d)" data-testid="picker-check" />
+                      <input type="checkbox" class="check" [checked]="isSelected(d.documentid) || held().has(d.documentid)" [disabled]="held().has(d.documentid)" [attr.aria-disabled]="busy() ? 'true' : null" (change)="toggle(d, $event)" data-testid="picker-check" />
                       <span class="tile" aria-hidden="true">{{ tile(d) }}</span>
                       <span class="text">
                         <span class="name" data-testid="picker-card-title">{{ label(d) }}</span>
-                        <span class="meta">{{ typeName(d) }} · <span data-testid="picker-card-file">{{ d.documentname }}</span></span>
+                        <span class="meta" data-testid="picker-card-meta">{{ holds(d) }}</span>
                         @if (held().has(d.documentid)) {
                           <span class="held" data-testid="picker-card-held">{{ alreadyIn }}</span>
                         }
@@ -92,22 +93,22 @@ import {
                 }
               </ul>
               <div class="pages" data-testid="picker-pages">
-                <button type="button" class="btn small" [disabled]="pageIndex() <= 1 || loading()" (click)="go(pageIndex() - 1)" data-testid="picker-prev">Previous</button>
+                <button type="button" class="btn small" [attr.aria-disabled]="pageIndex() <= 1 || loading() ? 'true' : null" (click)="go(pageIndex() - 1)" data-testid="picker-prev">Previous</button>
                 <span data-testid="picker-page">Page {{ pageIndex() }} of {{ pages() }}</span>
-                <button type="button" class="btn small" [disabled]="pageIndex() >= pages() || loading()" (click)="go(pageIndex() + 1)" data-testid="picker-next">Next</button>
+                <button type="button" class="btn small" [attr.aria-disabled]="pageIndex() >= pages() || loading() ? 'true' : null" (click)="go(pageIndex() + 1)" data-testid="picker-next">Next</button>
               </div>
             }
           </div>
         } @else {
           <div class="panel" role="tabpanel" id="picker-panel-upload" aria-labelledby="picker-tab-upload" data-testid="picker-upload">
-            <app-document-upload-modal [inline]="true" [compact]="true" idPrefix="picker-upload" (storedDocuments)="onStored($event)"></app-document-upload-modal>
+            <app-document-upload-modal [inline]="true" [compact]="true" idPrefix="picker-upload" (storedDocuments)="onStored($event)" (busyChange)="uploading.set($event)"></app-document-upload-modal>
           </div>
         }
 
         <div class="footer">
-          <span class="count" role="status" data-testid="picker-count">{{ selected().length === 0 ? '' : selected().length + ' selected' }}</span>
-          <button type="button" class="btn" [disabled]="busy()" (click)="closed.emit()" data-testid="picker-cancel">Cancel</button>
-          <button type="button" class="btn primary" [disabled]="selected().length === 0 || busy()" (click)="confirm()" data-testid="picker-add">{{ busy() ? 'Adding…' : addText() }}</button>
+          <span class="count" role="status" data-testid="picker-count">{{ uploading() ? uploadRunning : selected().length === 0 ? '' : selected().length + ' selected' }}</span>
+          <button type="button" class="btn" [attr.aria-disabled]="locked() ? 'true' : null" (click)="close()" data-testid="picker-cancel">Cancel</button>
+          <button type="button" class="btn primary" [attr.aria-disabled]="selected().length === 0 || busy() || uploading() ? 'true' : null" (click)="confirm()" data-testid="picker-add">{{ busy() ? 'Adding…' : addText() }}</button>
         </div>
       </div>
     </div>
@@ -117,7 +118,7 @@ import {
       :host { font-family: var(--font-body); color: var(--color-ink); }
       .scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(30, 41, 59, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
       .dialog { width: 760px; max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(9, 16, 29, 0.24); padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; }
-      h2 { margin: 0; font: 700 20px/1.6 var(--font-body); }
+      h2 { margin: 0; font: 700 20px/1.7 var(--font-body); }
       .tabs { display: flex; gap: 6px; border-bottom: 1.5px solid var(--color-edge); }
       .tab { border: none; background: none; padding: 8px 14px; font: 600 14px/1.6 var(--font-body); color: var(--color-text-2-dark); cursor: pointer; border-radius: 10px 10px 0 0; }
       .tab[aria-selected='true'] { color: var(--color-ink); box-shadow: inset 0 -3px 0 var(--color-action); }
@@ -136,15 +137,15 @@ import {
       .tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: #e6f4f5; color: #0e6b73; font: 700 11px/36px var(--font-body); text-align: center; }
       .text { display: flex; flex-direction: column; min-width: 0; }
       .name { font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; }
-      .meta { font: 400 12px/1.5 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
-      .held { font: 600 12px/1.5 var(--font-body); color: #475569; }
+      .meta { font: 400 12px/1.7 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
+      .held { font: 600 12px/1.7 var(--font-body); color: #475569; }
       .pages { display: flex; align-items: center; justify-content: center; gap: 12px; font: 500 13px/1.5 var(--font-body); }
       .footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
       .count { margin-right: auto; font: 500 13px/1.5 var(--font-body); color: var(--color-text-2-dark); }
       .btn { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: none; border-radius: 12px; background: #fff; color: var(--color-ink); font: 600 13px/1 var(--font-body); cursor: pointer; box-shadow: 0 3px 0 #cbd5e1, inset 0 0 0 1.5px var(--color-field-edge); }
       .btn.small { min-height: 34px; padding: 0 12px; }
       .btn.primary { background: var(--color-action); color: #fff; box-shadow: 0 3px 0 #1e40af; }
-      .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+      .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
     `,
   ],
 })
@@ -153,6 +154,8 @@ export class CurriculumMediaPickerComponent {
   private readonly permissions = inject(NgxPermissionsService);
   private readonly notification = inject(NzNotificationService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly kind = input.required<MediaKind>();
   /** The documents the section already holds: shown, disabled. */
@@ -165,6 +168,11 @@ export class CurriculumMediaPickerComponent {
   readonly title = computed(() => pickerTitle(this.kind()));
   readonly held = computed(() => this.existing() as ReadonlySet<string>);
   readonly tab = signal<'library' | 'upload'>('library');
+  /** An upload is in flight: the dialog cannot be closed until it ends (its note says so). */
+  readonly uploading = signal(false);
+  readonly uploadRunning = UPLOAD_RUNNING;
+  /** The type select's list is open: Escape then closes only the list. */
+  typeOpen = false;
   readonly canUpload = signal(false);
   readonly search = signal('');
   readonly typeId = signal('');
@@ -180,6 +188,7 @@ export class CurriculumMediaPickerComponent {
   readonly addText = computed(() => addButtonText(this.selected().length));
   readonly typeOptions = TYPE_FILTER_OPTIONS;
   readonly alreadyIn = ALREADY_IN;
+  readonly locked = computed(() => this.busy() || this.uploading());
 
   private readonly requests = new Subject<void>();
   private readonly typed = new Subject<string>();
@@ -218,7 +227,7 @@ export class CurriculumMediaPickerComponent {
 
   label = docLabel;
   tile = (d: PickerDoc): string => tileOf(d.documenttypeid);
-  typeName = (d: PickerDoc): string => typeWord(d.documenttypeid);
+  holds = (d: PickerDoc): string => holdsText(d.documenttypeid, d.documenttitle, d.documentname);
   isSelected = (id: string): boolean => this.selected().includes(id);
 
   onSearch(text: string): void {
@@ -230,11 +239,18 @@ export class CurriculumMediaPickerComponent {
     this.requests.next();
   }
   go(page: number): void {
-    this.pageIndex.set(Math.max(1, Math.min(this.pages(), page)));
+    const to = Math.max(1, Math.min(this.pages(), page));
+    if (to === this.pageIndex() || this.loading()) return;
+    this.pageIndex.set(to);
     this.requests.next();
   }
-  toggle(d: PickerDoc): void {
-    if (this.held().has(d.documentid) || this.busy()) return;
+  toggle(d: PickerDoc, event?: Event): void {
+    if (this.held().has(d.documentid)) return;
+    if (this.busy()) {
+      // the adds are running: the box goes back to what it was (the control stays enabled so focus is not lost)
+      if (event?.target instanceof HTMLInputElement) event.target.checked = this.isSelected(d.documentid);
+      return;
+    }
     this.known.set(d.documentid, d);
     this.selected.update((s) => toggled(s, d.documentid));
   }
@@ -252,9 +268,17 @@ export class CurriculumMediaPickerComponent {
     this.pageIndex.set(1);
     this.tab.set('library');
     this.requests.next();
+    // the upload form is gone: focus goes to the library tab, inside the dialog
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#picker-tab-library')?.focus(), { injector: this.injector });
+  }
+
+  /** Cancel: nothing while the adds or an upload are running. */
+  close(): void {
+    if (!this.locked()) this.closed.emit();
   }
 
   confirm(): void {
+    if (this.busy() || this.uploading()) return;
     const docs = this.selected()
       .map((id) => this.known.get(id))
       .filter((d): d is PickerDoc => d !== undefined);
@@ -262,14 +286,23 @@ export class CurriculumMediaPickerComponent {
   }
 
   onScrim(e: MouseEvent): void {
-    if (e.target === e.currentTarget && !this.busy()) this.closed.emit();
+    if (e.target === e.currentTarget) this.close();
   }
   onKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (!this.busy()) this.closed.emit();
+      this.close();
     }
+  }
+  /** Escape in the type select: while its list is open it closes only the list. */
+  onTypeKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape' && this.typeOpen) {
+      this.typeOpen = false;
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') this.typeOpen = true;
   }
   onTabKey(e: KeyboardEvent): void {
     if (!this.canUpload() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;

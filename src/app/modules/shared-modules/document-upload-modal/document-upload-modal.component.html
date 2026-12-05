@@ -59,6 +59,6 @@
 <div *ngIf="inline" class="upload-inline" data-testid="upload-inline">
   <ng-container *ngTemplateOutlet="body"></ng-container>
   <div class="upload-inline-actions">
-    <button nz-button nzType="primary" [nzLoading]="uploading" [disabled]="entries.length === 0 || uploading" (click)="submit()" data-testid="upload-inline-submit">Upload</button>
+    <button nz-button nzType="primary" [attr.aria-disabled]="entries.length === 0 || uploading ? 'true' : null" [class.upload-inline-busy]="entries.length === 0 || uploading" (click)="submit()" data-testid="upload-inline-submit">{{ uploading ? 'Uploading…' : 'Upload' }}</button>
   </div>
 </div>

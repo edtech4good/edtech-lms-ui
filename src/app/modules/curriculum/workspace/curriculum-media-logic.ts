@@ -52,7 +52,7 @@ export interface MediaContent {
 export interface MediaRow {
   id: string;
   name: string;
-  /** The document's title (else its file name), and for a learning row that is on its points: "Intro video · 20 points". */
+  /** What the row holds, "Video · intro.mp4", and for a learning row that is on its points: "Video · intro.mp4 · 20 points". */
   meta: string;
   off: boolean;
   order: number;
@@ -95,17 +95,29 @@ export const pointsWord = (n: number): string => `${formatPoints(n)} ${n === 1 ?
 
 const present = (text: string | null | undefined): string => (typeof text === 'string' ? text.trim() : '');
 
+/** The key an upload is stored under: a uuid and an extension. It means nothing to a person, so it is not shown beside a title. */
+const KEY_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\./i;
+
+/** The file name to show second: always when there is no title (it is the label's fallback elsewhere), never a bare uuid key when a title exists. */
+export function fileNameShown(title: string | null | undefined, name: string | null | undefined): string {
+  const file = present(name);
+  return present(title) !== '' && KEY_NAME.test(file) ? '' : file;
+}
+
+/** What a row or card says it holds: the file's type and its file name ("Video · intro.mp4"). */
+export const holdsText = (typeId: number | null | undefined, title: string | null | undefined, name: string | null | undefined): string =>
+  [typeWord(typeId), fileNameShown(title, name)].filter((p) => p !== '').join(' · ');
+
 /** The rows of one section in the order central answered them (it sorts by each row's order), switched-off ones included. */
 export function mediaRowsOf(content: MediaContent, kind: MediaKind): MediaRow[] {
   if (kind === 'learning') {
     return (content.learnings ?? []).map((l, i) => {
       const off = isOff(l.lessonlearningstatus);
-      const title = present(l.documenttitle) || present(l.documentname);
       const points = !off && typeof l.points === 'number' && Number.isFinite(l.points) ? pointsWord(l.points) : '';
       return {
         id: l.lessonlearningid,
         name: l.lessonlearningname,
-        meta: [title, points].filter((p) => p !== '').join(' · '),
+        meta: [holdsText(l.documenttypeid, l.documenttitle, l.documentname), points].filter((p) => p !== '').join(' · '),
         off,
         order: typeof l.lessonlearningorder === 'number' ? l.lessonlearningorder : i + 1,
         documentid: l.documentid ?? null,
@@ -116,7 +128,7 @@ export function mediaRowsOf(content: MediaContent, kind: MediaKind): MediaRow[] 
   return (content.plans ?? []).map((p, i) => ({
     id: p.lessonplanid,
     name: p.lessonplanname,
-    meta: present(p.documenttitle) || present(p.documentname),
+    meta: holdsText(p.documenttypeid, p.documenttitle, p.documentname),
     off: isOff(p.lessonplanstatus),
     order: typeof p.lessonplanorder === 'number' ? p.lessonplanorder : i + 1,
     documentid: p.documentid ?? null,
@@ -181,7 +193,7 @@ export function toggled(selected: readonly string[], id: string): string[] {
   return selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
 }
 
-export const addButtonText = (n: number): string => (n === 1 ? 'Add 1 file' : `Add ${n} files`);
+export const addButtonText = (n: number): string => (n === 0 ? 'Add files' : n === 1 ? 'Add 1 file' : `Add ${n} files`);
 export const addedText = (n: number): string => (n === 1 ? 'Added 1 file.' : `Added ${n} files.`);
 export const ALREADY_IN = 'Already in this lesson';
 export const NOT_A_VIDEO = 'Only video files can be added to Learning.';
@@ -251,8 +263,12 @@ export const removeConsequence = (kind: MediaKind): string =>
   kind === 'learning' ? "The lesson's points are shared out again over its other steps." : 'Learners never see the teacher plan; facilitators stop seeing it after the next publish.';
 export const removedText = (name: string): string => `${name} was removed from the lesson.`;
 export const switchedText = (name: string, direction: 'on' | 'off'): string => `${name} is switched ${direction}.`;
-export const switchLabel = (name: string, off: boolean): string => `${name}: ${off ? 'off' : 'on'}`;
+/** The switch's name is the row's; whether it is on is `aria-checked`'s to say. */
+export const switchLabel = (name: string): string => name;
 export const removeLabel = (name: string): string => `Remove ${name} from lesson`;
+/** The line a refused add says: the file's name, then central's reason ("Intro video: That file is already in this lesson."). */
+export const refusalLine = (name: string, status: number | undefined, body: unknown): string => `${escapeHtml(name)}: ${refusalSentence(status, body)}`;
+export const UPLOAD_RUNNING = 'An upload is in progress. You can close this when it finishes.';
 export const SECTION_REREAD_FAILED = 'The lesson could not be read again. Reload the page.';
 
 /**

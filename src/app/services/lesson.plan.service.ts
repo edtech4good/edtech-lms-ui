@@ -13,20 +13,6 @@ export class LessonPlanService {
     private readonly coreService: CoreService,
   ) { }
 
-  getplans(lessonid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}lesson/plan/${lessonid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
-  getplan(lessonid: string, lessonplanid: string) {
-    return this.http.get(
-      `${this.coreService.CORE_API()}lesson/plan/${lessonid}/${lessonplanid}`,
-      this.coreService.jsonhttpOptions
-    );
-  }
-
   activateplan(lessonplanid: string) {
     return this.http.put(`${this.coreService.CORE_API()}lesson/plan/activate/${lessonplanid}`, {}, this.coreService.jsonhttpOptions);
   }
@@ -62,23 +48,5 @@ export class LessonPlanService {
     );
   }
 
-
-  updateplan(lessonplanid: string, lessonplan: {
-    "documentid": string;
-    "lessonplanname": string;
-    "lessonplandescription": string;
-    "lessonid": string;
-  }) {
-    return this.http.put(
-      `${this.coreService.CORE_API()}lesson/plan/${lessonplanid}`,
-      {
-        "lessonid": lessonplan.lessonid,
-        "documentid": lessonplan.documentid,
-        "lessonplanname": lessonplan.lessonplanname,
-        "lessonplandescription": lessonplan.lessonplandescription
-      },
-      this.coreService.jsonhttpOptions
-    );
-  }
 
 }

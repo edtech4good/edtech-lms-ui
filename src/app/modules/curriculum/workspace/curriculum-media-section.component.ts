@@ -21,7 +21,7 @@ import {
   documentsIn,
   inOrder,
   mediaRowsOf,
-  refusalSentence,
+  refusalLine,
   removeConsequence,
   removeLabel,
   removeQuestion,
@@ -171,7 +171,7 @@ import {
       .btn.danger { background: #b42318; color: #fff; box-shadow: 0 3px 0 #7a1810; }
       .scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(30, 41, 59, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
       .dialog { width: 480px; max-width: 100%; box-sizing: border-box; background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(9, 16, 29, 0.24); padding: 24px 28px; display: flex; flex-direction: column; gap: 12px; }
-      .dialog h2 { font-size: 20px; overflow-wrap: anywhere; }
+      .dialog h2 { font: 700 20px/1.7 var(--font-body); overflow-wrap: anywhere; }
       .dialog p { margin: 0; font: 400 15px/1.75 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
       .actions { display: flex; justify-content: flex-end; gap: 10px; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -229,7 +229,7 @@ export class CurriculumMediaSectionComponent {
   }
 
   handleName = (row: MediaRow): string => handleLabel(row.name);
-  switchName = (row: MediaRow): string => switchLabel(row.name, row.off);
+  switchName = (row: MediaRow): string => switchLabel(row.name);
   removeName = (row: MediaRow): string => removeLabel(row.name);
   removeAsk = (row: MediaRow): string => removeQuestion(row.name);
 
@@ -304,7 +304,7 @@ export class CurriculumMediaSectionComponent {
         added += 1;
       } catch (e) {
         const err = e as { status?: number; error?: unknown };
-        this.notification.create('error', 'Error', refusalSentence(err.status, err.error));
+        this.notification.create('error', 'Error', refusalLine(p.name, err.status, err.error));
         break;
       }
     }
@@ -326,8 +326,8 @@ export class CurriculumMediaSectionComponent {
     try {
       await firstValueFrom(call);
     } catch {
-      // central's refusal is the interceptor's one notice; the switch was never moved, so it is as it was
-      this.working.set(false);
+      // central's refusal is the interceptor's one notice; the switch was never moved. The lesson is read again: the refusal may mean it changed elsewhere.
+      await this.reread();
       this.focus(`[data-testid="section-row"][data-id="${row.id}"] [data-testid="media-switch"]`);
       return;
     }
@@ -367,6 +367,7 @@ export class CurriculumMediaSectionComponent {
       // central's refusal (the last switched-on row while the pass mark is above 0, say) is the interceptor's one notice
       this.removeBusy.set(false);
       this.cancelRemove();
+      await this.reread();
       return;
     }
     this.removeBusy.set(false);

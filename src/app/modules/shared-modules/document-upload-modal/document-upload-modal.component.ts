@@ -36,6 +36,8 @@ export class DocumentUploadModalComponent {
   @Input() inline = false;
   /** The rows the server answered for the files it stored (a batch's, in order). */
   @Output() storedDocuments = new EventEmitter<StoredDocument[]>();
+  /** An upload started (true) or ended (false). */
+  @Output() busyChange = new EventEmitter<boolean>();
   /** After a batch in which at least one file was stored: how many. */
   @Output() uploaded = new EventEmitter<number>();
 
@@ -69,6 +71,7 @@ export class DocumentUploadModalComponent {
   async submit(): Promise<void> {
     if (this.entries.length === 0 || this.uploading) return;
     this.uploading = true;
+    this.busyChange.emit(true);
     this.cd.markForCheck();
     this.store.dispatch(setloadingAction());
     const batch = this.entries.map((e) => ({ ...e, error: undefined }));
@@ -76,6 +79,7 @@ export class DocumentUploadModalComponent {
     const results = await this.documentService.uploadEach(batch, this.meta);
     this.store.dispatch(unsetloadingAction());
     this.uploading = false;
+    this.busyChange.emit(false);
     this.cd.markForCheck();
     const refused = results.filter((r) => r.error);
     const stored = results.length - refused.length;
