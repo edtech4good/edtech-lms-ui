@@ -1,5 +1,5 @@
 /**
- * What a list page keeps in sessionStorage between visits: the lesson list and the curriculum map (rows read in one
+ * What a list page keeps in sessionStorage between visits: the curriculum map (rows read in one
  * organisation), and the question list's remembered search. A copy read in one organisation must never be shown in
  * another, so these are dropped whenever the acting organisation changes, on sign-in and on sign-out.
  */
@@ -7,7 +7,6 @@
 export const MAP_TREE_CACHE_KEY = 'JqGJMqfgE9HEU6hC';
 
 export const LIST_CACHE_KEYS = [
-  'lessonData',
   'tempData',
   'filter',
   MAP_TREE_CACHE_KEY,

@@ -143,8 +143,8 @@ const routes: Routes = [
         canActivate: [AuthGuard],
         data: {
           group: 'Content',
-          crumb: 'Lessons',
-          crumbLink: '/lesson/index',
+          crumb: 'Curricula',
+          crumbLink: '/curriculum/index',
           role: [],
         },
       },

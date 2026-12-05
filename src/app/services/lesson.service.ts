@@ -1,4 +1,5 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { Injectable } from '@angular/core';
 import { IPaging } from 'src/app/models/IPaging';
 import { CoreService } from 'src/app/services/core.service';
@@ -29,6 +30,7 @@ export class LessonService {
   activate(lessonid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/activate/${lessonid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -36,6 +38,7 @@ export class LessonService {
   deactivate(lessonid: string) {
     return this.http.put(
       `${this.coreService.CORE_API()}lesson/deactivate/${lessonid}`,
+      {},
       this.coreService.jsonhttpOptions
     );
   }
@@ -43,6 +46,27 @@ export class LessonService {
   /** Saves a module's lessons in this order: the list holds every lesson that is not deleted, once each. A refusal is the interceptor's one notice. */
   reorder(levelid: string, lessonids: string[]) {
     return this.http.put(`${this.coreService.CORE_API()}lesson/reorder/${levelid}`, { lessonids }, this.coreService.jsonhttpOptions);
+  }
+
+  /** Changes only the fields named (PATCH). A refusal is the interceptor's one notice (a taken name, 409, is worded by the caller). */
+  patch(lessonid: string, body: Record<string, unknown>) {
+    return this.http.patch(`${this.coreService.CORE_API()}lesson/${lessonid}`, body, this.coreService.jsonhttpOptions);
+  }
+
+  /** The lesson with its learning, practice, quiz and teacher plan rows, in one read. The caller says every failure. */
+  content(lessonid: string) {
+    return this.http.get<{ data?: unknown }>(`${this.coreService.CORE_API()}lesson/content/${lessonid}`, {
+      ...this.coreService.jsonhttpOptions,
+      context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true),
+    });
+  }
+
+  /** One lesson, read for the old Lesson address to find the module it is in. The caller says every failure, so the interceptor stays quiet. */
+  lookup(lessonid: string) {
+    return this.http.get<{ data?: { levelid?: string } }>(`${this.coreService.CORE_API()}lesson/${lessonid}`, {
+      ...this.coreService.jsonhttpOptions,
+      context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true),
+    });
   }
 
   update(lesson: any) {
