@@ -53,7 +53,7 @@ export class LessonService {
       this.coreService.jsonhttpOptions
     );
   }
-  create(lessonname: string, lessondescription: string, levelid: string, lessonorder: number, total_points: number, passing_points: number) {
+  create(lessonname: string, lessondescription: string | undefined, levelid: string, lessonorder: number, total_points?: number, passing_points?: number) {
     return this.http.post(
       `${this.coreService.CORE_API()}lesson/create`, {
       lessonname,
