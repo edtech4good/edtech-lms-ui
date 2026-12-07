@@ -367,3 +367,73 @@ export function refusalSentence(status: number | undefined, body: unknown): stri
   if (status === 404 || status === 409) return escapeHtml(own || (status === 409 ? 'That question is already there.' : 'That record was not found. It may have been removed, or it may not be yours to see.'));
   return 'Something went wrong. Check the connection and try again.';
 }
+
+// ---- "Write a new one" -------------------------------------------------------------------------------------------
+
+/** The picker's two tabs: the bank, and the question form. */
+export type PickerTab = 'bank' | 'write';
+export const BANK_TAB = 'Pick from the bank';
+export const WRITE_TAB = 'Write a new one';
+export const NEW_QUESTION = '+ New question';
+export const WRITE_SUBMIT = 'Create and add';
+export const CREATED_AND_ADDED = 'Question created and added.';
+export const IDENTIFIER_TAKEN = 'A question with this identifier already exists.';
+
+/** The tabs the picker shows: the bank needs the right to read it, the form the right to make a question. */
+export const tabsOf = (canBank: boolean, canWrite: boolean): PickerTab[] => [...(canBank ? (['bank'] as const) : []), ...(canWrite ? (['write'] as const) : [])];
+
+/** The tab the picker opens on: the one asked for when it is there, else the first there is. */
+export function startTabOf(wanted: PickerTab, available: readonly PickerTab[]): PickerTab {
+  return available.includes(wanted) ? wanted : available[0] ?? 'bank';
+}
+
+/** The sentence under the identifier when central says it is taken: central's own words, else ours. Plain text (a field, not a notice). */
+export function identifierTakenText(body: unknown): string {
+  const said = typeof body === 'object' && body !== null ? (body as { errormessage?: unknown }).errormessage : undefined;
+  return typeof said === 'string' && said.trim() !== '' ? said.trim() : IDENTIFIER_TAKEN;
+}
+
+/** The sentence with a full stop, unless it already ends in one (an English or a Khmer one). */
+const stopped = (sentence: string): string => (/[.!?។]$/.test(sentence) ? sentence : `${sentence}.`);
+
+/** The notice when the question is in the bank but is not in the practice or quiz: say what was done and what was not. */
+export const createdNotAddedText = (reasonSentence: string): string => `The question was created in the bank but could not be added: ${stopped(reasonSentence)}`;
+
+/** What came of writing a question and adding it: the facts of each step, as the page saw them. */
+export interface WriteSteps {
+  identifier: string;
+  /** The status and body of the refused question create; undefined when it went through. */
+  create?: { status: number | undefined; body: unknown };
+  /** The id central answered for the new question; null when it did not say. */
+  questionid: string | null;
+  /** The first failure of making the practice or quiz or of linking the question; null when both went through. */
+  link: { status: number | undefined; body: unknown } | null;
+}
+export type WriteOutcome =
+  /** The identifier is taken: the dialog stays on the form, the words go against the field, everything typed stays. */
+  | { kind: 'identifier-taken'; message: string }
+  /** Another refusal of the create: one notice, the dialog stays on the form. */
+  | { kind: 'create-refused'; notice: string }
+  /** The question is in the bank but not in the practice or quiz: one notice, and the picker goes to the bank searching for it. */
+  | { kind: 'created-not-added'; notice: string; search: string }
+  | { kind: 'done'; notice: string };
+
+export function writeOutcome(s: WriteSteps): WriteOutcome {
+  if (s.create) {
+    if (s.create.status === 409) return { kind: 'identifier-taken', message: identifierTakenText(s.create.body) };
+    return { kind: 'create-refused', notice: refusalLine(s.identifier, s.create.status, s.create.body) };
+  }
+  if (s.questionid === null || s.questionid === '') {
+    return { kind: 'created-not-added', notice: createdNotAddedText('Its place in the bank could not be read.'), search: s.identifier };
+  }
+  if (s.link) return { kind: 'created-not-added', notice: createdNotAddedText(refusalSentence(s.link.status, s.link.body)), search: s.identifier };
+  return { kind: 'done', notice: CREATED_AND_ADDED };
+}
+
+/** The requests after the question exists: the same plan as picking it from the bank (the practice or quiz first when there is none). */
+export function writePlan(kind: QuestionKind, target: QuestionGroup | null, groups: readonly QuestionGroup[], lessonName: string, created: { questionid: string; identifier: string }): AddPlan {
+  return addPlan(kind, target, groups, lessonName, [{ questionid: created.questionid, questionidentifier: created.identifier }]);
+}
+
+/** The permission to write a question into the bank. */
+export const WRITE_PERMISSION = 'create_question';

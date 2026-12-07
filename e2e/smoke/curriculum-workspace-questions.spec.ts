@@ -653,7 +653,9 @@ test.describe('the workspace: Practice and Quiz', () => {
     await open(page);
     await expect(practice(page).getByTestId('group-empty-warning')).toHaveText('Learners will see an empty practice.');
     await practice(page).getByTestId('question-switch').first().click();
-    await expect(practice(page).getByTestId('group-empty-warning')).toHaveCount(1);
+    // the first link is switched on and its question can be given: once the lesson is read again there is nothing to warn about
+    await expect(practice(page).getByTestId('question-switch').first()).toHaveAttribute('aria-checked', 'true');
+    await expect(practice(page).getByTestId('group-empty-warning')).toHaveCount(0);
     central.practices[0].links.push({ id: 'l10', questionid: 'q2', status: true, order: 3 });
     await page.reload();
     await expect(practice(page).getByTestId('question-row')).toHaveCount(3);

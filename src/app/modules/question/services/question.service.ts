@@ -76,6 +76,14 @@ export class QuestionService {
       this.coreService.jsonhttpOptions
     );
   }
+  /** The same create as `create`, for the lesson page's picker: the caller says a refusal in the dialog, so the interceptor stays quiet. */
+  createQuiet(question: Question) {
+    return this.http.post(
+      `${this.coreService.CORE_API()}question/create`,
+      { ...question },
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) }
+    );
+  }
   get(questionid: string) {
     return this.http.get(
       `${this.coreService.CORE_API()}question/${questionid}`,

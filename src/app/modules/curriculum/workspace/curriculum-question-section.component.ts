@@ -5,6 +5,8 @@ import { RouterLink } from '@angular/router';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { firstValueFrom } from 'rxjs';
+import { Question } from 'src/app/models/question.model';
+import { QuestionService } from '../../question/services/question.service';
 import { LessonPracticeQuestionService } from 'src/app/services/lesson.practice.question.service';
 import { LessonPracticeService } from 'src/app/services/lesson.practice.service';
 import { LessonQuizQuestionService } from 'src/app/services/lesson.quiz.question.service';
@@ -15,13 +17,16 @@ import {
   BANK_PERMISSION,
   BankQuestion,
   EDIT_QUESTION_PERMISSION,
+  NEW_QUESTION,
   NO_QUESTIONS_YET,
+  PickerTab,
   QUESTION_PERMISSION,
   QuestionGroup,
   QuestionKind,
   QuestionRow,
   REMOVE_STAYS,
   SECTION_REREAD_FAILED,
+  AddPlan,
   addPlan,
   addedText,
   editLabel,
@@ -37,6 +42,9 @@ import {
   reorderIds,
   severalNote,
   switchedText,
+  WRITE_PERMISSION,
+  writeOutcome,
+  writePlan,
 } from './curriculum-question-logic';
 import { CurriculumQuestionPickerComponent } from './curriculum-question-picker.component';
 import {
@@ -57,6 +65,13 @@ import {
   sameOrder,
 } from './curriculum-reorder-logic';
 
+interface PlanFailure {
+  stage: 'group' | 'noid' | 'link';
+  label: string;
+  status: number | undefined;
+  body: unknown;
+}
+
 /**
  * One editable section of the lesson page, Practice or Quiz: each practice (or quiz) the lesson has, with its name, points and
  * switch, and its question rows (drag handle, type tile, the question's words, a switch, remove), and "Add from bank" with the
@@ -76,6 +91,9 @@ import {
           <h2 [id]="'q-h-' + kind()" #heading tabindex="-1" data-testid="section-title">{{ section().title }} <span class="count" data-testid="section-count">· {{ section().count }}</span></h2>
           <span class="subline" data-testid="section-subline">{{ section().subline }}</span>
         </div>
+        @if (groups().length === 0 && canWriteHere()) {
+          <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(null, 'write')" data-testid="question-new">{{ newLabel }}</button>
+        }
         @if (groups().length === 0 && canAddHere()) {
           <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(null)" data-testid="question-add">Add from bank</button>
         }
@@ -100,6 +118,9 @@ import {
               </button>
             }
             <span class="row-state" data-testid="group-state">{{ g.off ? 'Off' : 'On' }}</span>
+            @if (canWriteHere()) {
+              <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(g.id, 'write')" data-testid="question-new">{{ newLabel }}</button>
+            }
             @if (canAddHere()) {
               <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(g.id)" data-testid="question-add">Add from bank</button>
             }
@@ -180,7 +201,7 @@ import {
       <span class="sr-only" [id]="'q-hint-' + kind()">Press Space to pick up, then use the arrow keys.</span>
 
       @if (picking()) {
-        <app-curriculum-question-picker [kind]="kind()" [lessonName]="content().lessonname" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" (closed)="closePicker()" (confirmed)="runAdd($event)" />
+        <app-curriculum-question-picker #picker [kind]="kind()" [lessonName]="content().lessonname" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" [startTab]="pickTab()" [canBank]="hasBank()" [canWrite]="canWriteQuestion()" (closed)="closePicker()" (confirmed)="runAdd($event)" (written)="runWrite($event)" />
       }
       @if (removing(); as pending) {
         <div class="scrim" (mousedown)="onScrim($event)" data-testid="remove-scrim">
@@ -256,6 +277,8 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   private readonly quizzes = inject(LessonQuizService);
   private readonly practiceLinks = inject(LessonPracticeQuestionService);
   private readonly quizLinks = inject(LessonQuizQuestionService);
+  private readonly questionService = inject(QuestionService);
+  private readonly picker = viewChild(CurriculumQuestionPickerComponent);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
   readonly kind = input.required<QuestionKind>();
@@ -282,9 +305,14 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   readonly canCreateRow = signal(false);
   readonly canUpdateRow = signal(false);
   readonly canEditQuestion = signal(false);
+  readonly canWriteQuestion = signal(false);
+  readonly newLabel = NEW_QUESTION;
+  readonly pickTab = signal<PickerTab>('bank');
   readonly canLink = computed(() => this.hasLink());
   /** "Add from bank" needs the link permission and the bank; a lesson with none also needs the right to make one. */
   readonly canAddHere = computed(() => this.hasLink() && this.hasBank() && (this.groups().length > 0 || this.canCreateRow()));
+  /** "+ New question" needs the link permission and the right to write a question; a lesson with none also needs the right to make one. */
+  readonly canWriteHere = computed(() => this.hasLink() && this.canWriteQuestion() && (this.groups().length > 0 || this.canCreateRow()));
   /** A request, or the read that follows it, is in flight: every control of the section waits. */
   readonly working = signal(false);
   readonly picking = signal(false);
@@ -309,6 +337,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     void this.permissions.hasPermission([QUESTION_PERMISSION[kind].create]).then((ok) => this.canCreateRow.set(ok));
     void this.permissions.hasPermission([QUESTION_PERMISSION[kind].update]).then((ok) => this.canUpdateRow.set(ok));
     void this.permissions.hasPermission([EDIT_QUESTION_PERMISSION]).then((ok) => this.canEditQuestion.set(ok));
+    void this.permissions.hasPermission([WRITE_PERMISSION]).then((ok) => this.canWriteQuestion.set(ok));
   }
 
   handleName = (row: QuestionRow): string => handleLabel(row.name);
@@ -342,27 +371,32 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   }
 
   /** Reads the lesson again after a write: the answer is handed up, and the section unlocks (a failed read says so once). */
-  private async reread(): Promise<void> {
+  private async reread(): Promise<ApiLessonContent | null> {
     this.working.set(true);
     try {
       const res = await firstValueFrom(this.lessons.content(this.content().lessonid));
       const data = res?.data as ApiLessonContent | undefined;
       this.orders.set({});
-      if (data && data.lessonid === this.content().lessonid) this.changed.emit(data);
-      else this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
+      if (data && data.lessonid === this.content().lessonid) {
+        this.changed.emit(data);
+        return data;
+      }
+      this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
     } catch {
       this.orders.set({});
       this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
     } finally {
       this.working.set(false);
     }
+    return null;
   }
 
-  private readonly addSelector = (groupId: string | null): string => (groupId === null ? '[data-testid="question-add"]' : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="question-add"]`);
+  private readonly addSelector = (groupId: string | null, button: 'question-add' | 'question-new' = 'question-add'): string => (groupId === null ? `[data-testid="${button}"]` : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="${button}"]`);
 
   // ---- add
-  openPicker(groupId: string | null): void {
-    if (this.locked() || this.working() || !this.canAddHere()) return;
+  openPicker(groupId: string | null, tab: PickerTab = 'bank'): void {
+    if (this.locked() || this.working() || !(tab === 'write' ? this.canWriteHere() : this.canAddHere())) return;
+    this.pickTab.set(tab);
     const group = groupId === null ? null : this.groups().find((g) => g.id === groupId) ?? null;
     this.pickTarget = group?.id ?? null;
     this.held.set(group === null ? new Set() : linkedIds(group.rows));
@@ -377,17 +411,12 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   }
 
   /**
-   * The practice (or quiz) first when the lesson has none, then one request per question in the order they were chosen. The
-   * first refusal stops the rest and is said once, with the question's identifier; what was added stays, and the lesson is read again.
+   * The requests of an add plan: the practice (or quiz) first when the lesson has none, then one link per question in order. The
+   * first refusal stops the rest. Says what happened and leaves every notice, the re-read and the focus to the caller.
    */
-  async runAdd(picked: BankQuestion[]): Promise<void> {
-    if (this.adding()) return;
-    const target = this.pickTarget === null ? null : this.groups().find((g) => g.id === this.pickTarget) ?? null;
-    const plan = addPlan(this.kind(), target, this.groups(), this.content().lessonname, picked);
-    if (plan.links.length === 0) return;
+  private async applyPlan(plan: AddPlan, target: QuestionGroup | null): Promise<{ groupId: string; created: boolean; added: number; failure: PlanFailure | null }> {
     const lessonid = this.content().lessonid;
     const isPractice = this.kind() === 'practice';
-    this.adding.set(true);
     let groupId = target?.id ?? '';
     let created = false;
     if (plan.create) {
@@ -400,16 +429,9 @@ export class CurriculumQuestionSectionComponent implements OnInit {
         created = groupId !== '';
       } catch (e) {
         const err = e as { status?: number; error?: unknown };
-        this.notification.create('error', 'Error', refusalLine(c.name, err.status, err.error));
-        this.adding.set(false);
-        return;
+        return { groupId: '', created: false, added: 0, failure: { stage: 'group', label: c.name, status: err.status, body: err.error } };
       }
-      if (!created) {
-        this.adding.set(false);
-        this.notification.create('error', 'Error', refusalLine(c.name, 500, null));
-        await this.reread();
-        return;
-      }
+      if (!created) return { groupId: '', created: false, added: 0, failure: { stage: 'noid', label: c.name, status: 500, body: null } };
     }
     let added = 0;
     for (const link of plan.links) {
@@ -418,16 +440,101 @@ export class CurriculumQuestionSectionComponent implements OnInit {
         added += 1;
       } catch (e) {
         const err = e as { status?: number; error?: unknown };
-        this.notification.create('error', 'Error', refusalLine(link.identifier, err.status, err.error));
-        break;
+        return { groupId, created, added, failure: { stage: 'link', label: link.identifier, status: err.status, body: err.error } };
       }
     }
+    return { groupId, created, added, failure: null };
+  }
+
+  /**
+   * The practice (or quiz) first when the lesson has none, then one request per question in the order they were chosen. The
+   * first refusal stops the rest and is said once, with the question's identifier; what was added stays, and the lesson is read again.
+   */
+  async runAdd(picked: BankQuestion[]): Promise<void> {
+    if (this.adding()) return;
+    const target = this.pickTarget === null ? null : this.groups().find((g) => g.id === this.pickTarget) ?? null;
+    const plan = addPlan(this.kind(), target, this.groups(), this.content().lessonname, picked);
+    if (plan.links.length === 0) return;
+    this.adding.set(true);
+    const r = await this.applyPlan(plan, target);
+    if (r.failure?.stage === 'group') {
+      this.notification.create('error', 'Error', refusalLine(r.failure.label, r.failure.status, r.failure.body));
+      this.adding.set(false);
+      return;
+    }
+    if (r.failure?.stage === 'noid') {
+      this.adding.set(false);
+      this.notification.create('error', 'Error', refusalLine(r.failure.label, 500, null));
+      await this.reread();
+      return;
+    }
+    if (r.failure) this.notification.create('error', 'Error', refusalLine(r.failure.label, r.failure.status, r.failure.body));
     this.adding.set(false);
-    if (added === 0 && !created) return;
+    if (r.added === 0 && !r.created) return;
     this.picking.set(false);
-    if (added > 0) this.notification.create('success', 'Success', addedText(added));
+    if (r.added > 0) this.notification.create('success', 'Success', addedText(r.added));
     await this.reread();
-    this.focus(this.addSelector(groupId === '' ? null : groupId));
+    this.focus(this.addSelector(r.groupId === '' ? null : r.groupId));
+  }
+
+  /**
+   * "Write a new one": the question is made in the bank, then added to this practice or quiz (made first when the lesson has none)
+   * at the end. A taken identifier is said against the field and the form stays as typed. A question that was made but could not be
+   * added is said once and the picker goes to the bank, searching for it, so it can be added from there.
+   */
+  async runWrite(question: Question): Promise<void> {
+    if (this.adding()) return;
+    const target = this.pickTarget === null ? null : this.groups().find((g) => g.id === this.pickTarget) ?? null;
+    const identifier = question.questionidentifier ?? '';
+    this.adding.set(true);
+    let questionid: string | null = null;
+    try {
+      const res = await firstValueFrom(this.questionService.createQuiet(question));
+      const id = ((res as { data?: Record<string, unknown> } | null)?.data)?.['questionid'];
+      questionid = typeof id === 'string' && id !== '' ? id : null;
+    } catch (e) {
+      const err = e as { status?: number; error?: unknown };
+      const out = writeOutcome({ identifier, create: { status: err.status, body: err.error }, questionid: null, link: null });
+      if (out.kind === 'identifier-taken') this.picker()?.showIdentifierError(out.message);
+      else if (out.kind === 'create-refused') this.notification.create('error', 'Error', out.notice);
+      this.adding.set(false);
+      return;
+    }
+    let failure: PlanFailure | null = null;
+    let groupId = target?.id ?? '';
+    let groupMade = false;
+    if (questionid !== null) {
+      const plan = writePlan(this.kind(), target, this.groups(), this.content().lessonname, { questionid, identifier });
+      const r = await this.applyPlan(plan, target);
+      failure = r.failure;
+      groupId = r.groupId;
+      groupMade = r.created || r.failure?.stage === 'noid';
+    }
+    const out = writeOutcome({ identifier, questionid, link: failure ? { status: failure.status, body: failure.body } : null });
+    this.adding.set(false);
+    if (out.kind === 'created-not-added') {
+      this.notification.create('error', 'Error', out.notice);
+      // a practice or quiz made on the way is there now: the bank tab adds to it, not to a second one
+      if (groupMade && groupId !== '') {
+        this.pickTarget = groupId;
+        this.held.set(new Set());
+      }
+      this.picker()?.switchToBank(out.search);
+      if (groupMade) {
+        const fresh = await this.reread();
+        // central made the group but did not say its id: it is the lesson's only one now
+        const made = fresh ? groupsOf(fresh, this.kind()) : [];
+        if (groupId === '' && made.length > 0) {
+          this.pickTarget = made[0].id;
+          this.held.set(new Set());
+        }
+      }
+      return;
+    }
+    this.picking.set(false);
+    this.notification.create('success', 'Success', out.kind === 'done' ? out.notice : '');
+    await this.reread();
+    this.focus(this.addSelector(groupId === '' ? null : groupId, 'question-new'));
   }
 
   // ---- switches
