@@ -183,8 +183,8 @@ test.describe('the refusal an upload shows', () => {
 test.describe('question pickers: title shown, file name stored', () => {
   const root = join(__dirname, '../../src/app/modules/question');
   const pickers: Array<[string, number]> = [
-    ['question-create/question-create.component.html', 1],
-    ['question-update/question-update.component.html', 2],
+    // the create and update screens share one form: one picker for a new question, two for an edit (the options, and the one it has)
+    ['question-form/question-form.component.html', 3],
     ['question-heading/question-heading.component.html', 2],
     ['question-option/question-option.component.html', 4],
     ['question-associate/question-associate.component.html', 2],
