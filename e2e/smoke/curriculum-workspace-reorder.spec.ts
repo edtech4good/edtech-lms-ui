@@ -501,7 +501,8 @@ test.describe('the workspace: reorder', () => {
     await expect(rows(page)).toHaveCount(1);
     await expect(page.getByTestId('reorder-handle')).toHaveCount(0);
     await page.goto('/curriculum/workspace/c-school?node=level:m3');
-    await expect(rows(page)).toHaveCount(1);
+    // its one lesson and the module's quiz row
+    await expect(rows(page)).toHaveCount(2);
     await expect(page.getByTestId('reorder-handle')).toHaveCount(0);
   });
 

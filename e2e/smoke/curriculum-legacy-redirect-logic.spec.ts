@@ -18,6 +18,10 @@ test.describe('the address of a grade or module in the workspace', () => {
   test('a module: ?node=level:<id>', () => {
     expect(workspaceTarget('c-school', 'level', 'm1')).toEqual({ commands: ['/curriculum', 'workspace', 'c-school'], queryParams: { node: 'level:m1' } });
   });
+  test('a module quiz: ?node=quiz:<module id>, read from the module id of the old address', () => {
+    expect(workspaceTarget('c-school', 'modulequiz', 'm1')).toEqual({ commands: ['/curriculum', 'workspace', 'c-school'], queryParams: { node: 'quiz:m1' } });
+    expect(legacyParam('modulequiz')).toBe('levelid');
+  });
   test('the list address and the parameters of the old edit addresses', () => {
     expect(LIST_URL).toBe('/curriculum/index');
     expect(legacyParam('grade')).toBe('gradeid');

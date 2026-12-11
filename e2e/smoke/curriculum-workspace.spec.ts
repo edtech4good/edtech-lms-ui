@@ -314,7 +314,7 @@ test.describe('the Curricula workspace', () => {
     await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីពីរ', 'ការផ្តល់មតិ']);
     await page.getByTestId('tree-filter-clear').click();
     await expect(page.getByTestId('tree-filter')).toHaveValue('');
-    await expect(rows(page)).toHaveCount(9);
+    await expect(rows(page)).toHaveCount(11);
     await expect(page.getByTestId('tree-filter-clear')).toHaveCount(0);
   });
 
