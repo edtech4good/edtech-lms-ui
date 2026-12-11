@@ -23,6 +23,7 @@ import { AddPlan, AddTier, addPlanFor, addRowsFor, addedText, createdId, nameLab
 import { CurriculumLessonCardComponent } from './curriculum-lesson-card.component';
 import { CurriculumLessonSectionsComponent } from './curriculum-lesson-sections.component';
 import { ApiLessonContent, lessonPlace } from './curriculum-lesson-logic';
+import { CurriculumModuleQuizComponent } from './curriculum-module-quiz.component';
 import { CurriculumNodeCardComponent } from './curriculum-node-card.component';
 import { NODE_PARAM, breadcrumbFor, isSelectable, paramFor, findNode, resolveSelection } from './curriculum-node-logic';
 import { CurriculumSettingsCardComponent } from './curriculum-settings-card.component';
@@ -91,7 +92,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, CurriculumLessonCardComponent, CurriculumLessonSectionsComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, CurriculumLessonCardComponent, CurriculumLessonSectionsComponent, CurriculumModuleQuizComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -113,6 +114,7 @@ export class CurriculumWorkspaceComponent {
   private readonly card = viewChild(CurriculumSettingsCardComponent);
   private readonly nodeCard = viewChild(CurriculumNodeCardComponent);
   private readonly lessonCard = viewChild(CurriculumLessonCardComponent);
+  private readonly quizCard = viewChild(CurriculumModuleQuizComponent);
   private readonly injector = inject(Injector);
   /**
    * Where focus goes once the selection arrives: the key of the node whose card heading takes it, or ANY for whatever is selected
@@ -152,6 +154,15 @@ export class CurriculumWorkspaceComponent {
   readonly onNode = computed(() => {
     const n = this.selected();
     return n !== null && n.tier !== 'curriculum';
+  });
+  /** A module's quiz is selected: its page takes the middle, under the curriculum's own header. */
+  readonly onQuiz = computed(() => this.selected()?.tier === 'quiz');
+  /** The module the selected quiz belongs to. */
+  readonly quizModuleName = computed(() => {
+    const r = this.root();
+    const n = this.selected();
+    const parent = r === null || n === null || n.parentKey === null ? null : findNode(r, n.parentKey);
+    return parent?.name ?? '';
   });
   /** A lesson is selected: its card and its sections take the middle. */
   readonly onLesson = computed(() => this.selected()?.tier === 'lesson');
@@ -312,7 +323,7 @@ export class CurriculumWorkspaceComponent {
         const want = this.focusCardOnSelect;
         if (want === null || (want !== ANY_NODE && want !== key)) return;
         this.focusCardOnSelect = null;
-        afterNextRender(() => (this.onLesson() ? this.lessonCard()?.focusHeading() : this.onNode() ? this.nodeCard()?.focusHeading() : this.card()?.focusCard()), { injector: this.injector });
+        afterNextRender(() => (this.onQuiz() ? this.quizCard()?.focusHeading() : this.onLesson() ? this.lessonCard()?.focusHeading() : this.onNode() ? this.nodeCard()?.focusHeading() : this.card()?.focusCard()), { injector: this.injector });
       });
     });
     for (const tier of ['grade', 'level', 'lesson'] as const) {

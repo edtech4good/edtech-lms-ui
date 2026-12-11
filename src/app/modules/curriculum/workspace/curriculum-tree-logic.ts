@@ -173,8 +173,8 @@ export function hidesGradeTier(curriculum: ApiCurriculum): boolean {
 
 /**
  * The curriculum as a tree of view nodes: deleted rows left out at every depth (and, with them, whatever hung under them);
- * when the grade tier is hidden, the one grade's levels sit directly under the curriculum; a level with questions in its
- * own quiz gets a quiz row after its lessons.
+ * when the grade tier is hidden, the one grade's levels sit directly under the curriculum; every level gets a quiz row after
+ * its lessons.
  */
 export function buildTree(curriculum: ApiCurriculum): TreeNode {
   const rootKey = `cur:${curriculum.curriculumid}`;
@@ -205,21 +205,21 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
         children: [],
       }),
     );
-    const questions = Number(level.levelquiz?.questioncount ?? 0);
-    if (questions > 0) {
-      lessons.push({
-        key: `quiz:${level.levelid}`,
-        id: level.levelid,
-        tier: 'quiz',
-        name: '',
-        position: 0,
-        state: stateOf(level.state),
-        off: false,
-        questions,
-        parentKey: parent.key,
-        children: [],
-      });
-    }
+    // every module has a quiz node, even with no question yet, so an author can add the first one
+    const questions = Number(level.levelquiz?.questioncount ?? 0) || 0;
+    lessons.push({
+      key: `quiz:${level.levelid}`,
+      id: level.levelid,
+      tier: 'quiz',
+      // the page's own title and breadcrumb leaf: "<module name> quiz" (the tree row says "<Module label> quiz", see nodeName)
+      name: `${level.levelname} quiz`,
+      position: 0,
+      state: stateOf(level.state),
+      off: false,
+      questions,
+      parentKey: parent.key,
+      children: [],
+    });
     return lessons;
   };
 
@@ -279,7 +279,7 @@ export function buildTree(curriculum: ApiCurriculum): TreeNode {
 
 /**
  * A copy of the tree with an "Add" row as the last child of each parent in `adders` (parent key → the row's words, such as
- * "+ Add module"); under a module it goes before the quiz row. Add rows are plain nodes of the tier `add`, so rows, keys and the
+ * "+ Add module"); under a module it follows the quiz row. Add rows are plain nodes of the tier `add`, so rows, keys and the
  * roving focus treat them like any other, and `visibleRows` leaves them out while a filter is applied.
  */
 export function withAddRows(root: TreeNode, adders: ReadonlyMap<string, string>): TreeNode {
@@ -288,8 +288,8 @@ export function withAddRows(root: TreeNode, adders: ReadonlyMap<string, string>)
     const words = adders.get(node.key);
     if (words !== undefined) {
       const add: TreeNode = { key: `add:${node.key}`, id: node.id, tier: 'add', name: words, position: 0, state: 'never', off: false, parentKey: node.key, children: [] };
-      const quiz = kids.findIndex((k) => k.tier === 'quiz');
-      kids.splice(quiz < 0 ? kids.length : quiz, 0, add);
+      // the Add row is the last row of its parent: under a module it follows the quiz row (the design's order)
+      kids.push(add);
     }
     return { ...node, children: kids };
   };
@@ -322,14 +322,9 @@ export function childSummary(node: TreeNode, labels: TierLabels): string {
   return '';
 }
 
-/** The old screen a node opens: only a module's quiz row has one; every other node is selected in place. */
-export function activationRoute(node: TreeNode): string[] | null {
-  switch (node.tier) {
-    case 'quiz':
-      return ['/level', 'quiz', node.id];
-    default:
-      return null;
-  }
+/** The old screen a node opens: none now; every node is selected in place (the module quiz too). Kept so callers need no change. */
+export function activationRoute(_node: TreeNode): string[] | null {
+  return null;
 }
 
 /** One letter for the curriculum's tile: the first grapheme cluster of its name (a Khmer cluster stays whole). */

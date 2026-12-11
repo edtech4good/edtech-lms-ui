@@ -15,6 +15,8 @@ const EXTRA = {
   panelShow: 'M3 3h18v18H3zM15 3v18M10 10l-2 2 2 2',
   caretRight: 'M9 6l6 6-6 6',
   caretDown: 'M6 9l6 6 6-6',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
 } as const;
 
 export type WorkspaceIconName = keyof typeof EXTRA | keyof typeof SHELL_ICONS;

@@ -1,23 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { CUSTOM_ELEMENTS_SCHEMA, NgModule } from '@angular/core';
-import { SharedModule } from 'src/app/shared/shared.module';
+import { NgModule } from '@angular/core';
 import { LevelRoutingModule } from './level-routing.module';
-import { LevelQuizComponent } from './level-quiz/level-quiz.component';
-import { SharedComponentsModule } from '../shared-modules/shared-components.module';
 
-
+/** The old Level screens are retired: this module only holds the redirects of their addresses (see level-routing.module.ts). */
 @NgModule({
-  declarations: [
-    LevelQuizComponent,
-  ],
-  imports: [
-    CommonModule,
-    SharedModule,
-    LevelRoutingModule,
-    SharedComponentsModule
-  ],
-  providers: [
-  ],
-  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  imports: [CommonModule, LevelRoutingModule],
 })
 export class LevelModule { }

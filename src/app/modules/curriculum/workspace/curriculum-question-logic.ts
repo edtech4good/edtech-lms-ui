@@ -11,18 +11,21 @@ import { cut, pointsWord } from './curriculum-media-logic';
  * none), the reorder list, and the words said. Tested in Node (e2e/smoke/curriculum-question-logic.spec.ts); the components stay thin.
  */
 
-export type QuestionKind = 'practice' | 'quiz';
+/** `level` is a module's own quiz: one group, no practice or quiz row to make, and a lesson tie on each link. */
+export type QuestionKind = 'practice' | 'quiz' | 'level';
 
 /** The permissions of the two sections: the links use the edit-question permission, the practice or quiz row its own. */
 export const QUESTION_PERMISSION: Readonly<Record<QuestionKind, { link: string; create: string; update: string }>> = {
   practice: { link: 'edit_practice_question', create: 'create_lessonpractice', update: 'update_lessonpractice' },
   quiz: { link: 'edit_quiz_question', create: 'create_lessonquiz', update: 'update_lessonquiz' },
+  // a module's quiz has its own permission per action (MODULE_QUIZ_PERMISSION); these are never read for it
+  level: { link: 'create_level_quiz_question', create: '', update: '' },
 };
 /** Reading the question bank (the picker's list) and editing a question (the row's link to it). */
 export const BANK_PERMISSION = 'view_question';
 export const EDIT_QUESTION_PERMISSION = 'update_question';
 
-export const kindTitle = (kind: QuestionKind): string => (kind === 'practice' ? 'Practice' : 'Quiz');
+export const kindTitle = (kind: QuestionKind): string => (kind === 'practice' ? 'Practice' : kind === 'level' ? 'Module quiz' : 'Quiz');
 export const kindWord = (kind: QuestionKind): string => (kind === 'practice' ? 'practice' : 'quiz');
 const kindPlural = (kind: QuestionKind): string => (kind === 'practice' ? 'practices' : 'quizzes');
 
@@ -99,6 +102,8 @@ export interface QuestionRow {
   switchReason: string;
   /** The question can be opened to edit (it is the caller's and not deleted). */
   editable: boolean;
+  /** A module quiz link only: the lesson it is tied to. */
+  lesson?: { id: string; name: string } | null;
 }
 
 const present = (t: string | null | undefined): string => (typeof t === 'string' ? t.trim() : '');
