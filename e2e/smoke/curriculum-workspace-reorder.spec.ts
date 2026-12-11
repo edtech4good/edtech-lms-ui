@@ -441,7 +441,7 @@ test.describe('the workspace: reorder', () => {
 
   test('lessons reorder inside their module: the quiz row stays last, has no handle, and is not in the request', async ({ page }) => {
     await open(page, 'c-school', '?node=level:m1');
-    expect(await names(page)).toEqual([S1, S2, S3, 'Module quiz']);
+    expect(await names(page)).toEqual([S1, S2, S3, `${M1} quiz`]);
     await expect(rows(page)).toHaveCount(4);
     await expect(page.locator('[data-testid="child-row"][data-key="quiz:m1"] [data-testid="reorder-handle"]')).toHaveCount(0);
     await expect(page.getByTestId('reorder-handle')).toHaveCount(3);
@@ -455,7 +455,7 @@ test.describe('the workspace: reorder', () => {
     // the switched-off lesson is in the list; the deleted one is not
     await expect.poll(() => reorders(central)).toEqual([{ method: 'PUT', path: '/lesson/reorder/m1', body: { lessonids: ['s3', 's1', 's2'] } }]);
     await expect.poll(async () => (await names(page)).slice(0, 3)).toEqual([S3, S1, S2]);
-    expect((await names(page))[3]).toBe('Module quiz');
+    expect((await names(page))[3]).toBe(`${M1} quiz`);
   });
 
   test('a lesson dragged past the quiz row stays before it', async ({ page }) => {

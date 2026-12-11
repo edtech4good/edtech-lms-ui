@@ -225,7 +225,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-quiz')).toHaveCount(0);
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', CUR, G1]);
     await expect(page.getByTestId('child-name')).toHaveText([M1, M2]);
-    await expect(page.getByTestId('child-count')).toHaveText(['1 Lesson + Module quiz', '1 Lesson']);
+    await expect(page.getByTestId('child-count')).toHaveText(['1 Lesson + Module quiz', '1 Lesson + Module quiz']);
     await shot(page, '2a-grade-card');
     await page.getByTestId('child-open').first().click();
     await expect(page).toHaveURL(/\?node=level:m1$/);
@@ -233,7 +233,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-quiz')).toHaveValue('200');
     await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,200 points');
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', CUR, G1, M1]);
-    await expect(page.getByTestId('child-name')).toHaveText(['មេរៀន m1', 'Module quiz']);
+    await expect(page.getByTestId('child-name')).toHaveText(['មេរៀន m1', `${M1} quiz`]);
     await expect(page.getByTestId('child-count')).toHaveText(['', '2 questions']);
     await shot(page, '2a-module-card');
     // a crumb goes back to its node, and the curriculum crumb to the curriculum
@@ -258,9 +258,11 @@ test.describe('the workspace: grade and module nodes', () => {
     // a lesson is a node too now
     await open(page, 'c-school', '?node=lesson:m1-s1');
     await expect(page.getByTestId('workspace-title')).toHaveText('មេរៀន m1');
-    // a module's quiz row is not selectable: it falls back to the curriculum
+    // a module's quiz row is selectable: its page takes the middle, and an unknown quiz key falls back to the curriculum
     await open(page, 'c-school', '?node=quiz:m1');
-    await expect(page.getByTestId('workspace-title')).toHaveText(CUR);
+    await expect(page.getByTestId('quiz-title')).toHaveText(`${M1} quiz`);
+    await open(page, 'c-school', '?node=quiz:nope');
+    await expect(page.getByTestId('settings-card')).toBeVisible();
   });
 
   test('with the single grade hidden the module crumb follows the curriculum crumb', async ({ page }) => {
@@ -268,15 +270,16 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', CUR, M1]);
   });
 
-  test('a lesson row selects the lesson in place; the quiz row still opens its old screen', async ({ page }) => {
+  test('a lesson row selects the lesson in place; the quiz row selects the module quiz page in place', async ({ page }) => {
     await open(page, 'c-school', '?node=level:m1');
     await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', '/curriculum/workspace/c-school?node=lesson:m1-s1');
-    await expect(page.getByTestId('child-open').nth(1)).toHaveAttribute('href', '/level/quiz/m1');
+    await expect(page.getByTestId('child-open').nth(1)).toHaveAttribute('href', '/curriculum/workspace/c-school?node=quiz:m1');
     await rowFor(page, 'lesson:m1-s1').click();
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:m1-s1$/);
     await expect(rowFor(page, 'lesson:m1-s1')).toHaveAttribute('aria-selected', 'true');
     await rowFor(page, 'quiz:m1').click();
-    await expect(page).toHaveURL(/\/level\/quiz\/m1$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=quiz:m1$/);
+    await expect(rowFor(page, 'quiz:m1')).toHaveAttribute('aria-selected', 'true');
   });
 
   test('saving a name sends only the name, locks until the re-read, and shows the new name', async ({ page }) => {

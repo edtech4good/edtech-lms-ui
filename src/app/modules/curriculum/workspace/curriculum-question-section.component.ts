@@ -474,7 +474,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     return null;
   }
 
-  private readonly addSelector = (groupId: string | null, button: 'question-add' | 'question-new' = 'question-add'): string => (groupId === null ? `[data-testid="${button}"]` : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="${button}"]`);
+  private readonly addSelector = (groupId: string | null, button: 'question-add' | 'question-new' = 'question-add'): string => (groupId === null || this.isLevel() ? `[data-testid="${button}"]` : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="${button}"]`);
 
   // ---- add
   openPicker(groupId: string | null, tab: PickerTab = 'bank'): void {

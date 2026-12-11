@@ -151,7 +151,8 @@ test.describe('where a saved question returns to', () => {
     await openForm(page, '/question/update/q1;level=m1');
     await expect(page.getByTestId('question-lesson-note')).toHaveCount(0);
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page).toHaveURL(/\/level\/quiz\/m1$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=quiz:m1$/);
+    await expect(page.getByTestId('quiz-title')).toBeVisible();
   });
 
   test('opened from an old practice address: a save returns through it to the lesson\'s page', async ({ page }) => {

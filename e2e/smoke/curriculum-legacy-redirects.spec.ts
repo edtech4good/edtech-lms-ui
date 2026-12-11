@@ -3,7 +3,7 @@ import { API_URL } from '../fixtures/env';
 
 /**
  * The old Grade and Level screens are retired (slice 2c): their addresses go to the curriculum list, or, for an edit address, to
- * the Curricula workspace with that grade or module selected. The level quiz screen is still its own screen. Every answer is a
+ * the Curricula workspace with that grade or module selected. The module quiz address goes to the quiz page of the workspace. Every answer is a
  * mocked route and the session is a token written into session storage: no API, no sign-in, no database. Names are invented, in
  * Khmer.
  */
@@ -64,7 +64,7 @@ class Central {
     if (path === '/level/m1') return reply(json(200, { error: false, data: { levelid: 'm1', levelname: M1, gradeid: 'g1' } }));
     if (path === '/level/m-lost') return reply(json(200, { error: false, data: { levelid: 'm-lost', levelname: M1, gradeid: 'g-gone' } }));
     if (path === '/grade/g-gone') return reply(json(404, { error: true, errormessage: 'Not found' }));
-    if (path === '/level/quiz/question/m1') return reply(json(200, { error: false, data: [{ levelquizquestionid: 'q1', levelid: 'm1', levelname: M1, questionid: 'qq1', questionidentifier: QUESTION, levelquizquestionorder: 1, lessonid: null, lessonname: null }] }));
+    if (path === '/level/quiz/content/m1') return reply(json(200, { error: false, data: { levelid: 'm1', levelname: M1, levelstatus: true, quiz_points: 200, passing_points: 600, points: 1200, gradeid: 'g1', gradename: G1, curriculumid: 'c-school', curriculumname: CUR, questions: [{ id: 'k1', status: true, order: 1, questionid: 'qq1', questionidentifier: QUESTION, questiontext: QUESTION, templatetypeid: 1, questionstatus: true, isdeleted: false, lesson: null }], lessons: [] } }));
     if (path === '/curriculum/tree/c-school') return reply(json(200, { error: false, data: [tree] }));
     if (/^\/curriculum\/publication\//.test(path)) return reply(json(200, { error: false, data: { curriculumid: 'c-school', publicationstatus: 'never', publishedat: null, changedsincepublish: false, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
     if (path === '/curriculum/c-school') return reply(json(200, { error: false, data: tree }));
@@ -176,15 +176,24 @@ test.describe('the retired Grade and Level screens', () => {
     expect(await notices(page).count()).toBe(1);
   });
 
-  test('the level quiz is still its own screen, and Curricula is the current menu entry', async ({ page }) => {
+  test('/level/quiz/<id> reads the module, then its grade, and goes to the workspace with the module quiz selected', async ({ page }) => {
     await page.goto('/level/quiz/m1');
-    await expect(page).toHaveURL(/\/level\/quiz\/m1$/);
-    await expect(page.getByText('Level Quiz', { exact: true })).toBeVisible();
-    await expect(page.getByRole('cell', { name: QUESTION })).toBeVisible();
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=quiz:m1$/);
+    await expect(page.getByTestId('quiz-title')).toHaveText(`${M1} quiz`);
+    expect(central.calls).toEqual(expect.arrayContaining(['GET /level/m1', 'GET /grade/g1']));
     await expect(page.locator('nav[aria-label="Main"]').getByRole('link', { name: 'Curricula', exact: true })).toHaveAttribute('aria-current', 'page');
-    // its crumb goes to the curriculum list, not the retired Level list
-    const crumb = page.getByRole('navigation', { name: /breadcrumb/i }).getByRole('link', { name: 'Curricula' });
-    await expect(crumb).toHaveAttribute('href', '/curriculum/index');
+    await settled(page);
+    expect(await notices(page).count()).toBe(0);
+  });
+
+  test('an unknown module quiz goes to the list with one notice', async ({ page }) => {
+    central.fail['/level/nope'] = 404;
+    await page.goto('/level/quiz/nope');
+    await expect(page).toHaveURL(/\/curriculum\/index$/);
+    await expect(notices(page)).toHaveCount(1);
+    await expect(notices(page).first()).toContainText('That module could not be found.');
+    await settled(page);
+    expect(await notices(page).count()).toBe(1);
   });
 
   test('a grade or module clicked on the Map lands in the workspace', async ({ page }) => {

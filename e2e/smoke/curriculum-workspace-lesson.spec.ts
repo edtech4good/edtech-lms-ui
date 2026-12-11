@@ -519,10 +519,11 @@ test.describe('the workspace: a lesson', () => {
     expect(await notices(page).count()).toBe(0);
   });
 
-  test('a module\'s quiz row still opens the old module quiz screen', async ({ page }) => {
+  test('a module\'s quiz row opens the quiz page in the workspace', async ({ page }) => {
     await open(page, '?node=level:m1');
     await rowFor(page, 'quiz:m1').click();
-    await expect(page).toHaveURL(/\/level\/quiz\/m1$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=quiz:m1$/);
+    await expect(page.getByTestId('quiz-title')).toBeVisible();
   });
 });
 
