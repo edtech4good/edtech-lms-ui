@@ -58,12 +58,12 @@ const keysOf = (n: TreeNode): string[] => [n.key, ...n.children.flatMap(keysOf)]
 const labelsOf = (c: ApiCurriculum): TierLabels => tierLabels(c.labels);
 
 test.describe('buildTree', () => {
-  test('lists curriculum, grades, levels, lessons in sibling order, with the quiz row last under a level that has questions', async () => {
+  test('lists curriculum, grades, levels, lessons in sibling order, with a quiz row last under every level', async () => {
     const c = curriculum({ labels: { hideSingleItemTiers: false, ...KM_LABELS } });
     // shuffle the input: the order columns decide, not the array
     c.grades![0].levels!.reverse();
     c.grades![0].levels![1].lessons!.reverse();
-    expect(keysOf(buildTree(c))).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3']);
+    expect(keysOf(buildTree(c))).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3', 'quiz:l2']);
   });
 
   test('leaves out a deleted row at every depth, and what hangs under it', async () => {
@@ -73,7 +73,7 @@ test.describe('buildTree', () => {
     c.grades![0].levels![0].lessons!.push(lesson('s7', 'មេរៀនលុប', 3, { isdeleted: true }));
     const keys = keysOf(buildTree(c));
     for (const gone of ['grade:g2', 'level:l9', 'lesson:s9', 'level:l3', 'lesson:s8', 'lesson:s7']) expect(keys).not.toContain(gone);
-    expect(keys).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3']);
+    expect(keys).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3', 'quiz:l2']);
   });
 
   test('a row deleted as 1 or "1" is left out like one deleted as true', async () => {
@@ -97,7 +97,7 @@ test.describe('buildTree', () => {
     const c = curriculum({ labels: { hideSingleItemTiers: true, ...KM_LABELS } });
     expect(hidesGradeTier(c)).toBe(true);
     const root = buildTree(c);
-    expect(keysOf(root)).toEqual(['cur:c1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3']);
+    expect(keysOf(root)).toEqual(['cur:c1', 'level:l1', 'lesson:s1', 'lesson:s2', 'quiz:l1', 'level:l2', 'lesson:s3', 'quiz:l2']);
     expect(root.children.map((n) => n.parentKey)).toEqual(['cur:c1', 'cur:c1']);
   });
 
@@ -123,16 +123,22 @@ test.describe('buildTree', () => {
     expect(buildTree(c).children.map((n) => n.key)).toEqual(['level:l1', 'level:l2']);
   });
 
-  test('the module quiz row is there for 1 or more questions and absent for 0 or none', async () => {
+  test('every module has a quiz row, last, for 1 or more questions and for 0 or none', async () => {
     const c = curriculum();
     const levels = c.grades![0].levels!;
     levels[1].levelquiz = { questioncount: 1, activequestioncount: 0 };
     expect(keysOf(buildTree(c))).toContain('quiz:l2');
     levels[0].levelquiz = { questioncount: 0, activequestioncount: 0 };
     levels[1].levelquiz = undefined;
-    const keys = keysOf(buildTree(c));
-    expect(keys).not.toContain('quiz:l1');
-    expect(keys).not.toContain('quiz:l2');
+    const root = buildTree(c);
+    const keys = keysOf(root);
+    expect(keys).toContain('quiz:l1');
+    expect(keys).toContain('quiz:l2');
+    const l1 = root.children[0].children[0];
+    const last = l1.children[l1.children.length - 1];
+    expect(last.key).toBe('quiz:l1');
+    expect(last.questions).toBe(0);
+    expect(last.name).toBe('ម៉ូឌុលមួយ quiz');
   });
 
   test('carries state (defaulting to never) and the on/off column', async () => {
@@ -173,11 +179,11 @@ test.describe('labels', () => {
     expect(tierLabels({ labelsresolved: { level: { en: { one: 'Module' } } } }).level).toEqual({ one: 'Module', other: 'Module' });
   });
 
-  test('the quiz row is named from the level label, and counts use the singular for exactly one', async () => {
+  test('the quiz row is named from the module name, and counts use the singular for exactly one', async () => {
     const root = buildTree(curriculum());
     const quiz = root.children[0].children[0].children.find((n) => n.tier === 'quiz')!;
-    expect(nodeName(quiz, labelsOf(curriculum()))).toBe('Module quiz');
-    expect(nodeName(quiz, tierLabels(undefined))).toBe('Level quiz');
+    expect(nodeName(quiz, labelsOf(curriculum()))).toBe('ម៉ូឌុលមួយ quiz');
+    expect(nodeName(quiz, tierLabels(undefined))).toBe('ម៉ូឌុលមួយ quiz');
     expect(nodeMeta(quiz)).toBe('3 questions');
     expect(nodeMeta({ ...quiz, questions: 1 })).toBe('1 question');
     expect(countText(1, { one: 'Lesson', other: 'Lessons' })).toBe('1 Lesson');
@@ -190,12 +196,12 @@ test.describe('labels', () => {
     const g = buildTree(c).children[0];
     expect(childSummary(g, labels)).toBe('2 Modules');
     expect(childSummary(g.children[0], labels)).toBe('2 Lessons + Module quiz');
-    expect(childSummary(g.children[1], labels)).toBe('1 Lesson');
+    expect(childSummary(g.children[1], labels)).toBe('1 Lesson + Module quiz');
   });
 });
 
 test.describe('activation and tiles', () => {
-  test('only a quiz row opens its own screen; the curriculum, grades, modules and lessons open nothing (they are selected)', async () => {
+  test('no node opens another screen: the curriculum, grades, modules, lessons and the quiz row are all selected', async () => {
     const root = buildTree(curriculum());
     const g = root.children[0];
     const l = g.children[0];
@@ -203,7 +209,7 @@ test.describe('activation and tiles', () => {
     expect(activationRoute(g)).toBeNull();
     expect(activationRoute(l)).toBeNull();
     expect(activationRoute(l.children[0])).toBeNull();
-    expect(activationRoute(l.children[2])).toEqual(['/level', 'quiz', 'l1']);
+    expect(activationRoute(l.children[2])).toBeNull();
   });
 
   test('the initial is the first grapheme of the name, a Khmer cluster kept whole', async () => {
@@ -224,7 +230,7 @@ test.describe('filter, expansion', () => {
   test('with everything expanded every row shows; levels count from 1', async () => {
     const rows = visibleRows(root, allExpandable(root), '', labels);
     expect(keys(rows)).toEqual(keysOf(root));
-    expect(rows.map((r) => r.level)).toEqual([1, 2, 3, 4, 4, 4, 3, 4]);
+    expect(rows.map((r) => r.level)).toEqual([1, 2, 3, 4, 4, 4, 3, 4, 4]);
     expect(rows[1].expanded).toBe(true);
     expect(rows[3].hasChildren).toBe(false);
   });
@@ -265,7 +271,7 @@ test.describe('filter, expansion', () => {
   });
 
   test('the quiz row is found by its words, and a filter with no match leaves no rows', async () => {
-    expect(keys(visibleRows(root, new Set(), 'module quiz', labels))).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'quiz:l1']);
+    expect(keys(visibleRows(root, new Set(), 'ម៉ូឌុលមួយ quiz', labels))).toEqual(['cur:c1', 'grade:g1', 'level:l1', 'quiz:l1']);
     expect(visibleRows(root, new Set(), 'zzz', labels)).toEqual([]);
   });
 });
@@ -289,7 +295,7 @@ test.describe('keys', () => {
   test('Home and End go to the first and last row', async () => {
     const rows = rowsFor(all);
     expect(keyMove(rows, 'level:l1', 'Home', all).focus).toBe('cur:c1');
-    expect(keyMove(rows, 'level:l1', 'End', all).focus).toBe('lesson:s3');
+    expect(keyMove(rows, 'level:l1', 'End', all).focus).toBe('quiz:l2');
   });
 
   test('Right opens a closed row, then moves to its first child; on a leaf it does nothing', async () => {

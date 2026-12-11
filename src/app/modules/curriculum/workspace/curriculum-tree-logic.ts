@@ -296,9 +296,9 @@ export function withAddRows(root: TreeNode, adders: ReadonlyMap<string, string>)
   return copy(root);
 }
 
-/** The text of a row (a quiz row has no stored name): a quiz row is "<level label, one> quiz". */
-export function nodeName(node: TreeNode, labels: TierLabels): string {
-  return node.tier === 'quiz' ? `${labels.level.one} quiz` : node.name;
+/** The text of a row. A quiz row reads "<module name> quiz", as the page's title and the breadcrumb do (its `name`). */
+export function nodeName(node: TreeNode, _labels: TierLabels): string {
+  return node.name;
 }
 
 /** What a row says under its name: a quiz row's question count; nothing else. */
