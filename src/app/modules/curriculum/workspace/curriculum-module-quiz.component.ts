@@ -83,7 +83,7 @@ import { WorkspaceIconComponent } from './workspace-icon.component';
       .rule { display: flex; align-items: center; gap: 14px; border-radius: 20px; background: var(--color-paper); box-shadow: inset 0 0 0 1.5px var(--color-edge); padding: 14px 18px; }
       .rule-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--color-edge); display: flex; align-items: center; justify-content: center; }
       .rule-text { flex: 1; font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; }
-      .pts { color: var(--color-text-2-dark); white-space: nowrap; }
+      .pts { color: var(--color-text-2-dark); white-space: nowrap; margin-left: 6px; }
       .strip { display: flex; align-items: center; gap: 12px; border-radius: 16px; background: var(--color-plan-tint); color: var(--color-plan-ink); padding: 12px 16px; font: 500 14px/1.7 var(--font-body); }
       .btn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: none; border-radius: 12px; background: #fff; color: var(--color-ink); font: 600 13px/1 var(--font-body); cursor: pointer; box-shadow: 0 3px 0 #cbd5e1, inset 0 0 0 1.5px var(--color-field-edge); }
     `,
