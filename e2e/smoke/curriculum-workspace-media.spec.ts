@@ -60,6 +60,8 @@ class Central {
   next = 1;
   contentDelay = 0;
   uploadAs: Doc | null = null;
+  /** The rows the next uploads answer with, one each, before `uploadAs`. */
+  uploadQueue: Doc[] = [];
   uploadDelay = 0;
   /** The stored description of a row (the lesson's content read does not carry it); a row with none here has its name. */
   descriptions: Record<string, string> = {};
@@ -124,7 +126,7 @@ class Central {
     if (method === 'POST' && path === '/document/upload') {
       this.calls.push({ method, path, body: null });
       if (this.uploadDelay) await new Promise((done) => setTimeout(done, this.uploadDelay));
-      const made = this.uploadAs ?? doc('d-new', 'ឯកសារថ្មី', 'new.mp4', 2);
+      const made = this.uploadQueue.shift() ?? this.uploadAs ?? doc('d-new', 'ឯកសារថ្មី', 'new.mp4', 2);
       this.library.unshift(made);
       return reply(json(200, { error: false, data: made }));
     }
@@ -653,6 +655,26 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     expect(central.learnings.map((r) => [r.id, r.order, r.status, r.points])).toEqual([['l1', 1, true, 50], ['l2', 2, false, 0]]);
     expect(central.descriptions['l1']).toBe('ពិពណ៌នាវីដេអូ');
     await expect(learning(page).getByTestId('media-replace').first()).toBeFocused();
+  });
+
+  test('Replace file: two files stored on the Upload tab leave one selected, the last, and Replace file sends that one', async ({ page }) => {
+    central.uploadQueue = [doc('d-up1', 'ឯកសារទីមួយ', 'up1.mp4', 2), doc('d-up2', 'ឯកសារទីពីរ', 'up2.mp4', 2)];
+    await open(page);
+    await learning(page).getByTestId('media-replace').first().click();
+    await page.getByTestId('picker-tab-upload').click();
+    await page.getByTestId('picker-upload').locator('input[type="file"]').setInputFiles([
+      { name: 'up1.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') },
+      { name: 'up2.mp4', mimeType: 'video/mp4', buffer: Buffer.from('y') },
+    ]);
+    await page.getByTestId('upload-inline-submit').click();
+    await expect(page.getByTestId('picker-library')).toBeVisible();
+    await expect(page.getByTestId('picker-count')).toHaveText('1 selected');
+    await expect(card(page, 'ឯកសារទីពីរ').getByTestId('picker-check')).toBeChecked();
+    await expect(card(page, 'ឯកសារទីមួយ').getByTestId('picker-check')).not.toBeChecked();
+    await expect(page.getByTestId('picker-add')).toHaveText('Replace file');
+    await page.getByTestId('picker-add').click();
+    await expect(notices(page).filter({ hasText: `The file of ${V1} was replaced.` })).toHaveCount(1);
+    expect(writes(central).map((c) => ({ method: c.method, path: c.path, documentid: c.body.documentid }))).toEqual([{ method: 'PUT', path: '/lesson/learning/l1', documentid: 'd-up2' }]);
   });
 
   test('Replace file on a plan row goes to the plan\'s route, and the picker offers every type', async ({ page }) => {
