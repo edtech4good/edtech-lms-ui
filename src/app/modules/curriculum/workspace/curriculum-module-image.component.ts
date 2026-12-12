@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, effect, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { firstValueFrom } from 'rxjs';
@@ -58,6 +58,7 @@ import {
             <button type="button" class="btn danger" #removeButton [disabled]="busy() || locked()" (click)="askRemove()" data-testid="module-image-remove">{{ removeLabel }}</button>
           }
         </div>
+        <p class="note" data-testid="module-image-note">{{ note }}</p>
       }
       @if (confirming()) {
         <div class="confirm" role="alertdialog" aria-labelledby="module-image-confirm-text" data-testid="module-image-confirm" (keydown)="onConfirmKey($event)">
@@ -68,7 +69,6 @@ import {
           </div>
         </div>
       }
-      <p class="note" data-testid="module-image-note">{{ note }}</p>
     </div>
   `,
   styles: [
@@ -180,6 +180,7 @@ import {
 })
 export class CurriculumModuleImageComponent {
   private readonly injector = inject(Injector);
+  private destroyed = false;
   private readonly levels = inject(LevelService);
   private readonly notification = inject(NzNotificationService);
   private readonly permissions = inject(NgxPermissionsService);
@@ -216,6 +217,7 @@ export class CurriculumModuleImageComponent {
   readonly question = () => removeImageQuestion(this.levelName());
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect(() => {
       const id = this.levelId();
       untracked(() => {
@@ -279,8 +281,9 @@ export class CurriculumModuleImageComponent {
       return;
     }
     this.busy.set(false);
-    this.generation++;
     if (id === this.levelId()) {
+      // only the module shown: another module's pending status read must still be used
+      this.generation++;
       this.broken.set(false);
       this.stamp.set(String(Date.now()));
       this.status.set('has');
@@ -320,14 +323,18 @@ export class CurriculumModuleImageComponent {
     }
     this.busy.set(false);
     this.confirming.set(false);
-    this.generation++;
     if (id === this.levelId()) {
+      this.generation++;
       this.status.set('none');
       this.stamp.set(null);
       this.broken.set(false);
     }
     this.notification.create('success', 'Success', imageRemovedText(name));
-    if (id !== this.levelId()) return;
-    afterNextRender(() => this.fileInput()?.nativeElement.parentElement?.querySelector<HTMLButtonElement>('[data-testid="module-image-upload"]')?.focus(), { injector: this.injector });
+    if (id !== this.levelId() || this.destroyed) return;
+    // the field may be gone by then (the author moved to a grade): there is nothing to focus
+    afterNextRender(
+      () => this.fileInput()?.nativeElement.parentElement?.querySelector<HTMLButtonElement>('[data-testid="module-image-upload"]')?.focus(),
+      { injector: this.injector }
+    );
   }
 }
