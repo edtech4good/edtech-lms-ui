@@ -37,7 +37,7 @@ import {
   visibilityLabel,
 } from './curriculum-node-logic';
 import { noteAfterSave } from './curriculum-translation-note';
-import { textFieldsIn, withNote } from './curriculum-release-logic';
+import { modulePointsChanged, modulePointsWarning, textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 /**
@@ -64,6 +64,7 @@ export class CurriculumNodeCardComponent {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly saveButton = viewChild<ElementRef<HTMLButtonElement>>('saveButton');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+  private readonly saveConfirmButton = viewChild<ElementRef<HTMLButtonElement>>('saveConfirmButton');
   private readonly switchHost = viewChild<ElementRef<HTMLElement>>('switchHost');
   private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
 
@@ -94,6 +95,9 @@ export class CurriculumNodeCardComponent {
   readonly saving = signal(false);
   readonly switching = signal(false);
   readonly confirming = signal(false);
+  /** A save that changes the points asks first: what the points are worked out of changes for learners who already finished. */
+  readonly confirmingSave = signal(false);
+  readonly saveWarning = computed(() => modulePointsWarning(this.tierWord()));
   readonly attempted = signal(false);
 
   readonly values = signal<NodeValues>({ name: '', description: '', quiz: '', pass: '' });
@@ -171,6 +175,7 @@ export class CurriculumNodeCardComponent {
           this.reset();
         }
         this.confirming.set(false);
+        this.confirmingSave.set(false);
       });
     });
     // Focus goes back to the switch once it can take it again (after the re-read that follows a switch).
@@ -204,6 +209,7 @@ export class CurriculumNodeCardComponent {
   }
 
   set(field: keyof NodeValues, value: string): void {
+    this.confirmingSave.set(false);
     this.values.update((v) => ({ ...v, [field]: value }));
   }
   touch(field: string): void {
@@ -216,6 +222,12 @@ export class CurriculumNodeCardComponent {
     if (Object.keys(this.errors()).length > 0) return;
     const body = changedNodeFields(this.tier(), this.original(), this.values());
     if (Object.keys(body).length === 0) return;
+    if (this.tier() === 'level' && modulePointsChanged(body) && !this.confirmingSave()) {
+      this.confirmingSave.set(true);
+      afterNextRender(() => this.saveConfirmButton()?.nativeElement.focus(), { injector: this.injector });
+      return;
+    }
+    this.confirmingSave.set(false);
     this.saving.set(true);
     this.heading().nativeElement.focus({ preventScroll: true });
     const id = this.node().id;
@@ -240,6 +252,23 @@ export class CurriculumNodeCardComponent {
         if (said) this.notification.create('error', 'Error', said);
       },
     });
+  }
+
+  /** The person read the warning and still wants the save. */
+  confirmSave(): void {
+    this.save();
+  }
+
+  cancelSave(): void {
+    this.confirmingSave.set(false);
+    queueMicrotask(() => this.saveButton()?.nativeElement.focus({ preventScroll: true }));
+  }
+
+  onSaveConfirmKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      this.cancelSave();
+    }
   }
 
   // ---- delete

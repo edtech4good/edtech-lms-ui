@@ -32,7 +32,7 @@ import {
 import { visibilityLabel, parsePoints } from './curriculum-node-logic';
 import { conflictNotice } from './curriculum-settings-logic';
 import { noteAfterSave } from './curriculum-translation-note';
-import { textFieldsIn, withNote } from './curriculum-release-logic';
+import { LESSON_POINTS_WARNING, lessonPointsChanged, textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 const EMPTY: LessonValues = { name: '', description: '', total: '', pass: '' };
@@ -60,6 +60,7 @@ export class CurriculumLessonCardComponent {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly saveButton = viewChild<ElementRef<HTMLButtonElement>>('saveButton');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+  private readonly saveConfirmButton = viewChild<ElementRef<HTMLButtonElement>>('saveConfirmButton');
   private readonly switchHost = viewChild<ElementRef<HTMLElement>>('switchHost');
   private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
 
@@ -84,6 +85,9 @@ export class CurriculumLessonCardComponent {
   readonly saving = signal(false);
   readonly switching = signal(false);
   readonly confirming = signal(false);
+  /** A save that changes the total or the pass mark asks first: what the percentages are worked out of changes for learners who already finished. */
+  readonly confirmingSave = signal(false);
+  readonly saveWarning = LESSON_POINTS_WARNING;
   readonly deleting = signal(false);
   readonly deleteBusy = signal(false);
   readonly attempted = signal(false);
@@ -159,6 +163,7 @@ export class CurriculumLessonCardComponent {
           this.readState.set('loading');
           this.deleting.set(false);
           this.confirming.set(false);
+          this.confirmingSave.set(false);
           this.original.set({ ...EMPTY });
           this.reset();
         }
@@ -234,6 +239,7 @@ export class CurriculumLessonCardComponent {
     this.touched.set({});
   }
   set(field: keyof LessonValues, value: string): void {
+    this.confirmingSave.set(false);
     this.values.update((v) => ({ ...v, [field]: value }));
   }
   touch(field: string): void {
@@ -246,6 +252,12 @@ export class CurriculumLessonCardComponent {
     if (Object.keys(this.errors()).length > 0) return;
     const body = changedLessonFields(this.original(), this.values());
     if (Object.keys(body).length === 0) return;
+    if (lessonPointsChanged(body) && !this.confirmingSave()) {
+      this.confirmingSave.set(true);
+      afterNextRender(() => this.saveConfirmButton()?.nativeElement.focus(), { injector: this.injector });
+      return;
+    }
+    this.confirmingSave.set(false);
     this.saving.set(true);
     this.heading()?.nativeElement.focus({ preventScroll: true });
     this.lessons.patch(this.node().id, body).subscribe({
@@ -264,6 +276,21 @@ export class CurriculumLessonCardComponent {
         if (said) this.notification.create('error', 'Error', said);
       },
     });
+  }
+
+  /** The person read the warning and still wants the save. */
+  confirmSave(): void {
+    this.save();
+  }
+  cancelSave(): void {
+    this.confirmingSave.set(false);
+    queueMicrotask(() => this.saveButton()?.nativeElement.focus({ preventScroll: true }));
+  }
+  onSaveConfirmKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      this.cancelSave();
+    }
   }
 
   // ---- delete
