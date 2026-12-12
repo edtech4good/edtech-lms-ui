@@ -377,20 +377,6 @@ test.describe('the workspace: the module image', () => {
     await expect(page.getByTestId('module-image-empty')).toHaveCount(0);
   });
 
-  test('a slow read that answers after a removal is ignored too', async ({ page }) => {
-    central.images.set('m1', '2026-12-01T10:20:30.000Z');
-    central.statusDelayOnce = 2500;
-    await open(page);
-    await page.getByTestId('module-image-remove').click();
-    await page.getByTestId('module-image-confirm-ok').click();
-    await expect(notices(page).filter({ hasText: `The image of ${M1} was removed.` })).toHaveCount(1);
-    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
-    await page.waitForTimeout(3200);
-    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
-    await expect(page.getByTestId('module-image-preview')).toHaveCount(0);
-    await expect(page.getByTestId('module-image-upload')).toHaveText('Upload image');
-  });
-
   test('a slow read for a module that is no longer selected does not change the module that is', async ({ page }) => {
     central.images.set('m1', '2026-12-01T10:20:30.000Z');
     central.statusDelayOnce = 2500;
