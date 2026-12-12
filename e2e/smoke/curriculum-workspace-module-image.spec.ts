@@ -3,8 +3,8 @@ import { Page, Route, expect, test } from '@playwright/test';
 import { API_URL } from '../fixtures/env';
 
 /**
- * The module image on a module's card: the picture in a 16:10 frame, Upload / Replace and Remove (which asks first), the fixed
- * note, and what is sent: one JPEG, at most 1600 px on its long side, on a white background. Every answer is a mocked route and
+ * The module image, in its own card below the module's settings: the picture in a 16:10 frame, Upload / Replace and Remove (which
+ * asks first), the fixed note, a picture that goes to the module it was chosen for, and what is sent: one JPEG, at most 1600 px on its long side, on a white background. Every answer is a mocked route and
  * the session is a token written into session storage: no API, no sign-in, no bucket. The pictures are drawn by the test.
  */
 const ADMIN_ROLE = 'zr5ER4QD';
@@ -12,7 +12,7 @@ const PERMS = ['view_curriculum', 'update_curriculum', 'update_grade', 'update_l
 const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const SHOTS = process.env.SHOTS_DIR ?? '';
-const NOTE = 'Learners see a new image straight away, without a publish. If you replace an image, some phones may show the old one for a while.';
+const NOTE = 'Applies at once, without Save or Publish. Phones that already showed the old image may keep it.';
 
 const G1 = 'ថ្នាក់ទីមួយ';
 const M1 = 'ម៉ូឌុលមួយ';
@@ -37,6 +37,11 @@ class Central {
   /** Which modules have a picture, and the stamp central answers with. */
   images = new Map<string, string>();
   uploadAnswer: { status: number; body: unknown } | null = null;
+  /** A pause (ms) before central answers the next read of a module's picture (the answer itself is worked out when it is asked), upload and remove. */
+  statusDelayOnce = 0;
+  statusStatus = 200;
+  uploadDelay = 0;
+  deleteDelay = 0;
   async handle(route: Route): Promise<void> {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -48,15 +53,21 @@ class Central {
       const id = image[1];
       if (method === 'GET') {
         const stamp = this.images.get(id);
-        return reply(json(200, { error: false, data: { exists: stamp !== undefined, lastupdated: stamp ?? null } }));
+        const answer = this.statusStatus === 200 ? json(200, { error: false, data: { exists: stamp !== undefined, lastupdated: stamp ?? null } }) : json(this.statusStatus, { error: true, errormessage: 'x', fields: [] });
+        const wait = this.statusDelayOnce;
+        this.statusDelayOnce = 0;
+        if (wait) await new Promise((done) => setTimeout(done, wait));
+        return reply(answer);
       }
       this.calls.push({ method, path, body: req.postDataBuffer(), type: req.headers()['content-type'] ?? '' });
       if (method === 'POST') {
+        if (this.uploadDelay) await new Promise((done) => setTimeout(done, this.uploadDelay));
         if (this.uploadAnswer) return reply(json(this.uploadAnswer.status, this.uploadAnswer.body));
         this.images.set(id, new Date().toISOString());
         return reply(json(200, { error: false, data: true }));
       }
       if (method === 'DELETE') {
+        if (this.deleteDelay) await new Promise((done) => setTimeout(done, this.deleteDelay));
         this.images.delete(id);
         return reply(json(200, { error: false, data: true }));
       }
@@ -99,6 +110,21 @@ async function open(page: Page, node = 'level:m1'): Promise<void> {
   await page.goto(`/curriculum/workspace/c-1?node=${node}`);
   await expect(page.getByTestId('node-card')).toBeVisible();
 }
+/** Moves the page to another module by its row in the tree (no reload: the same card stays on the page). */
+const switchTo = async (page: Page, node: string) => {
+  await page.locator(`[data-testid="tree-row"][data-key="${node}"]`).click();
+  await expect(page.locator(`[data-testid="tree-row"][data-key="${node}"]`)).toHaveAttribute('aria-selected', 'true');
+};
+/** Makes the browser's picture decoding slow, so a conversion takes `ms`. */
+const slowConversion = (page: Page, ms: number) =>
+  page.evaluate((wait) => {
+    const w = window as unknown as { createImageBitmap: (...a: unknown[]) => Promise<unknown> };
+    const original = w.createImageBitmap.bind(window);
+    w.createImageBitmap = async (...a: unknown[]) => {
+      await new Promise((done) => setTimeout(done, wait));
+      return original(...a);
+    };
+  }, ms);
 
 /** A picture drawn by the test: `wide` x `high`, red on its left half and transparent on its right (PNG), or a plain red (JPEG). */
 async function drawn(page: Page, type: 'image/png' | 'image/jpeg', wide: number, high: number): Promise<Buffer> {
@@ -141,13 +167,21 @@ test.describe('the workspace: the module image', () => {
 
   test('a module with no image shows an empty frame, Upload image and the fixed note; no Remove', async ({ page }) => {
     await open(page);
-    await expect(page.getByTestId('module-image')).toContainText('Module image');
+    await expect(page.getByTestId('module-image-card').getByRole('heading', { name: 'Module image' })).toBeVisible();
     await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
     await expect(page.getByTestId('module-image-preview')).toHaveCount(0);
     await expect(page.getByTestId('module-image-upload')).toHaveText('Upload image');
     await expect(page.getByTestId('module-image-remove')).toHaveCount(0);
     await expect(page.getByTestId('module-image-note')).toHaveText(NOTE);
     await shot(page, '9-module-without-image');
+  });
+
+  test('the image is its own card, below the module settings and above the lessons, not inside the settings card', async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId('node-card').getByTestId('module-image')).toHaveCount(0);
+    const [settings, image, lessons] = await Promise.all(['node-card', 'module-image-card', 'node-children'].map((id) => page.getByTestId(id).boundingBox()));
+    expect(image!.y).toBeGreaterThanOrEqual(settings!.y + settings!.height);
+    expect(lessons!.y).toBeGreaterThanOrEqual(image!.y + image!.height);
   });
 
   test('a module with an image shows it in a 16:10 frame from the media address with a stamp, and Replace image and Remove', async ({ page }) => {
@@ -176,7 +210,7 @@ test.describe('the workspace: the module image', () => {
     await open(page);
     const png = await drawn(page, 'image/png', 2400, 1200);
     await page.getByTestId('module-image-input').setInputFiles({ name: 'ပုံ.png', mimeType: 'image/png', buffer: png });
-    await expect(notices(page).filter({ hasText: `The image of ${M1} was saved. Learners see it straight away.` })).toHaveCount(1);
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was saved.` })).toHaveCount(1);
     const posts = central.calls.filter((c) => c.method === 'POST');
     expect(posts.map((c) => c.path)).toEqual(['/level/m1/image']);
     const sent = filePart(posts[0]);
@@ -245,7 +279,7 @@ test.describe('the workspace: the module image', () => {
     await page.getByTestId('module-image-remove').click();
     const dialog = page.getByTestId('module-image-confirm');
     await expect(dialog).toHaveAttribute('role', 'alertdialog');
-    await expect(page.getByTestId('module-image-confirm-text')).toHaveText(`Remove the image of ${M1}? Learners stop seeing it straight away.`);
+    await expect(page.getByTestId('module-image-confirm-text')).toHaveText(`Remove the image of ${M1}? This applies at once.`);
     await expect(page.getByTestId('module-image-confirm-ok')).toBeFocused();
     await shot(page, '9-remove-confirm');
     await page.getByTestId('module-image-confirm-cancel').click();
@@ -280,5 +314,130 @@ test.describe('the workspace: the module image', () => {
     central.images.set('m2', '2026-12-02T00:00:00.000Z');
     await open(page, 'level:m2');
     await expect(page.getByTestId('module-image-preview')).toHaveAttribute('src', `${MEDIA}/level-m2.jpg?v=${Date.parse('2026-12-02T00:00:00.000Z')}`);
+  });
+  test('a picture chosen for a module goes to that module when the author moves to another during a slow conversion; the other card is not changed', async ({ page }) => {
+    await open(page);
+    await slowConversion(page, 1500);
+    await page.getByTestId('module-image-input').setInputFiles({ name: 'ပုံ.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await switchTo(page, 'level:m2');
+    await expect(page.getByTestId('node-name')).toHaveValue(M2);
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was saved.` })).toHaveCount(1);
+    expect(central.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /level/m1/image']);
+    // the card on the page is the other module's: still no picture, and no notice names it
+    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
+    await expect(page.getByTestId('module-image-preview')).toHaveCount(0);
+    await expect(page.getByTestId('module-image-upload')).toHaveText('Upload image');
+    await expect(notices(page).filter({ hasText: M2 })).toHaveCount(0);
+    // back on the first module the picture is there
+    await switchTo(page, 'level:m1');
+    await expect(page.getByTestId('module-image-preview')).toBeVisible();
+  });
+
+  test('the same during a slow upload: the picture is stored for the module it was chosen for, and the notice names it', async ({ page }) => {
+    central.uploadDelay = 1500;
+    await open(page);
+    await page.getByTestId('module-image-input').setInputFiles({ name: 'ပုံ.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await expect.poll(() => central.calls.length).toBe(1);
+    await switchTo(page, 'level:m2');
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was saved.` })).toHaveCount(1);
+    expect(central.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /level/m1/image']);
+    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
+    await expect(page.getByTestId('module-image-preview')).toHaveCount(0);
+    await expect(page.getByTestId('module-image-remove')).toHaveCount(0);
+    expect(central.images.has('m2')).toBe(false);
+  });
+
+  test('a removal during which the author moves to another module removes the first module\'s picture, names it, and leaves the other card as it was', async ({ page }) => {
+    central.images.set('m1', '2026-12-01T10:20:30.000Z');
+    central.images.set('m2', '2026-12-02T00:00:00.000Z');
+    central.deleteDelay = 1500;
+    await open(page);
+    await page.getByTestId('module-image-remove').click();
+    await page.getByTestId('module-image-confirm-ok').click();
+    await expect.poll(() => central.calls.length).toBe(1);
+    await switchTo(page, 'level:m2');
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was removed.` })).toHaveCount(1);
+    expect(central.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /level/m1/image']);
+    expect(central.images.has('m1')).toBe(false);
+    expect(central.images.has('m2')).toBe(true);
+    await expect(page.getByTestId('module-image-preview')).toHaveAttribute('src', `${MEDIA}/level-m2.jpg?v=${Date.parse('2026-12-02T00:00:00.000Z')}`);
+    await expect(page.getByTestId('module-image-remove')).toBeVisible();
+  });
+
+  test('a slow read of whether there is a picture that answers after an upload is ignored', async ({ page }) => {
+    central.statusDelayOnce = 2500;
+    await open(page);
+    await page.getByTestId('module-image-input').setInputFiles({ name: 'small.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was saved.` })).toHaveCount(1);
+    await expect(page.getByTestId('module-image-preview')).toBeVisible();
+    // the read began before the upload and said "none": it answers now
+    await page.waitForTimeout(3200);
+    await expect(page.getByTestId('module-image-preview')).toBeVisible();
+    await expect(page.getByTestId('module-image-upload')).toHaveText('Replace image');
+    await expect(page.getByTestId('module-image-empty')).toHaveCount(0);
+  });
+
+  test('a slow read that answers after a removal is ignored too', async ({ page }) => {
+    central.images.set('m1', '2026-12-01T10:20:30.000Z');
+    central.statusDelayOnce = 2500;
+    await open(page);
+    await page.getByTestId('module-image-remove').click();
+    await page.getByTestId('module-image-confirm-ok').click();
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was removed.` })).toHaveCount(1);
+    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
+    await page.waitForTimeout(3200);
+    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
+    await expect(page.getByTestId('module-image-preview')).toHaveCount(0);
+    await expect(page.getByTestId('module-image-upload')).toHaveText('Upload image');
+  });
+
+  test('a slow read for a module that is no longer selected does not change the module that is', async ({ page }) => {
+    central.images.set('m1', '2026-12-01T10:20:30.000Z');
+    central.statusDelayOnce = 2500;
+    await open(page);
+    await switchTo(page, 'level:m2');
+    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
+    await page.waitForTimeout(3200);
+    await expect(page.getByTestId('module-image-empty')).toHaveText('No image yet.');
+    await expect(page.getByTestId('module-image-preview')).toHaveCount(0);
+    await expect(page.getByTestId('module-image-upload')).toHaveText('Upload image');
+  });
+
+  test('replacing a picture changes the preview address, so the new one is fetched', async ({ page }) => {
+    central.images.set('m1', '2026-12-01T10:20:30.000Z');
+    await open(page);
+    const img = page.getByTestId('module-image-preview');
+    const before = `${MEDIA}/level-m1.jpg?v=${Date.parse('2026-12-01T10:20:30.000Z')}`;
+    await expect(img).toHaveAttribute('src', before);
+    await page.getByTestId('module-image-input').setInputFiles({ name: 'new.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await expect(notices(page).filter({ hasText: `The image of ${M1} was saved.` })).toHaveCount(1);
+    const after = await img.getAttribute('src');
+    expect(after).toMatch(new RegExp(`^${MEDIA.replace(/[.]/g, '\\.')}/level-m1\\.jpg\\?v=\\d+$`));
+    expect(after).not.toBe(before);
+    expect(Number(after!.split('?v=')[1])).toBeGreaterThan(Date.parse('2026-12-01T10:20:30.000Z'));
+  });
+
+  test('a preview that fails to load says the image could not be shown, never "No image yet.", and still offers Replace and Remove', async ({ page }) => {
+    await page.route(`${MEDIA}/**`, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' }));
+    central.images.set('m1', '2026-12-01T10:20:30.000Z');
+    await open(page);
+    await expect(page.getByTestId('module-image-broken')).toHaveText("The image couldn't be shown.");
+    await expect(page.getByTestId('module-image-empty')).toHaveCount(0);
+    await expect(page.getByTestId('module-image-card')).not.toContainText('No image yet.');
+    await expect(page.getByTestId('module-image-upload')).toHaveText('Replace image');
+    await expect(page.getByTestId('module-image-remove')).toBeVisible();
+    await shot(page, '9-preview-failed');
+  });
+
+  test('a read of whether there is a picture that fails says so, and offers both Upload and Remove', async ({ page }) => {
+    central.statusStatus = 500;
+    await open(page);
+    await expect(page.getByTestId('module-image-empty')).toHaveText("Couldn't check whether this module has an image.");
+    await expect(page.getByTestId('module-image-upload')).toHaveText('Upload image');
+    await expect(page.getByTestId('module-image-remove')).toBeVisible();
+    await expect(page.getByTestId('module-image-card')).not.toContainText('No image yet.');
+    // Remove asks first, in the same words
+    await page.getByTestId('module-image-remove').click();
+    await expect(page.getByTestId('module-image-confirm-text')).toHaveText(`Remove the image of ${M1}? This applies at once.`);
   });
 });
