@@ -44,6 +44,9 @@ const tree = {
 
 class Central {
   puts: Array<{ path: string; body: any }> = [];
+  /** The question's text as central holds it now (a save changes it); its Khmer translation was made from the text it had at first. */
+  questionText = QUESTION.questiontext;
+  translationReads = 0;
   async handle(route: Route): Promise<void> {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -56,7 +59,13 @@ class Central {
       // central's question update refuses an owner in the body, and the read-only fields of the row are not ones it takes
       const refused = Object.keys(body).filter((k) => !ALLOWED.includes(k));
       if (refused.length > 0) return reply(json(400, { error: true, code: 'INVALID_INPUT', errormessage: `${refused[0][0].toUpperCase()}${refused[0].slice(1)} is not allowed`, fields: [{ field: refused[0], message: `${refused[0]} is not allowed` }] }));
+      if (typeof body['questiontext'] === 'string') this.questionText = body['questiontext'];
       return reply(json(200, { error: false, data: { questionid: 'q1' } }));
+    }
+    if (method === 'GET' && path === '/translations/questions/q1') {
+      this.translationReads++;
+      const km = { translationid: 't-1', tablename: 'questions', rowid: 'q1', field: 'questiontext', subkey: '', language: 'km', text: 'សំណួរជាខ្មែរ', sourcehash: 'h', lastupdated: '2026-10-14T12:00:00.000Z', stale: this.questionText !== QUESTION.questiontext };
+      return reply(json(200, { error: false, data: { tablename: 'questions', rowid: 'q1', contentlanguage: 'en', translations: [km] } }));
     }
     if (method !== 'GET') return reply(json(200, { error: false, data: { data: [], total: 0 } }));
     if (path === '/question/q1') return reply(json(200, { error: false, data: QUESTION }));
@@ -117,6 +126,24 @@ test.describe('where a saved question returns to', () => {
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
     expect(central.puts.map((p) => p.path)).toEqual(['/question/q1']);
     await expect(page.getByTestId('lesson-name')).toHaveValue(L1);
+  });
+
+  test('a changed question text that has a Khmer translation says to update the Khmer; a save that changes no text says nothing, and reads no translation', async ({ page }) => {
+    await openForm(page, '/question/update/q1;lesson=s1');
+    await page.getByPlaceholder('Enter question', { exact: true }).fill('តើអ្វីជាមួយ ថ្មី?');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
+    await expect(page.locator('.ant-notification-notice').filter({ hasText: 'Question updated sucessfully. Update the Khmer too. Until you do, learners see the new text in English.' })).toHaveCount(1);
+    expect(central.translationReads).toBe(1);
+  });
+
+  test('a question saved with its text unchanged says only that it was updated', async ({ page }) => {
+    await openForm(page, '/question/update/q1;lesson=s1');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-school\?node=lesson:s1$/);
+    await expect(page.locator('.ant-notification-notice').filter({ hasText: /Question updated sucessfully$/ })).toHaveCount(1);
+    await expect(page.locator('.ant-notification-notice').filter({ hasText: 'Update the' })).toHaveCount(0);
+    expect(central.translationReads).toBe(0);
   });
 
   test('the save sends only the fields central takes: no owner, status, tags, stamps or id; central\'s refusal would show', async ({ page }) => {
