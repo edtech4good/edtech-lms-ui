@@ -137,7 +137,7 @@
         </div>
         @if (confirmingSave()) {
           <div class="confirm" role="alertdialog" aria-labelledby="lesson-save-confirm-text" data-testid="lesson-save-confirm" (keydown)="onSaveConfirmKey($event)">
-            <p id="lesson-save-confirm-text" data-testid="lesson-save-confirm-text">{{ saveWarning }}</p>
+            <p id="lesson-save-confirm-text" data-testid="lesson-save-confirm-text">{{ saveWarning() }}</p>
             <div class="actions">
               <button type="button" class="btn" (click)="cancelSave()" data-testid="lesson-save-confirm-cancel">Cancel</button>
               <button type="button" class="btn primary" #saveConfirmButton (click)="confirmSave()" data-testid="lesson-save-confirm-ok">Save changes</button>

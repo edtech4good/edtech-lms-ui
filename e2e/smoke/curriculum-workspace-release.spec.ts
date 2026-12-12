@@ -133,7 +133,10 @@ class Central {
     const tr = /^\/translations\/([^/]+)\/([^/]+)$/.exec(path);
     if (method === 'GET' && tr) {
       this.translationReads.push(`${tr[1]}/${tr[2]}`);
-      return reply(json(200, { error: false, data: { tablename: tr[1], rowid: tr[2], contentlanguage: 'en', translations: this.translations[`${tr[1]}/${tr[2]}`] ?? [] } }));
+      // as central does: a translation is stale when the row's text is no longer the one it was translated from (`from`)
+      const row = tr[1] === 'curriculums' ? this.rows[tr[2]] : this.find(`/${tr[1] === 'levels' ? 'level' : 'grade'}/${tr[2]}`);
+      const translations = (this.translations[`${tr[1]}/${tr[2]}`] ?? []).map(({ from, ...t }) => (from === undefined ? t : { ...t, stale: row?.[t.field] !== from }));
+      return reply(json(200, { error: false, data: { tablename: tr[1], rowid: tr[2], contentlanguage: 'en', translations } }));
     }
     const tree = /^\/curriculum\/tree\/(.+)$/.exec(path);
     if (method === 'GET' && tree) {
@@ -190,7 +193,9 @@ const shot = async (page: Page, name: string) => {
     await page.screenshot({ path: `${SHOTS}/${name}.png` });
   }
 };
-const kmTranslation = (table: string, rowid: string, field: string, text: string, stale = false) => ({
+/** A Khmer translation made from the text `from` (the row's text at the time): it is stale as soon as the row's text differs. */
+const kmTranslation = (table: string, rowid: string, field: string, text: string, from?: string, stale = false) => ({
+  from,
   translationid: `t-${rowid}-${field}`,
   tablename: table,
   rowid,
@@ -243,7 +248,7 @@ test.describe('the workspace: safe live editing', () => {
   const NOTE = 'Update the Khmer too. Until you do, learners see the new text in English.';
 
   test('a rename of a module with a Khmer name says to update the Khmer; a points change or a text with no translation says nothing', async ({ page }) => {
-    central.translations['levels/m1'] = [kmTranslation('levels', 'm1', 'levelname', KM_TEXT)];
+    central.translations['levels/m1'] = [kmTranslation('levels', 'm1', 'levelname', KM_TEXT, M1)];
     await open(page, 'c-1', '?node=level:m1');
     await page.getByTestId('node-name').fill('ម៉ូឌុលថ្មី');
     await page.getByTestId('node-save').click();
@@ -264,8 +269,8 @@ test.describe('the workspace: safe live editing', () => {
   });
 
   test('a grade and the curriculum say it too, and a points-only change does not', async ({ page }) => {
-    central.translations['grades/g1'] = [kmTranslation('grades', 'g1', 'gradedescription', KM_TEXT)];
-    central.translations['curriculums/c-1'] = [kmTranslation('curriculums', 'c-1', 'curriculumname', KM_TEXT)];
+    central.translations['grades/g1'] = [kmTranslation('grades', 'g1', 'gradedescription', KM_TEXT, `ពិពណ៌នា ${G1}`)];
+    central.translations['curriculums/c-1'] = [kmTranslation('curriculums', 'c-1', 'curriculumname', KM_TEXT, CUR)];
     await open(page, 'c-1', '?node=grade:g1');
     await page.getByTestId('node-pass').fill('800');
     await page.getByTestId('node-save').click();
@@ -278,6 +283,27 @@ test.describe('the workspace: safe live editing', () => {
     await page.getByTestId('settings-name').fill('ការថែទាំថ្មី');
     await page.getByTestId('settings-save').click();
     await expect(notices(page).filter({ hasText: `Changes saved. ${NOTE}` })).toHaveCount(1);
+  });
+
+  test('a module name put back to what was translated says nothing; a changed one says so; a cleared description says nothing', async ({ page }) => {
+    central.translations['levels/m1'] = [kmTranslation('levels', 'm1', 'levelname', KM_TEXT, M1), kmTranslation('levels', 'm1', 'leveldescription', KM_TEXT, `ពិពណ៌នា ${M1}`)];
+    await open(page, 'c-1', '?node=level:m1');
+    await page.getByTestId('node-name').fill('ម៉ូឌុលថ្មី');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).filter({ hasText: `Changes saved. ${NOTE}` })).toHaveCount(1);
+    // the name goes back to the text the Khmer was made from: the Khmer is up to date again, and the notice does not say otherwise
+    await page.getByTestId('node-name').fill(M1);
+    await page.getByTestId('node-save').click();
+    await expect.poll(() => patches(central).length).toBe(2);
+    await expect(notices(page).filter({ hasText: /Changes saved$/ })).toHaveCount(1);
+    await expect(notices(page).filter({ hasText: 'Update the' })).toHaveCount(1);
+    // a description cleared out: there is no new text for learners to read in English, so no notice
+    await page.getByTestId('node-description').fill('');
+    await page.getByTestId('node-save').click();
+    await expect.poll(() => patches(central).length).toBe(3);
+    await settled(page);
+    await expect(notices(page).filter({ hasText: 'Update the' })).toHaveCount(1);
+    await expect(notices(page).filter({ hasText: /Changes saved$/ })).toHaveCount(2);
   });
 
   test('the publish drawer counts modules and grades with the organisation\'s words, not "other changes"', async ({ page }) => {
@@ -325,13 +351,31 @@ test.describe('the workspace: safe live editing', () => {
     await expect.poll(() => patches(central).length).toBe(2);
   });
 
-  test('the pass mark alone asks, and Escape closes the question without saving', async ({ page }) => {
+  const MODULE_PASS_MARK_WARNING = 'After you publish, learners who already finished this module may show as unfinished.';
+
+  test('the pass mark alone asks, in words that leave out the percentages, and Escape closes the question without saving', async ({ page }) => {
     await open(page, 'c-1', '?node=level:m1');
     await page.getByTestId('node-pass').fill('500');
     await page.getByTestId('node-save').click();
-    await expect(page.getByTestId('node-save-confirm-text')).toHaveText(MODULE_WARNING);
+    await expect(page.getByTestId('node-save-confirm-text')).toHaveText(MODULE_PASS_MARK_WARNING);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    expect(patches(central)).toHaveLength(0);
+    // the quiz points as well: the whole question again
+    await page.getByTestId('node-quiz').fill('300');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-save-confirm-text')).toHaveText(MODULE_WARNING);
+  });
+
+  test('Discard closes the points question and puts the typed values back', async ({ page }) => {
+    await open(page, 'c-1', '?node=level:m1');
+    await page.getByTestId('node-quiz').fill('300');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-save-confirm')).toBeVisible();
+    await page.getByTestId('node-discard').click();
+    await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('node-quiz')).toHaveValue('200');
+    await settled(page);
     expect(patches(central)).toHaveLength(0);
   });
 

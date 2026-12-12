@@ -89,6 +89,8 @@ class Central {
   contentDelay = 0;
   /** Lessons whose content read has no learning, practice, quiz or plan. */
   emptyLessons = new Set<string>();
+  /** The translations of a lesson by its id; one made `from` a text is stale as soon as the lesson's text differs from it (as central works it out). */
+  translations: Record<string, Array<{ field: string; language: string; text: string; from: string }>> = {};
   contentFor(id: string): any {
     for (const g of this.row.grades) for (const l of g.levels) for (const s of l.lessons) if (s.lessonid === id) return { lessonid: id, levelid: l.levelid, levelname: l.levelname, row: s };
     return null;
@@ -116,6 +118,12 @@ class Central {
     if (method === 'GET' && /^\/curriculum\/publication\//.test(path)) return reply(json(200, { error: false, data: { curriculumid: 'c-school', publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
     if (method === 'PUT' && /^\/curriculum\/publish\//.test(path)) return reply(json(200, { error: false, data: { publicationid: 'p-1', push: { status: 'sent' } } }));
     if (method === 'GET' && path === '/curriculum/c-school') return reply(json(200, { error: false, data: this.row }));
+    const trans = /^\/translations\/lessons\/([^/]+)$/.exec(path);
+    if (method === 'GET' && trans) {
+      const row = this.contentFor(trans[1])?.row;
+      const list = (this.translations[trans[1]] ?? []).map((t) => ({ translationid: `t-${t.field}`, tablename: 'lessons', rowid: trans[1], field: t.field, subkey: '', language: t.language, text: t.text, sourcehash: 'h', lastupdated: '2026-10-14T12:00:00.000Z', stale: row?.[t.field] !== t.from }));
+      return reply(json(200, { error: false, data: { tablename: 'lessons', rowid: trans[1], contentlanguage: 'en', translations: list } }));
+    }
     const content = /^\/lesson\/content\/([^/]+)$/.exec(path);
     if (method === 'GET' && content) {
       this.calls.push({ method, path, body: null });
@@ -380,6 +388,44 @@ test.describe('the workspace: a lesson', () => {
     await page.getByTestId('lesson-save').click();
     await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
     await expect.poll(() => patches(central).length).toBe(2);
+  });
+
+  test('only the pass mark changed: the question leaves out the part about percentages', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-pass').fill('50');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm-text')).toHaveText('After you publish, learners who already finished may show as unfinished.');
+    // the total as well: the whole question
+    await page.getByTestId('lesson-total').fill('200');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm-text')).toHaveText("After you publish, learners' percentages are worked out of the new total. Learners who already finished may show as unfinished.");
+    expect(patches(central)).toHaveLength(0);
+  });
+
+  test('Discard closes the points question and puts the typed values back', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-total').fill('200');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toBeVisible();
+    await page.getByTestId('lesson-discard').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-total')).toHaveValue('100');
+    await settled(page);
+    expect(patches(central)).toHaveLength(0);
+  });
+
+  test('a renamed lesson with a Khmer title says to update the Khmer; put back to what was translated, or with only the points changed, it says nothing', async ({ page }) => {
+    central.translations['s1'] = [{ field: 'lessonname', language: 'km', text: 'មេរៀនជាខ្មែរ', from: L1 }];
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-name').fill(L2);
+    await page.getByTestId('lesson-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved. Update the Khmer too. Until you do, learners see the new text in English.' })).toHaveCount(1);
+    await expect(page.getByTestId('lesson-name')).toBeEnabled();
+    await page.getByTestId('lesson-name').fill(L1);
+    await page.getByTestId('lesson-save').click();
+    await expect.poll(() => patches(central).length).toBe(2);
+    await expect(notices(page).filter({ hasText: /Changes saved$/ })).toHaveCount(1);
+    await expect(notices(page).filter({ hasText: 'Update the' })).toHaveCount(1);
   });
 
   test('an empty lesson that is switched on says learners will see it empty; a lesson with content, or one that is off, does not', async ({ page }) => {
