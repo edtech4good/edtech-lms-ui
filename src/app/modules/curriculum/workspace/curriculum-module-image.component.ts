@@ -7,7 +7,7 @@ import { escapeHtml } from 'src/app/models/media-library';
 import { LevelService } from 'src/app/services/level.service';
 import {
   IMAGE_ACCEPT,
-  IMAGE_LABEL,
+  BROKEN_IMAGE_TEXT,
   IMAGE_NOTE,
   ImageConversionError,
   NOT_IMAGE_TEXT,
@@ -28,9 +28,12 @@ import {
 } from './curriculum-module-image-logic';
 
 /**
- * The "Module image" field on a module's card: the picture as learners see it (16:10, cropped to cover), Upload or Replace, and
- * Remove (which asks first). Nothing here waits for a publish: central stores the picture at once. The preview is read from the
- * media address with a query that changes whenever the picture does.
+ * The "Module image" field, in its own card below the module's settings: the picture as learners see it (16:10, cropped to cover),
+ * Upload or Replace, and Remove (which asks first). Nothing here waits for a publish: central stores the picture at once. The
+ * preview is read from the media address with a query that changes whenever the picture does.
+ *
+ * A picture belongs to the module it was chosen for: its id and name are taken before anything slow starts, and an answer that
+ * arrives after the author has moved to another module changes that module's card not at all (its notice still names the first).
  */
 @Component({
   selector: 'app-curriculum-module-image',
@@ -38,10 +41,11 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="image-field" data-testid="module-image">
-      <span class="image-label" id="module-image-label">{{ label }}</span>
       <div class="frame" data-testid="module-image-frame">
         @if (exists() && !broken()) {
           <img [src]="address()" [alt]="'Image of ' + levelName()" data-testid="module-image-preview" (error)="broken.set(true)" />
+        } @else if (exists()) {
+          <span class="empty" data-testid="module-image-broken">{{ brokenText }}</span>
         } @else {
           <span class="empty" data-testid="module-image-empty">{{ status() === 'unknown' ? unknownText : noImageText }}</span>
         }
@@ -50,7 +54,7 @@ import {
         <div class="image-actions">
           <input #file type="file" class="visually-hidden" [accept]="accept" tabindex="-1" aria-hidden="true" data-testid="module-image-input" (change)="onFile($event)" />
           <button type="button" class="btn" [disabled]="busy() || locked()" (click)="file.click()" data-testid="module-image-upload">{{ exists() ? replaceLabel : uploadLabel }}</button>
-          @if (exists()) {
+          @if (exists() || status() === 'unknown') {
             <button type="button" class="btn danger" #removeButton [disabled]="busy() || locked()" (click)="askRemove()" data-testid="module-image-remove">{{ removeLabel }}</button>
           }
         </div>
@@ -78,10 +82,6 @@ import {
         display: flex;
         flex-direction: column;
         gap: 8px;
-      }
-      .image-label {
-        font: 600 14px/1.5 var(--font-body);
-        color: #334155;
       }
       .frame {
         width: 100%;
@@ -192,7 +192,7 @@ export class CurriculumModuleImageComponent {
   /** The page is reading the tree again: nothing is sent meanwhile. */
   readonly locked = input(false);
 
-  readonly label = IMAGE_LABEL;
+  readonly brokenText = BROKEN_IMAGE_TEXT;
   readonly note = IMAGE_NOTE;
   readonly accept = IMAGE_ACCEPT;
   readonly uploadLabel = UPLOAD_LABEL;
@@ -200,6 +200,9 @@ export class CurriculumModuleImageComponent {
   readonly removeLabel = REMOVE_IMAGE_LABEL;
   readonly noImageText = NO_IMAGE_TEXT;
   readonly unknownText = STATUS_UNKNOWN_TEXT;
+
+  /** Counts what changes the module's picture or the module shown: a read that began before the latest of these is out of date. */
+  private generation = 0;
 
   readonly status = signal<'loading' | 'none' | 'has' | 'unknown'>('loading');
   readonly stamp = signal<string | null>(null);
@@ -216,6 +219,7 @@ export class CurriculumModuleImageComponent {
     effect(() => {
       const id = this.levelId();
       untracked(() => {
+        this.generation++;
         this.status.set('loading');
         this.stamp.set(null);
         this.broken.set(false);
@@ -228,9 +232,12 @@ export class CurriculumModuleImageComponent {
   }
 
   private async read(id: string): Promise<void> {
+    const generation = this.generation;
+    // an answer is used only if the same module is still shown and no upload or remove has finished since the read began
+    const current = () => id === this.levelId() && generation === this.generation;
     try {
       const answer = (await firstValueFrom(this.levels.imageStatus(id))) as { data?: unknown } | null;
-      if (id !== this.levelId()) return;
+      if (!current()) return;
       const read = imageStatusOf(answer?.data);
       if (read === null) {
         this.status.set('unknown');
@@ -239,7 +246,7 @@ export class CurriculumModuleImageComponent {
       this.stamp.set(read.stamp);
       this.status.set(read.exists ? 'has' : 'none');
     } catch {
-      if (id === this.levelId()) this.status.set('unknown');
+      if (current()) this.status.set('unknown');
     }
   }
 
@@ -248,6 +255,8 @@ export class CurriculumModuleImageComponent {
     const file = input.files?.[0];
     input.value = '';
     if (!file || this.busy()) return;
+    // the module this picture was chosen for: whatever the author does next, it goes there and the notice names it
+    const id = this.levelId();
     const name = escapeHtml(this.levelName());
     if (!isAcceptedImage(file)) {
       this.notification.create('error', 'Error', NOT_IMAGE_TEXT);
@@ -262,7 +271,6 @@ export class CurriculumModuleImageComponent {
       this.notification.create('error', 'Error', e instanceof ImageConversionError && e.reason === 'too-big' ? TOO_BIG_TEXT : UNREADABLE_TEXT);
       return;
     }
-    const id = this.levelId();
     try {
       await firstValueFrom(this.levels.uploadImage(id, jpeg));
     } catch {
@@ -271,10 +279,12 @@ export class CurriculumModuleImageComponent {
       return;
     }
     this.busy.set(false);
-    if (id !== this.levelId()) return;
-    this.broken.set(false);
-    this.stamp.set(String(Date.now()));
-    this.status.set('has');
+    this.generation++;
+    if (id === this.levelId()) {
+      this.broken.set(false);
+      this.stamp.set(String(Date.now()));
+      this.status.set('has');
+    }
     this.notification.create('success', 'Success', imageSavedText(name));
   }
 
@@ -299,6 +309,7 @@ export class CurriculumModuleImageComponent {
   async remove(): Promise<void> {
     if (this.busy()) return;
     const id = this.levelId();
+    const name = escapeHtml(this.levelName());
     this.busy.set(true);
     try {
       await firstValueFrom(this.levels.deleteImage(id));
@@ -309,10 +320,14 @@ export class CurriculumModuleImageComponent {
     }
     this.busy.set(false);
     this.confirming.set(false);
+    this.generation++;
+    if (id === this.levelId()) {
+      this.status.set('none');
+      this.stamp.set(null);
+      this.broken.set(false);
+    }
+    this.notification.create('success', 'Success', imageRemovedText(name));
     if (id !== this.levelId()) return;
-    this.status.set('none');
-    this.stamp.set(null);
-    this.notification.create('success', 'Success', imageRemovedText(escapeHtml(this.levelName())));
     afterNextRender(() => this.fileInput()?.nativeElement.parentElement?.querySelector<HTMLButtonElement>('[data-testid="module-image-upload"]')?.focus(), { injector: this.injector });
   }
 }

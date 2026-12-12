@@ -9,19 +9,20 @@ export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
 
 export const IMAGE_LABEL = 'Module image';
-export const IMAGE_NOTE = 'Learners see a new image straight away, without a publish. If you replace an image, some phones may show the old one for a while.';
+export const IMAGE_NOTE = 'Applies at once, without Save or Publish. Phones that already showed the old image may keep it.';
 export const UPLOAD_LABEL = 'Upload image';
 export const REPLACE_IMAGE_LABEL = 'Replace image';
 export const REMOVE_IMAGE_LABEL = 'Remove';
 export const NO_IMAGE_TEXT = 'No image yet.';
+export const BROKEN_IMAGE_TEXT = "The image couldn't be shown.";
 export const NOT_IMAGE_TEXT = 'Choose a JPEG, PNG or WebP picture.';
 export const UNREADABLE_TEXT = "That file can't be read as a picture. Choose a JPEG, PNG or WebP picture.";
 export const TOO_BIG_TEXT = 'That picture is still larger than 5 MB after it was made smaller. Choose a smaller one.';
 export const STATUS_UNKNOWN_TEXT = "Couldn't check whether this module has an image.";
 
-export const imageSavedText = (name: string): string => `The image of ${name} was saved. Learners see it straight away.`;
+export const imageSavedText = (name: string): string => `The image of ${name} was saved.`;
 export const imageRemovedText = (name: string): string => `The image of ${name} was removed.`;
-export const removeImageQuestion = (name: string): string => `Remove the image of ${name}? Learners stop seeing it straight away.`;
+export const removeImageQuestion = (name: string): string => `Remove the image of ${name}? This applies at once.`;
 
 /** Is this file one of the three types the field takes? The browser's type decides, with the extension as a fallback for a blank type. */
 export function isAcceptedImage(file: { type: string; name: string }): boolean {

@@ -55,5 +55,5 @@ test.describe('imageStatusOf', () => {
 });
 
 test('the remove question names the module', () => {
-  expect(removeImageQuestion('ម៉ូឌុលមួយ')).toBe('Remove the image of ម៉ូឌុលមួយ? Learners stop seeing it straight away.');
+  expect(removeImageQuestion('ម៉ូឌុលមួយ')).toBe('Remove the image of ម៉ូឌុលមួយ? This applies at once.');
 });
