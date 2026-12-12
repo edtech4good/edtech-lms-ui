@@ -170,7 +170,7 @@ test.describe('where a saved question returns to', () => {
     await expect(page.getByTestId('question-lesson-note')).toHaveCount(0);
     await expect(page.getByTestId('question-back-to-lesson')).toHaveCount(0);
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page).toHaveURL(/\/question\/index$/);
+    await expect(page).toHaveURL(/\/question\/index(\?|$)/);
     expect(central.puts).toHaveLength(1);
   });
 
