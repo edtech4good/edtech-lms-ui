@@ -59,4 +59,24 @@ export class LessonLearningService {
   }
 
 
+  /** One learning item as the admin reads it (its description is in it, which the lesson's content read does not carry). The caller shows a failure. */
+  getlearning(lessonid: string, lessonlearningid: string) {
+    return this.http.get<{ data?: { lessonid?: string; lessonlearningname?: string; lessonlearningdescription?: string | null; documentid?: string | null } }>(
+      `${this.coreService.CORE_API()}lesson/learning/${lessonid}/${lessonlearningid}`,
+      { ...this.coreService.jsonhttpOptions, context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true) },
+    );
+  }
+
+  /**
+   * Puts a new file in a learning item. The route takes the item's whole name and description, so the caller sends the stored ones
+   * back; the type is left out and stays as stored. The caller shows every failure.
+   */
+  replacefile(lessonlearningid: string, body: { lessonid: string; documentid: string; lessonlearningname: string; lessonlearningdescription: string }) {
+    return this.http.put<{ data?: unknown }>(`${this.coreService.CORE_API()}lesson/learning/${lessonlearningid}`, body, {
+      ...this.coreService.jsonhttpOptions,
+      context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true),
+    });
+  }
+
+
 }

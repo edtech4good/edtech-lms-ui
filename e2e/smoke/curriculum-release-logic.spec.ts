@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { replaceBody, storedItemOf } from '../../src/app/modules/curriculum/workspace/curriculum-media-logic';
 import { lessonIsEmpty } from '../../src/app/modules/curriculum/workspace/curriculum-lesson-logic';
 import { LESSON_POINTS_WARNING, changedQuestionTexts, lessonPointsChanged, modulePointsChanged, modulePointsWarning, languageName, textFieldsIn, translationNote, withNote } from '../../src/app/modules/curriculum/workspace/curriculum-release-logic';
 
@@ -94,5 +95,20 @@ test.describe('points and empty-lesson words', () => {
     expect(lessonIsEmpty({ ...base, practices: [{ lessonpracticeid: 'p', lessonpracticename: 'អនុវត្ត', lessonpracticestatus: true, questions: [] }] })).toBe(true);
     expect(lessonIsEmpty({ ...base, practices: [{ lessonpracticeid: 'p', lessonpracticename: 'អនុវត្ត', lessonpracticestatus: true, questions: [q] }] })).toBe(false);
     expect(lessonIsEmpty({ ...base, quizzes: [{ lessonquizid: 'z', lessonquizname: 'ប្រលង', lessonquizstatus: false, questions: [q] }] })).toBe(true);
+  });
+});
+
+test.describe('replacing the file of a row', () => {
+  test('the stored item is read from either route, and a description missing is empty, not made up', () => {
+    expect(storedItemOf('learning', { lessonid: 's', lessonlearningname: 'វីដេអូ', lessonlearningdescription: 'ពិពណ៌នា', documentid: 'd' })).toEqual({ lessonid: 's', name: 'វីដេអូ', description: 'ពិពណ៌នា' });
+    expect(storedItemOf('plan', { lessonid: 's', lessonplanname: 'ផែនការ', lessonplandescription: null })).toEqual({ lessonid: 's', name: 'ផែនការ', description: '' });
+    expect(storedItemOf('plan', { lessonplanname: 'ផែនការ' })).toBeNull();
+    expect(storedItemOf('learning', null)).toBeNull();
+  });
+
+  test('the body is the new file with the lesson, name and description as stored, and nothing else', () => {
+    const item = { lessonid: 's', name: 'វីដេអូ', description: 'ពិពណ៌នា' };
+    expect(replaceBody('learning', item, 'd9')).toEqual({ lessonid: 's', documentid: 'd9', lessonlearningname: 'វីដេអូ', lessonlearningdescription: 'ពិពណ៌នា' });
+    expect(replaceBody('plan', item, 'd9')).toEqual({ lessonid: 's', documentid: 'd9', lessonplanname: 'វីដេអូ', lessonplandescription: 'ពិពណ៌នា' });
   });
 });
