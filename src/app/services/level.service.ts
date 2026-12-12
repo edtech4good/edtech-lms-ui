@@ -47,6 +47,26 @@ export class LevelService {
     );
   }
 
+  /** Whether the module has an image, and when it last changed. The card says so itself if the read fails. */
+  imageStatus(levelid: string) {
+    return this.http.get(`${this.coreService.CORE_API()}level/${levelid}/image`, {
+      ...this.coreService.jsonhttpOptions,
+      context: new HttpContext().set(FAILURES_SHOWN_BY_CALLER, true),
+    });
+  }
+
+  /** Stores the module's image: one JPEG, as the `file` part. A refusal is the interceptor's one notice. */
+  uploadImage(levelid: string, jpeg: Blob) {
+    const body = new FormData();
+    body.append('file', jpeg, 'image.jpg');
+    return this.http.post(`${this.coreService.CORE_API()}level/${levelid}/image`, body);
+  }
+
+  /** Removes the module's image. A refusal is the interceptor's one notice. */
+  deleteImage(levelid: string) {
+    return this.http.delete(`${this.coreService.CORE_API()}level/${levelid}/image`, this.coreService.jsonhttpOptions);
+  }
+
   /** Changes only the fields named (PATCH). A refusal is the interceptor's one notice, so the caller adds none. */
   patch(levelid: string, body: Record<string, unknown>) {
     return this.http.patch(`${this.coreService.CORE_API()}level/${levelid}`, body, this.coreService.jsonhttpOptions);
