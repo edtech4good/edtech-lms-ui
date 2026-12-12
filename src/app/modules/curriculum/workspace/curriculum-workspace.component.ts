@@ -402,7 +402,10 @@ export class CurriculumWorkspaceComponent {
 
   openPublish(): void {
     const c = this.curriculum();
-    if (c && this.canPublish()) this.drawer()?.show({ curriculumid: c.curriculumid, curriculumname: c.curriculumname });
+    if (c && this.canPublish()) {
+      const l = this.labels();
+      this.drawer()?.show({ curriculumid: c.curriculumid, curriculumname: c.curriculumname, tiers: { grade: l.grade, level: l.level, gradeHidden: this.root()?.hiddenGradeId !== undefined } });
+    }
   }
 
   onPublished(): void {

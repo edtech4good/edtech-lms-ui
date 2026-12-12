@@ -8,12 +8,14 @@ import { CurriculumService } from 'src/app/services/curriculum.service';
 import { clearMapTreeCache } from 'src/app/services/list-cache';
 import { PublicationPillComponent } from './publication-pill.component';
 import { gatewayWords } from './publication-errors';
-import { PublicationOverview, Refusal, pillOf, pushMessage, pushToast, refusalOf, viewOf } from './publication.model';
+import { PublicationOverview, PublishTiers, Refusal, pillOf, pushMessage, pushToast, refusalOf, viewOf } from './publication.model';
 
 /** The curriculum the drawer is opened for. */
 export interface PublishTarget {
   curriculumid: string;
   curriculumname: string;
+  /** The organisation's words for grades and modules, when the opener knows them; the plain words otherwise. */
+  tiers?: PublishTiers;
 }
 
 /**
@@ -63,7 +65,7 @@ export class PublishDrawerComponent implements OnDestroy {
   });
   readonly view = computed(() => {
     const o = this.overview();
-    return o === null ? null : viewOf(o);
+    return o === null ? null : viewOf(o, undefined, this.target()?.tiers);
   });
   readonly invalid = computed(() => {
     const r = this.refusal();
