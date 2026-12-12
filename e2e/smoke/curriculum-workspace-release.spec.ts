@@ -85,6 +85,8 @@ class Central {
   /** The translations the mocked API holds, by `<table>/<rowid>`. */
   translations: Record<string, any[]> = {};
   translationReads: string[] = [];
+  /** What a publish now would record; null is a curriculum that has never been published. */
+  pending: unknown = null;
   constructor() {
     this.reset();
   }
@@ -131,7 +133,7 @@ class Central {
       return found ? reply(json(200, { error: false, data: [found] })) : reply(json(400, { error: true, errormessage: 'x', fields: [] }));
     }
     const pub = /^\/curriculum\/publication\/(.+)$/.exec(path);
-    if (method === 'GET' && pub) return reply(json(200, { error: false, data: { curriculumid: pub[1], publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
+    if (method === 'GET' && pub) return reply(json(200, { error: false, data: { curriculumid: pub[1], publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: this.pending, latest: null, translationcoverage: null } }));
     const one = /^\/curriculum\/([^/]+)$/.exec(path);
     if (method === 'GET' && one && this.rows[one[1]]) return reply(json(200, { error: false, data: this.rows[one[1]] }));
     if (method === 'PATCH' && /^\/(grade|level|curriculum)\//.test(path)) {
@@ -263,10 +265,26 @@ test.describe('the workspace: safe live editing', () => {
     expect(central.translationReads).toEqual([]);
     await page.getByTestId('node-description').fill('ពិពណ៌នាថ្នាក់ថ្មី');
     await page.getByTestId('node-save').click();
-    await expect(notices(page).last()).toContainText(`Changes saved. ${NOTE}`);
+    await expect(notices(page).filter({ hasText: `Changes saved. ${NOTE}` })).toHaveCount(1);
     await open(page, 'c-1');
     await page.getByTestId('settings-name').fill('ការថែទាំថ្មី');
     await page.getByTestId('settings-save').click();
-    await expect(notices(page).last()).toContainText(`Changes saved. ${NOTE}`);
+    await expect(notices(page).filter({ hasText: `Changes saved. ${NOTE}` })).toHaveCount(1);
+  });
+
+  test('the publish drawer counts modules and grades with the organisation\'s words, not "other changes"', async ({ page }) => {
+    const none = { added: 0, changed: 0, removed: 0 };
+    central.pending = {
+      previous: 'p-0',
+      counts: {},
+      changes: { lessons: { ...none, changed: 1 }, levels: { ...none, changed: 1 }, grades: { ...none, changed: 1 } },
+      affected: { lessons: { added: [], removed: [], changed: [{ id: 's1', name: 'មេរៀន' }] }, questions: { added: [], removed: [], changed: [] }, truncated: false },
+      shared: [],
+    };
+    await open(page, 'c-1');
+    await page.getByTestId('publish-curriculum').click();
+    await expect(page.getByTestId('publish-total')).toHaveText('1 lesson changed, 1 module changed, 1 track changed');
+    await expect(page.getByTestId('publish-total')).not.toContainText('other');
+    await shot(page, '3-publish-drawer');
   });
 });

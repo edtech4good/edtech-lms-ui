@@ -287,8 +287,18 @@ function sectionsFor(summary: SlimSummary, table: 'lessons' | 'questions', title
 
 const SINGULAR: Record<string, string> = { grades: 'Grade', levels: 'Level', lessons: 'Lesson' };
 
+/** The organisation's words for the two tiers between a curriculum and its lessons, as the drawer says them. */
+export interface PublishTiers {
+  grade: { one: string; other: string };
+  level: { one: string; other: string };
+  /** The grade tier is not drawn (a single grade is hidden): its changes are said as other changes, not by a word the author never sees. */
+  gradeHidden?: boolean;
+}
+
+const DEFAULT_TIERS: PublishTiers = { grade: { one: 'grade', other: 'grades' }, level: { one: 'level', other: 'levels' } };
+
 /** What a publish would do, as the drawer says it. Pure: the same overview always reads the same. */
-export function viewOf(overview: PublicationOverview, cap: number = NAME_CAP): PublishView {
+export function viewOf(overview: PublicationOverview, cap: number = NAME_CAP, tiers: PublishTiers = DEFAULT_TIERS): PublishView {
   const coverageChips = curriculumChips(overview.translationcoverage);
   const coverage = coverageChips.length > 0 ? `Translations: ${coverageChips.map((c) => c.text).join('; ')}` : null;
   const problem = typeof overview.problem === 'string' && overview.problem.trim() !== '' ? overview.problem.trim() : null;
@@ -311,12 +321,22 @@ export function viewOf(overview: PublicationOverview, cap: number = NAME_CAP): P
 
   const lessons = changeOf(summary, 'lessons');
   const questions = changeOf(summary, 'questions');
+  const levels = changeOf(summary, 'levels');
+  const grades = changeOf(summary, 'grades');
+  const total = (c: TableChange): number => c.added + c.changed + c.removed;
   let other = 0;
   for (const [table, c] of Object.entries(summary.changes ?? {})) {
-    if (table === 'lessons' || table === 'questions') continue;
+    if (table === 'lessons' || table === 'questions' || table === 'levels') continue;
+    if (table === 'grades' && tiers.gradeHidden !== true) continue;
     other += (c?.added ?? 0) + (c?.changed ?? 0) + (c?.removed ?? 0);
   }
-  const parts = [...phrase(['lesson', 'lessons'], lessons), ...phrase(['question', 'questions'], questions)];
+  const word = (t: { one: string; other: string }): [string, string] => [t.one.toLowerCase(), t.other.toLowerCase()];
+  const parts = [
+    ...phrase(['lesson', 'lessons'], lessons),
+    ...phrase(['question', 'questions'], questions),
+    ...(total(levels) > 0 ? phrase(word(tiers.level), levels) : []),
+    ...(tiers.gradeHidden !== true && total(grades) > 0 ? phrase(word(tiers.grade), grades) : []),
+  ];
   if (other > 0) parts.push(count(other, 'other change', 'other changes'));
 
   const movedRows = summary.movedaway ?? [];

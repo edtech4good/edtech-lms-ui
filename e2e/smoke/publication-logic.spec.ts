@@ -225,6 +225,20 @@ test.describe('what the publish drawer says', () => {
     expect(view.headline).toBe('1 lesson added');
   });
 
+  test('a module and a grade are counted with the organisation\'s words, a hidden grade tier as other changes', () => {
+    const over = overviewOf(summaryOf({ changes: { levels: { added: 0, changed: 1, removed: 0 }, grades: { added: 0, changed: 1, removed: 0 } } }));
+    expect(viewOf(over).headline).toBe('1 level changed, 1 grade changed');
+    const words = { grade: { one: 'Track', other: 'Tracks' }, level: { one: 'Module', other: 'Modules' } };
+    expect(viewOf(over, undefined, words).headline).toBe('1 module changed, 1 track changed');
+    const many = overviewOf(summaryOf({ changes: { levels: { added: 2, changed: 1, removed: 0 }, grades: { added: 0, changed: 0, removed: 3 } } }));
+    expect(viewOf(many, undefined, words).headline).toBe('2 modules added, 1 changed, 3 tracks removed');
+    expect(viewOf(over, undefined, { ...words, gradeHidden: true }).headline).toBe('1 module changed, 1 other change');
+    // a rename of a lesson: the lesson, then the module and the grade that hold it
+    const lesson = overviewOf(summaryOf({ changes: { lessons: { added: 0, changed: 1, removed: 0 }, levels: { added: 0, changed: 1, removed: 0 }, grades: { added: 0, changed: 1, removed: 0 } } }));
+    expect(viewOf(lesson, undefined, words).headline).toBe('1 lesson changed, 1 module changed, 1 track changed');
+    expect(viewOf(lesson, undefined, words).mode).toBe('changes');
+  });
+
   test('changes in the other tables are counted, not named', () => {
     const view = viewOf(
       overviewOf(
@@ -234,7 +248,7 @@ test.describe('what the publish drawer says', () => {
         }),
       ),
     );
-    expect(view.headline).toBe('1 lesson added, 5 other changes');
+    expect(view.headline).toBe('1 lesson added, 1 grade added, 1 changed, 3 other changes');
     // only lessons and questions have named lists
     expect(view.sections.map((x) => x.id)).toEqual(['lessons-added']);
   });
