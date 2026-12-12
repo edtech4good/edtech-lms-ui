@@ -104,11 +104,15 @@ test.describe('replacing the file of a row', () => {
     expect(storedItemOf('plan', { lessonid: 's', lessonplanname: 'ផែនការ', lessonplandescription: null })).toEqual({ lessonid: 's', name: 'ផែនការ', description: '' });
     expect(storedItemOf('plan', { lessonplanname: 'ផែនការ' })).toBeNull();
     expect(storedItemOf('learning', null)).toBeNull();
+    // an item the importer wrote has an empty description: it is kept as it is
+    expect(storedItemOf('learning', { lessonid: 's', lessonlearningname: 'វីដេអូ', lessonlearningdescription: '', documentid: 'd' })).toEqual({ lessonid: 's', name: 'វីដេអូ', description: '' });
   });
 
   test('the body is the new file with the lesson, name and description as stored, and nothing else', () => {
     const item = { lessonid: 's', name: 'វីដេអូ', description: 'ពិពណ៌នា' };
     expect(replaceBody('learning', item, 'd9')).toEqual({ lessonid: 's', documentid: 'd9', lessonlearningname: 'វីដេអូ', lessonlearningdescription: 'ពិពណ៌នា' });
     expect(replaceBody('plan', item, 'd9')).toEqual({ lessonid: 's', documentid: 'd9', lessonplanname: 'វីដេអូ', lessonplandescription: 'ពិពណ៌នា' });
+    expect(replaceBody('learning', { ...item, description: '' }, 'd9')).toEqual({ lessonid: 's', documentid: 'd9', lessonlearningname: 'វីដេអូ', lessonlearningdescription: '' });
+    expect(replaceBody('plan', { ...item, description: '' }, 'd9')).toEqual({ lessonid: 's', documentid: 'd9', lessonplanname: 'វីដេអូ', lessonplandescription: '' });
   });
 });

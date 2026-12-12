@@ -666,7 +666,7 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     expect(writes(central)).toEqual([{ method: 'PUT', path: '/lesson/plan/p1', body: { lessonid: 's1', documentid: 'd3', lessonplanname: PDF1, lessonplandescription: PDF1 } }]);
   });
 
-  test('Replace file: Cancel sends nothing; a refusal is said once and the picker stays; an item with no description is left alone', async ({ page }) => {
+  test('Replace file: Cancel sends nothing; a refusal is said once and the picker stays; an item with an empty description is replaced with it empty', async ({ page }) => {
     await open(page);
     await learning(page).getByTestId('media-replace').first().click();
     await page.getByTestId('picker-cancel').click();
@@ -681,13 +681,16 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await expect(page.getByTestId('media-picker')).toBeVisible();
     await settled(page);
     expect(await notices(page).count()).toBe(1);
-    // an imported item with an empty description: the route would refuse it, so nothing is sent
+    // an imported item with an empty description: it is sent as it is, empty, and the file is replaced
     delete central.answers['PUT /lesson/learning/l1'];
     central.descriptions['l1'] = '';
     await pick(page, V4);
     await page.getByTestId('picker-add').click();
-    await expect(notices(page).filter({ hasText: "has no description, so its file can't be replaced here yet." })).toHaveCount(1);
-    expect(writes(central).filter((c) => c.method === 'PUT' && c.path === '/lesson/learning/l1')).toHaveLength(1);
+    await expect(notices(page).filter({ hasText: `The file of ${V1} was replaced.` })).toHaveCount(1);
+    const puts = writes(central).filter((c) => c.method === 'PUT' && c.path === '/lesson/learning/l1');
+    expect(puts).toHaveLength(2);
+    expect(puts[1]).toEqual({ method: 'PUT', path: '/lesson/learning/l1', body: { lessonid: 's1', documentid: 'd4', lessonlearningname: V1, lessonlearningdescription: '' } });
+    expect(central.descriptions['l1']).toBe('');
   });
 
   test('without the update right there is no Replace file', async ({ page }) => {

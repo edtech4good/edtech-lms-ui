@@ -19,7 +19,6 @@ import {
   REPLACE_LABEL,
   replaceBody,
   replaceName,
-  replaceNeedsDescription,
   replacedText,
   storedItemOf,
   SECTION_REREAD_FAILED,
@@ -351,7 +350,8 @@ export class CurriculumMediaSectionComponent {
   /**
    * Reads the item as stored, then sends its own lesson, name and description back with the new file: the one route that takes a
    * file also takes the name and description, so they are sent as stored, and nothing else is (the row keeps its id, order, status,
-   * points and translations). An item with no description is left alone, with a notice.
+   * points and translations). An item with an empty description (the importer writes
+   * them) is sent with it empty: central takes an empty description on this route.
    */
   async runReplace(row: MediaRow, docs: PickerDoc[]): Promise<void> {
     const doc = docs[0];
@@ -362,12 +362,6 @@ export class CurriculumMediaSectionComponent {
       const read = await firstValueFrom(this.kind() === 'learning' ? this.learnings.getlearning(lessonid, row.id) : this.plans.getplan(lessonid, row.id));
       const stored = storedItemOf(this.kind(), read?.data);
       if (stored === null) throw { status: 404, error: null };
-      if (stored.description.trim() === '') {
-        this.notification.create('error', 'Error', replaceNeedsDescription(escapeHtml(row.name)));
-        this.replaceBusy.set(false);
-        this.replacing.set(null);
-        return;
-      }
       const body = replaceBody(this.kind(), stored, doc.documentid);
       await firstValueFrom(
         this.kind() === 'learning'
