@@ -11,8 +11,20 @@ import { LessonPracticeQuestionService } from 'src/app/services/lesson.practice.
 import { LessonPracticeService } from 'src/app/services/lesson.practice.service';
 import { LessonQuizQuestionService } from 'src/app/services/lesson.quiz.question.service';
 import { LessonQuizService } from 'src/app/services/lesson.quiz.service';
+import { LevelQuizQuestionService } from 'src/app/services/level.quiz.question.service';
 import { LessonService } from 'src/app/services/lesson.service';
 import { ApiLessonContent, Section } from './curriculum-lesson-logic';
+import {
+  ApiModuleQuizContent,
+  Chip,
+  LESSON_TIE_NOTE,
+  MODULE_QUIZ_PERMISSION,
+  NONE_ON_NOTE,
+  NO_QUESTIONS,
+  chipOf,
+  lessonValueOf,
+  moduleGroup,
+} from './curriculum-module-quiz-logic';
 import {
   BANK_PERMISSION,
   BankQuestion,
@@ -47,6 +59,7 @@ import {
   writePlan,
 } from './curriculum-question-logic';
 import { CurriculumQuestionPickerComponent } from './curriculum-question-picker.component';
+import { WorkspaceIconComponent } from './workspace-icon.component';
 import {
   Grab,
   ORDER_SAVED,
@@ -81,31 +94,32 @@ interface PlanFailure {
 @Component({
   selector: 'app-curriculum-question-section',
   standalone: true,
-  imports: [A11yModule, DragDropModule, RouterLink, CurriculumQuestionPickerComponent],
+  imports: [A11yModule, DragDropModule, RouterLink, CurriculumQuestionPickerComponent, WorkspaceIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section" [attr.aria-labelledby]="'q-h-' + kind()" [attr.data-testid]="'section-' + kind()">
       <div class="sec-head">
-        <span class="sec-tile" aria-hidden="true" [style.background]="colour()"></span>
+        <span class="sec-tile" aria-hidden="true" [style.background]="colour()"><app-ws-icon [name]="tileIcon()" [size]="18" [stroke]="2.2" /></span>
         <div class="sec-text">
           <h2 [id]="'q-h-' + kind()" #heading tabindex="-1" data-testid="section-title">{{ section().title }} <span class="count" data-testid="section-count">· {{ section().count }}</span></h2>
           <span class="subline" data-testid="section-subline">{{ section().subline }}</span>
         </div>
-        @if (groups().length === 0 && canWriteHere()) {
+        @if ((groups().length === 0 || isLevel()) && canWriteHere()) {
           <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(null, 'write')" data-testid="question-new">{{ newLabel }}</button>
         }
-        @if (groups().length === 0 && canAddHere()) {
+        @if ((groups().length === 0 || isLevel()) && canAddHere()) {
           <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(null)" data-testid="question-add">Add from bank</button>
         }
       </div>
       @if (groups().length === 0) {
-        <p class="empty" data-testid="section-empty">{{ none }}</p>
+        <p class="empty" data-testid="section-empty">{{ none() }}</p>
       }
       @if (several()) {
         <p class="empty" data-testid="section-several">{{ severalText() }}</p>
       }
       @for (g of groups(); track g.id) {
-        <div class="group" [attr.data-testid]="'group-' + kind()" [attr.data-id]="g.id">
+        <div class="group" [class.flat]="isLevel()" [attr.data-testid]="'group-' + kind()" [attr.data-id]="g.id">
+          @if (!isLevel()) {
           <div class="group-head">
             <span class="group-name" data-testid="group-name">{{ g.name }}</span>
             @if (g.points) {
@@ -125,11 +139,12 @@ interface PlanFailure {
               <button type="button" class="btn small" [disabled]="locked() || working()" (click)="openPicker(g.id)" data-testid="question-add">Add from bank</button>
             }
           </div>
+          }
           @if (g.empty) {
             <p class="warn" role="note" data-testid="group-empty-warning">{{ warning() }}</p>
           }
           @if (g.rows.length === 0) {
-            <p class="empty inner" data-testid="group-empty">{{ none }}</p>
+            <p class="empty inner" data-testid="group-empty">{{ none() }}</p>
           } @else {
             <ul class="rows" cdkDropList cdkDropListLockAxis="y" [cdkDropListDisabled]="dragOff(g)" (cdkDropListDropped)="onDrop(g, $event)" data-testid="question-list">
               @for (row of shown(g); track row.id) {
@@ -161,7 +176,21 @@ interface PlanFailure {
                       <span class="row-note" data-testid="question-note">{{ row.note }}</span>
                     }
                   </div>
-                  @if (canLink()) {
+                  @if (isLevel() && chipOf(row); as chip) {
+                    <span class="chip-wrap" [class.warn-chip]="chip.warn" data-testid="lesson-chip">
+                      @if (chip.warn) {
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="flex-shrink: 0"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+                      }
+                      <span class="chip-text" [id]="'lc-' + row.id" [attr.title]="chip.text" data-testid="lesson-chip-text">{{ chip.text }}</span>
+                      <app-ws-icon name="chevronDown" [size]="14" [stroke]="2.2" />
+                      <select class="chip-select" [attr.aria-label]="chip.label" [attr.aria-describedby]="chip.warn ? 'lc-' + row.id : null" [disabled]="locked() || working() || !mayReorder()" (change)="onLesson(row, $event)" data-testid="lesson-select">
+                        @for (o of chip.options; track o.value) {
+                          <option [value]="o.value" [selected]="o.value === chip.value">{{ o.label }}</option>
+                        }
+                      </select>
+                    </span>
+                  }
+                  @if (mayToggle()) {
                     <button
                       type="button"
                       role="switch"
@@ -184,9 +213,9 @@ interface PlanFailure {
                   }
                   <span class="row-state" data-testid="question-state">{{ row.off ? 'Off' : 'On' }}</span>
                   @if (canEditQuestion() && row.editable) {
-                    <a class="edit" [routerLink]="['/question/update', row.questionid, { lesson: content().lessonid }]" [attr.aria-label]="editName(row)" data-testid="question-edit">Edit</a>
+                    <a class="edit" [routerLink]="['/question/update', row.questionid, editParams()]" [attr.aria-label]="editName(row)" data-testid="question-edit">Edit</a>
                   }
-                  @if (canLink()) {
+                  @if (mayRemove()) {
                     <button type="button" class="x" [attr.aria-label]="removeName(row)" [attr.title]="removeName(row)" [disabled]="locked() || working()" (click)="askRemove(g, row)" data-testid="question-remove">
                       <span aria-hidden="true">×</span>
                     </button>
@@ -197,11 +226,14 @@ interface PlanFailure {
           }
         </div>
       }
+      @if (isLevel()) {
+        <p class="foot-note" data-testid="lesson-tie-note">{{ tieNote }}</p>
+      }
       <div class="sr-only" aria-live="assertive" aria-atomic="true" data-testid="question-live">{{ announcement() }}</div>
       <span class="sr-only" [id]="'q-hint-' + kind()">Press Space to pick up, then use the arrow keys.</span>
 
       @if (picking()) {
-        <app-curriculum-question-picker #picker [kind]="kind()" [lessonName]="content().lessonname" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" [startTab]="pickTab()" [canBank]="hasBank()" [canWrite]="canWriteQuestion()" (closed)="closePicker()" (confirmed)="runAdd($event)" (written)="runWrite($event)" />
+        <app-curriculum-question-picker #picker [kind]="kind()" [lessonName]="ownerName()" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" [startTab]="pickTab()" [canBank]="hasBank()" [canWrite]="canWriteQuestion()" (closed)="closePicker()" (confirmed)="runAdd($event)" (written)="runWrite($event)" />
       }
       @if (removing(); as pending) {
         <div class="scrim" (mousedown)="onScrim($event)" data-testid="remove-scrim">
@@ -222,13 +254,20 @@ interface PlanFailure {
       :host { display: block; font-family: var(--font-body); color: var(--color-ink); }
       .section { background: #fff; border-radius: 24px; box-shadow: inset 0 0 0 1.5px var(--color-edge); padding: 20px 28px; display: flex; flex-direction: column; gap: 10px; }
       .sec-head { display: flex; align-items: center; gap: 12px; }
-      .sec-tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; }
+      .sec-tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #fff; }
       .sec-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
       h2 { margin: 0; font: 700 17px/1.6 var(--font-body); }
       h2:focus { outline: none; }
       .count { font: 500 13px/1.5 var(--font-body); color: var(--color-text-2-dark); }
       .subline { font: 400 13px/1.5 var(--font-body); color: var(--color-text-2-dark); }
       .group { margin-left: 48px; display: flex; flex-direction: column; gap: 6px; }
+      .group.flat { margin-left: 0; }
+      .chip-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; box-sizing: border-box; max-width: 280px; min-width: 0; padding: 0 10px 0 12px; border-radius: 10px; background: var(--color-paper); box-shadow: inset 0 0 0 1.5px var(--color-field-edge); font: 600 12px/1.5 var(--font-body); white-space: nowrap; }
+      .chip-wrap.warn-chip { background: var(--color-plan-tint); color: var(--color-plan-ink); box-shadow: inset 0 0 0 1.5px var(--color-warning-icon); }
+      .chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chip-select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font: inherit; }
+      .chip-wrap:focus-within { outline: 2px solid var(--color-action); outline-offset: 2px; }
+      .foot-note { margin: 0; font: 400 13px/1.7 var(--font-body); color: var(--color-text-2-dark); }
       .group-head { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
       .group-name { font: 600 14px/1.7 var(--font-body); overflow-wrap: anywhere; }
       .group-points { font: 500 12px/1.5 var(--font-body); color: var(--color-text-2-dark); }
@@ -240,7 +279,7 @@ interface PlanFailure {
       .handle { border: none; background: none; cursor: grab; min-width: 28px; min-height: 36px; font: 700 16px/1 var(--font-body); color: #64748b; border-radius: 8px; }
       .handle:focus-visible, .btn:focus-visible, .x:focus-visible, .sw:focus-visible, .edit:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
       .tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: #efeafc; color: #4b3aa8; font: 700 11px/36px var(--font-body); text-align: center; }
-      .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .row-text { flex: 1 1 240px; min-width: 240px; display: flex; flex-direction: column; }
       .row-name { font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
       .row-meta { font: 400 12px/1.7 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
       .row-note { font: 600 12px/1.7 var(--font-body); color: #9a3412; }
@@ -251,7 +290,7 @@ interface PlanFailure {
       .sw-thumb { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
       .sw.on .sw-thumb { left: 20px; }
       .edit { font: 600 13px/1.5 var(--font-body); color: var(--color-action); text-decoration: none; padding: 4px 6px; }
-      .x { width: 36px; height: 36px; border: none; background: none; border-radius: 10px; font: 400 22px/1 var(--font-body); color: #64748b; cursor: pointer; }
+      .x { flex-shrink: 0; width: 36px; height: 36px; border: none; background: none; border-radius: 10px; font: 400 22px/1 var(--font-body); color: #64748b; cursor: pointer; }
       .x:disabled { opacity: 0.5; cursor: not-allowed; }
       .empty { margin: 0 0 0 48px; font: 400 14px/1.7 var(--font-body); color: var(--color-text-2-dark); }
       .empty.inner { margin-left: 0; }
@@ -277,27 +316,46 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   private readonly quizzes = inject(LessonQuizService);
   private readonly practiceLinks = inject(LessonPracticeQuestionService);
   private readonly quizLinks = inject(LessonQuizQuestionService);
+  private readonly levelLinks = inject(LevelQuizQuestionService);
   private readonly questionService = inject(QuestionService);
   private readonly picker = viewChild(CurriculumQuestionPickerComponent);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
   readonly kind = input.required<QuestionKind>();
   readonly section = input.required<Section>();
-  readonly content = input.required<ApiLessonContent>();
+  /** A lesson's practice or quiz: the lesson as read. Not given for a module's own quiz. */
+  readonly content = input<ApiLessonContent | null>(null);
+  /** A module's own quiz (kind `level`): the page as read. Not given for a lesson. */
+  readonly module = input<ApiModuleQuizContent | null>(null);
   /** The page is reading the tree again: nothing here changes meanwhile. */
   readonly locked = input(false);
   /** The organisation that owns the curriculum: the picker lists its questions only (a platform user would see every organisation's). */
   readonly organisationId = input<string | null>(null);
   /** A change went through and the lesson was read again: the new content. */
   readonly changed = output<ApiLessonContent>();
+  /** The same for a module's quiz. */
+  readonly moduleChanged = output<ApiModuleQuizContent>();
 
+  readonly isLevel = computed(() => this.kind() === 'level');
+  /** What owns the links: the lesson, or the module. */
+  readonly ownerId = computed(() => this.module()?.levelid ?? this.content()?.lessonid ?? '');
+  readonly ownerName = computed(() => this.module()?.levelname ?? this.content()?.lessonname ?? '');
+  readonly tileIcon = computed(() => (this.kind() === 'practice' ? 'pencil' : 'checkSquare'));
   readonly colour = computed(() => (this.kind() === 'practice' ? '#6D5BD0' : '#E0560A'));
-  readonly groups = computed<QuestionGroup[]>(() => groupsOf(this.content(), this.kind()));
+  readonly groups = computed<QuestionGroup[]>(() => {
+    const m = this.module();
+    if (this.isLevel()) return m === null ? [] : [moduleGroup(m)];
+    const c = this.content();
+    return c === null ? [] : groupsOf(c, this.kind());
+  });
+  readonly tieNote = LESSON_TIE_NOTE;
+  readonly none = computed(() => (this.isLevel() ? NO_QUESTIONS : NO_QUESTIONS_YET));
+  /** The matrix parameter the question form is opened with, so saving goes back to where it was opened from. */
+  readonly editParams = computed(() => (this.isLevel() ? { level: this.ownerId() } : { lesson: this.ownerId() }));
   readonly several = computed(() => this.groups().length > 1);
   readonly severalText = computed(() => severalNote(this.kind(), this.groups().length));
-  readonly warning = computed(() => emptyWarning(this.kind()));
+  readonly warning = computed(() => (this.isLevel() ? NONE_ON_NOTE : emptyWarning(this.kind())));
   readonly ask = computed(() => removeAsk(this.kind()));
-  readonly none = NO_QUESTIONS_YET;
   readonly stays = REMOVE_STAYS;
 
   readonly hasLink = signal(false);
@@ -309,6 +367,13 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   readonly newLabel = NEW_QUESTION;
   readonly pickTab = signal<PickerTab>('bank');
   readonly canLink = computed(() => this.hasLink());
+  // a module's quiz has a permission for each action; a lesson's practice and quiz use the one link permission
+  readonly mayToggleLevel = signal(false);
+  readonly mayRemoveLevel = signal(false);
+  readonly mayReorderLevel = signal(false);
+  readonly mayToggle = computed(() => (this.isLevel() ? this.mayToggleLevel() : this.hasLink()));
+  readonly mayRemove = computed(() => (this.isLevel() ? this.mayRemoveLevel() : this.hasLink()));
+  readonly mayReorder = computed(() => (this.isLevel() ? this.mayReorderLevel() : this.hasLink()));
   /** "Add from bank" needs the link permission and the bank; a lesson with none also needs the right to make one. */
   readonly canAddHere = computed(() => this.hasLink() && this.hasBank() && (this.groups().length > 0 || this.canCreateRow()));
   /** "+ New question" needs the link permission and the right to write a question; a lesson with none also needs the right to make one. */
@@ -332,7 +397,14 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   /** The permissions depend on the kind, which is an input: read them once the inputs are set. */
   ngOnInit(): void {
     const kind = this.kind();
-    void this.permissions.hasPermission([QUESTION_PERMISSION[kind].link]).then((ok) => this.hasLink.set(ok));
+    if (kind === 'level') {
+      void this.permissions.hasPermission([MODULE_QUIZ_PERMISSION.add]).then((ok) => this.hasLink.set(ok));
+      void this.permissions.hasPermission([MODULE_QUIZ_PERMISSION.toggle]).then((ok) => this.mayToggleLevel.set(ok));
+      void this.permissions.hasPermission([MODULE_QUIZ_PERMISSION.remove]).then((ok) => this.mayRemoveLevel.set(ok));
+      void this.permissions.hasPermission([MODULE_QUIZ_PERMISSION.reorder]).then((ok) => this.mayReorderLevel.set(ok));
+    } else {
+      void this.permissions.hasPermission([QUESTION_PERMISSION[kind].link]).then((ok) => this.hasLink.set(ok));
+    }
     void this.permissions.hasPermission([BANK_PERMISSION]).then((ok) => this.hasBank.set(ok));
     void this.permissions.hasPermission([QUESTION_PERMISSION[kind].create]).then((ok) => this.canCreateRow.set(ok));
     void this.permissions.hasPermission([QUESTION_PERMISSION[kind].update]).then((ok) => this.canUpdateRow.set(ok));
@@ -344,7 +416,8 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   groupLabel = (g: QuestionGroup): string => groupSwitchLabel(this.kind(), g.name);
   removeName = (row: QuestionRow): string => removeLabel(row.name, this.kind());
   editName = (row: QuestionRow): string => editLabel(row.name);
-  handles = (g: QuestionGroup): boolean => this.canLink() && g.rows.length >= 2;
+  handles = (g: QuestionGroup): boolean => this.mayReorder() && g.rows.length >= 2;
+  chipOf = (row: QuestionRow): Chip => chipOf(row, this.module()?.lessons ?? []);
   dragOff = (g: QuestionGroup): boolean => !this.handles(g) || this.locked() || this.working() || this.grabbed() !== null;
   shown = (g: QuestionGroup): QuestionRow[] => inOrder(g.rows, this.orders()[g.id] ?? null);
   private setOrder(groupId: string, ids: string[] | null): void {
@@ -374,10 +447,21 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   private async reread(): Promise<ApiLessonContent | null> {
     this.working.set(true);
     try {
-      const res = await firstValueFrom(this.lessons.content(this.content().lessonid));
+      if (this.isLevel()) {
+        const res = await firstValueFrom(this.levelLinks.content(this.ownerId()));
+        const data = res?.data as ApiModuleQuizContent | undefined;
+        this.orders.set({});
+        if (data && data.levelid === this.ownerId()) {
+          this.moduleChanged.emit(data);
+          return null;
+        }
+        this.notification.create('error', 'Error', SECTION_REREAD_FAILED);
+        return null;
+      }
+      const res = await firstValueFrom(this.lessons.content(this.ownerId()));
       const data = res?.data as ApiLessonContent | undefined;
       this.orders.set({});
-      if (data && data.lessonid === this.content().lessonid) {
+      if (data && data.lessonid === this.ownerId()) {
         this.changed.emit(data);
         return data;
       }
@@ -391,13 +475,13 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     return null;
   }
 
-  private readonly addSelector = (groupId: string | null, button: 'question-add' | 'question-new' = 'question-add'): string => (groupId === null ? `[data-testid="${button}"]` : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="${button}"]`);
+  private readonly addSelector = (groupId: string | null, button: 'question-add' | 'question-new' = 'question-add'): string => (groupId === null || this.isLevel() ? `[data-testid="${button}"]` : `[data-testid="group-${this.kind()}"][data-id="${groupId}"] [data-testid="${button}"]`);
 
   // ---- add
   openPicker(groupId: string | null, tab: PickerTab = 'bank'): void {
     if (this.locked() || this.working() || !(tab === 'write' ? this.canWriteHere() : this.canAddHere())) return;
     this.pickTab.set(tab);
-    const group = groupId === null ? null : this.groups().find((g) => g.id === groupId) ?? null;
+    const group = groupId === null ? (this.isLevel() ? this.groups()[0] ?? null : null) : this.groups().find((g) => g.id === groupId) ?? null;
     this.pickTarget = group?.id ?? null;
     this.held.set(group === null ? new Set() : linkedIds(group.rows));
     this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -415,7 +499,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
    * first refusal stops the rest. Says what happened and leaves every notice, the re-read and the focus to the caller.
    */
   private async applyPlan(plan: AddPlan, target: QuestionGroup | null): Promise<{ groupId: string; created: boolean; added: number; failure: PlanFailure | null }> {
-    const lessonid = this.content().lessonid;
+    const lessonid = this.ownerId();
     const isPractice = this.kind() === 'practice';
     let groupId = target?.id ?? '';
     let created = false;
@@ -436,7 +520,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     let added = 0;
     for (const link of plan.links) {
       try {
-        await firstValueFrom(isPractice ? this.practiceLinks.addpracticequestion(groupId, link.questionid, link.order) : this.quizLinks.addquizquestion(groupId, link.questionid, link.order));
+        await firstValueFrom(this.isLevel() ? this.levelLinks.addquizquestion(groupId, link.questionid, link.order) : isPractice ? this.practiceLinks.addpracticequestion(groupId, link.questionid, link.order) : this.quizLinks.addquizquestion(groupId, link.questionid, link.order));
         added += 1;
       } catch (e) {
         const err = e as { status?: number; error?: unknown };
@@ -453,7 +537,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   async runAdd(picked: BankQuestion[]): Promise<void> {
     if (this.adding()) return;
     const target = this.pickTarget === null ? null : this.groups().find((g) => g.id === this.pickTarget) ?? null;
-    const plan = addPlan(this.kind(), target, this.groups(), this.content().lessonname, picked);
+    const plan = addPlan(this.kind(), target, this.groups(), this.ownerName(), picked);
     if (plan.links.length === 0) return;
     this.adding.set(true);
     const r = await this.applyPlan(plan, target);
@@ -504,7 +588,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     let groupId = target?.id ?? '';
     let groupMade = false;
     if (questionid !== null) {
-      const plan = writePlan(this.kind(), target, this.groups(), this.content().lessonname, { questionid, identifier });
+      const plan = writePlan(this.kind(), target, this.groups(), this.ownerName(), { questionid, identifier });
       const r = await this.applyPlan(plan, target);
       failure = r.failure;
       groupId = r.groupId;
@@ -559,13 +643,15 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   }
 
   async toggleRow(g: QuestionGroup, row: QuestionRow): Promise<void> {
-    if (this.working() || this.locked() || !this.canLink()) return;
+    if (this.working() || this.locked() || !this.mayToggle()) return;
     // a question that is gone, off in the bank or not ours is never switched on (and one that is not ours not at all)
     if (!row.switchEnabled) return;
     const direction = row.off ? 'on' : 'off';
     this.working.set(true);
     const isPractice = this.kind() === 'practice';
-    const call = isPractice
+    const call = this.isLevel()
+      ? row.off ? this.levelLinks.activatequizquestion(row.id) : this.levelLinks.deactivatequizquestion(row.id)
+      : isPractice
       ? row.off ? this.practiceLinks.activatepracticequestion(row.id) : this.practiceLinks.deactivatepracticequestion(row.id)
       : row.off ? this.quizLinks.activatequizquestion(row.id) : this.quizLinks.deactivatequizquestion(row.id);
     const where = `[data-testid="question-row"][data-id="${row.id}"] [data-testid="question-switch"]`;
@@ -581,9 +667,36 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     this.focus(where);
   }
 
+  // ---- the lesson a module quiz question is tied to
+  /** A pick in a row's "From lesson" select: the tie is saved, or cleared with "Not set". A refusal is the interceptor's one notice and the select goes back. */
+  async onLesson(row: QuestionRow, event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const before = row.lesson?.id ?? '';
+    if (this.working() || this.locked() || !this.mayReorder()) {
+      select.value = before;
+      return;
+    }
+    const picked = select.value;
+    if (picked === before) return;
+    this.working.set(true);
+    const where = `[data-testid="question-row"][data-id="${row.id}"] [data-testid="lesson-select"]`;
+    try {
+      await firstValueFrom(this.levelLinks.setLesson(row.id, lessonValueOf(picked)));
+    } catch {
+      select.value = before;
+      await this.reread();
+      select.value = before;
+      this.focus(where);
+      return;
+    }
+    this.notification.create('success', 'Success', picked === '' ? 'The lesson tie was cleared.' : 'The lesson tie was saved.');
+    await this.reread();
+    this.focus(where);
+  }
+
   // ---- remove
   askRemove(group: QuestionGroup, row: QuestionRow): void {
-    if (this.working() || this.locked() || !this.canLink()) return;
+    if (this.working() || this.locked() || !this.mayRemove()) return;
     this.removing.set({ group, row });
   }
   cancelRemove(): void {
@@ -606,7 +719,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     if (this.removeBusy()) return;
     const pending = this.removing();
     this.removeBusy.set(true);
-    const call = this.kind() === 'practice' ? this.practiceLinks.deletepracticequestion(row.id) : this.quizLinks.deletequizquestion(row.id);
+    const call = this.isLevel() ? this.levelLinks.deletequizquestion(row.id) : this.kind() === 'practice' ? this.practiceLinks.deletepracticequestion(row.id) : this.quizLinks.deletequizquestion(row.id);
     try {
       await firstValueFrom(call);
     } catch {
@@ -717,7 +830,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
     this.setOrder(g.id, ids);
     this.working.set(true);
     try {
-      await firstValueFrom(this.kind() === 'practice' ? this.practiceLinks.reorder(g.id, ids) : this.quizLinks.reorder(g.id, ids));
+      await firstValueFrom(this.isLevel() ? this.levelLinks.reorder(g.id, ids) : this.kind() === 'practice' ? this.practiceLinks.reorder(g.id, ids) : this.quizLinks.reorder(g.id, ids));
     } catch {
       // the old order comes back, and the lesson is read again (the list may have been stale); the interceptor said why
       this.setOrder(g.id, null);

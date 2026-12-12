@@ -93,11 +93,11 @@ test.describe('where an Add goes', () => {
     expect([...addRowsFor(t, 'grade', { grade: false, level: true, lesson: false }, labels).keys()]).toEqual(['grade:g1']);
     expect(addRowsFor(t, 'grade', { grade: false, level: false, lesson: false }, labels).size).toBe(0);
   });
-  test('the Add row is the last child, before a module quiz row, and is left out while filtering', () => {
+  test('the Add row is the last child, after the module quiz row, and is left out while filtering', () => {
     const t = buildTree(cur([grade('g1', 1, [level('m1', 1, [lesson('s1', 1)], { levelquiz: { questioncount: 2 } })])]));
     const decorated = withAddRows(t, new Map([['level:m1', '+ Add lesson'], ['cur:c1', '+ Add grade']]));
     const keys = (n: TreeNode): string[] => [n.key, ...n.children.flatMap(keys)];
-    expect(keys(decorated)).toEqual(['cur:c1', 'grade:g1', 'level:m1', 'lesson:s1', 'add:level:m1', 'quiz:m1', 'add:cur:c1']);
+    expect(keys(decorated)).toEqual(['cur:c1', 'grade:g1', 'level:m1', 'lesson:s1', 'quiz:m1', 'add:level:m1', 'add:cur:c1']);
     const all = new Set(keys(decorated));
     expect(visibleRows(decorated, all, '', labels).some((r) => r.node.tier === 'add')).toBe(true);
     expect(visibleRows(decorated, all, 'add', labels)).toHaveLength(0);

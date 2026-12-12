@@ -320,12 +320,12 @@ test.describe('the workspace: add and delete', () => {
     await expect(page.locator('[data-testid="child-row"][data-key="lesson:new-s1"]')).toBeFocused();
   });
 
-  test('the Add row sits before a module quiz row, and in the tree it is reachable by keyboard', async ({ page }) => {
+  test('the Add row sits after the module quiz row, and in the tree it is reachable by keyboard', async ({ page }) => {
     await open(page, 'c-school');
     const keys = await page.locator('[role="treeitem"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset['key']));
-    expect(keys.indexOf('add:level:m1')).toBe(keys.indexOf('quiz:m1') - 1);
+    expect(keys.indexOf('add:level:m1')).toBe(keys.indexOf('quiz:m1') + 1);
     await rowFor(page, 'quiz:m1').focus();
-    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowDown');
     await expect(addRow(page, 'level:m1')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByLabel('Lesson name', { exact: true }).and(page.locator('input'))).toBeFocused();
@@ -592,7 +592,7 @@ test.describe('the workspace: add and delete', () => {
     await addRow(page, 'level:m1').click();
     await expect(page.getByLabel('Lesson name', { exact: true }).and(page.locator('input'))).toBeFocused();
     await expect(page.getByTestId('tree-add-form')).toHaveAttribute('aria-label', 'Lesson name');
-    await rowFor(page, 'lesson:s2').focus();
+    await rowFor(page, 'quiz:m1').focus();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('add-name')).toBeFocused();
     await page.keyboard.press('Escape');

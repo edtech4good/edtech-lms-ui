@@ -234,14 +234,16 @@ test.describe('the Curricula workspace', () => {
       'ម៉ូឌុលទីមួយ',
       'ការស្វាគមន៍អតិថិជន',
       'ការស្តាប់ដោយយកចិត្តទុកដាក់',
-      'Module quiz',
+      'ម៉ូឌុលទីមួយ quiz',
       'ម៉ូឌុលទីពីរ',
       'ការផ្តល់មតិ',
       'ការកំណត់គោលដៅ',
+      'ម៉ូឌុលទីពីរ quiz',
       'ម៉ូឌុលទីបី',
+      'ម៉ូឌុលទីបី quiz',
     ]);
     const levels = await page.locator('[data-testid="tree-row"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-level')));
-    expect(levels).toEqual(['1', '2', '3', '3', '3', '2', '3', '3', '2']);
+    expect(levels).toEqual(['1', '2', '3', '3', '3', '2', '3', '3', '3', '2', '3']);
     // the hidden grade, the deleted grade, level and lesson are nowhere on the page
     const body = await page.locator('body').innerText();
     for (const gone of ['ផ្លូវសិក្សាតែមួយ', 'ផ្លូវសិក្សាដែលបានលុប', 'ម៉ូឌុលដែលបានលុប', 'មេរៀនដែលបានលុប', 'ម៉ូឌុលក្នុងផ្លូវលុប', 'មេរៀនក្រោមម៉ូឌុលលុប']) expect(body).not.toContain(gone);
@@ -254,7 +256,7 @@ test.describe('the Curricula workspace', () => {
 
   test('a school curriculum: both grades are drawn, with the Grade and Level words', async ({ page }) => {
     await openWorkspace(page, 'c-sc');
-    expect(await rowNames(page)).toEqual([SCHOOL_NAME, 'ថ្នាក់ទីមួយ', 'កម្រិតមូលដ្ឋាន', 'អក្សរខ្មែរ', 'Level quiz', 'ថ្នាក់ទីពីរ', 'កម្រិតបន្ត', 'ការអាន']);
+    expect(await rowNames(page)).toEqual([SCHOOL_NAME, 'ថ្នាក់ទីមួយ', 'កម្រិតមូលដ្ឋាន', 'អក្សរខ្មែរ', 'កម្រិតមូលដ្ឋាន quiz', 'ថ្នាក់ទីពីរ', 'កម្រិតបន្ត', 'ការអាន', 'កម្រិតបន្ត quiz']);
     await expect(page.locator('[data-tier="grade"]')).toHaveCount(2);
     await expect(page.getByTestId('child-count').first()).toHaveText('1 Level');
     await expect(page.locator('#children-h')).toContainText('Grades');
@@ -287,7 +289,7 @@ test.describe('the Curricula workspace', () => {
     // the children are the levels (the grade is hidden), each with a count, a state and an Open link that selects it
     await expect(page.locator('#children-h')).toContainText('Modules');
     await expect(page.getByTestId('child-name')).toHaveText(['ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
-    await expect(page.getByTestId('child-count')).toHaveText(['2 Lessons + Module quiz', '2 Lessons', '0 Lessons']);
+    await expect(page.getByTestId('child-count')).toHaveText(['2 Lessons + Module quiz', '2 Lessons + Module quiz', '0 Lessons + Module quiz']);
     await expect(page.getByTestId('child-state')).toHaveText(['Published', 'Changed since publish', 'Never published']);
     await expect(page.getByTestId('child-open')).toHaveCount(3);
     await expect(page.getByTestId('child-open').first()).toHaveAttribute('href', /node=level:m-1$/);
@@ -302,17 +304,17 @@ test.describe('the Curricula workspace', () => {
   test('the filter shows matches with the rows above them, says No matches, and clears', async ({ page }) => {
     await openWorkspace(page, 'c-co');
     await page.getByTestId('tree-filter').fill('ទីពីរ');
-    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីពីរ']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីពីរ quiz']);
     await page.getByTestId('tree-filter').fill('GIVING');
     await expect(page.getByTestId('tree-no-matches')).toHaveText('No matches');
     await expect(rows(page)).toHaveCount(0);
-    await page.getByTestId('tree-filter').fill('module QUIZ');
-    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'Module quiz']);
+    await page.getByTestId('tree-filter').fill('ទីមួយ QUIZ');
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីមួយ quiz']);
     await page.getByTestId('tree-filter').fill('មតិ');
     await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីពីរ', 'ការផ្តល់មតិ']);
     await page.getByTestId('tree-filter-clear').click();
     await expect(page.getByTestId('tree-filter')).toHaveValue('');
-    await expect(rows(page)).toHaveCount(9);
+    await expect(rows(page)).toHaveCount(11);
     await expect(page.getByTestId('tree-filter-clear')).toHaveCount(0);
   });
 
@@ -321,9 +323,9 @@ test.describe('the Curricula workspace', () => {
     await page.getByTestId('tree-collapse-all').click();
     await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
     await expect(rowFor(page, 'level:m-1')).toHaveAttribute('aria-expanded', 'false');
-    await expect(rowFor(page, 'level:m-3')).not.toHaveAttribute('aria-expanded', /.*/);
+    await expect(rowFor(page, 'level:m-3')).toHaveAttribute('aria-expanded', 'false');
     await rowFor(page, 'level:m-1').locator('.caret').click();
-    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ការស្វាគមន៍អតិថិជន', 'ការស្តាប់ដោយយកចិត្តទុកដាក់', 'Module quiz', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
+    await expect(names(page)).toHaveText([COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ការស្វាគមន៍អតិថិជន', 'ការស្តាប់ដោយយកចិត្តទុកដាក់', 'ម៉ូឌុលទីមួយ quiz', 'ម៉ូឌុលទីពីរ', 'ម៉ូឌុលទីបី']);
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co$/);
   });
 
@@ -380,10 +382,12 @@ test.describe('the Curricula workspace', () => {
     await page.keyboard.press('ArrowRight'); // open: to the first child
     expect(await focused()).toBe('lesson:s-1');
     await page.keyboard.press('End');
-    expect(await focused()).toBe('level:m-3');
+    expect(await focused()).toBe('quiz:m-3');
     await page.keyboard.press('Home');
     expect(await focused()).toBe('cur:c-co');
     await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowUp');
     expect(await focused()).toBe('lesson:s-4');
     await page.keyboard.press('Enter');
@@ -391,7 +395,7 @@ test.describe('the Curricula workspace', () => {
     await expect(rowFor(page, 'lesson:s-4')).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('Enter on the curriculum stays; Enter on a quiz row, a level and a click on a grade open their old edit screens', async ({ page }) => {
+  test('Enter on the curriculum stays; Enter on a quiz row selects its page; a level and a grade are selected in place', async ({ page }) => {
     await openWorkspace(page, 'c-co');
     await rowFor(page, 'cur:c-co').focus();
     await page.keyboard.press('Enter');
@@ -399,7 +403,7 @@ test.describe('the Curricula workspace', () => {
     await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co$/);
     await rowFor(page, 'quiz:m-1').focus();
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/level\/quiz\/m-1$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co\?node=quiz:m-1$/);
     await openWorkspace(page, 'c-sc');
     // a grade or a module is selected in place (slice 2a); only a quiz row still opens its old screen (a lesson is selected in place since 3b)
     await rowFor(page, 'grade:g-b').click();
@@ -419,10 +423,12 @@ test.describe('the Curricula workspace', () => {
     await expect(page).toHaveURL(/\/curriculum\/index$/);
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula']);
     await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
-    // and an old edit screen reached from the tree has its own crumbs, not the workspace's
+    // a node reached from the tree shows the path to it, the quiz page included, and leaving for another screen clears it
     await openWorkspace(page, 'c-co');
     await rowFor(page, 'quiz:m-1').click();
-    await expect(page).toHaveURL(/\/level\/quiz\/m-1$/);
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co\?node=quiz:m-1$/);
+    await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីមួយ quiz']);
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
     await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
   });
 

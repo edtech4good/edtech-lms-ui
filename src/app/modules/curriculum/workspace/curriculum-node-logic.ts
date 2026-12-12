@@ -13,8 +13,8 @@ import { TreeNode } from './curriculum-tree-logic';
 /** The query parameter that names the selected node: `?node=grade:<id>` or `?node=level:<id>`; absent means the curriculum. */
 export const NODE_PARAM = 'node';
 
-/** Tiers that can be selected. A module's quiz row still opens its own screen. */
-const SELECTABLE = new Set(['curriculum', 'grade', 'level', 'lesson']);
+/** Tiers that can be selected (`?node=quiz:<levelid>` is a module's quiz). */
+const SELECTABLE = new Set(['curriculum', 'grade', 'level', 'lesson', 'quiz']);
 
 export const isSelectable = (node: TreeNode): boolean => SELECTABLE.has(node.tier);
 

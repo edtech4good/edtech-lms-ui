@@ -9,7 +9,7 @@
       <div class="main-col">
         @let sel = selected()!;
         <header class="head">
-          @if (onNode()) {
+          @if (onNode() && !onQuiz()) {
             <div class="head-tile" [class.round]="sel.tier === 'grade'" aria-hidden="true" data-testid="node-tile">{{ nodeTile() }}</div>
             <div class="head-text">
               @if (onLesson()) {
@@ -72,6 +72,8 @@
           @if (lessonSections(); as content) {
             <app-curriculum-lesson-sections [content]="content" [locked]="refreshing()" [organisationId]="curriculum()?.organisationid ?? null" (changed)="onMediaChanged($event)" />
           }
+        } @else if (onQuiz()) {
+          <app-curriculum-module-quiz [node]="sel" [moduleName]="quizModuleName()" [locked]="refreshing()" [organisationId]="curriculum()?.organisationid ?? null" (changed)="refresh()" />
         } @else if (onNode()) {
           <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (openChild)="onBlockerChosen($event)" />
           <section class="card" aria-labelledby="children-h" data-testid="node-children">

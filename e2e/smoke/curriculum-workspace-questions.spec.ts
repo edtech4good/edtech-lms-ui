@@ -282,7 +282,10 @@ test.describe('the workspace: Practice and Quiz', () => {
     await expect(page.getByText('+ New question')).toHaveCount(0);
     expect(writes(central)).toEqual([]);
     await practice(page).scrollIntoViewIfNeeded();
+    await expect(practice(page).locator('.sec-tile svg')).toHaveCount(1);
+    await expect(quiz(page).locator('.sec-tile svg')).toHaveCount(1);
     await shot(page, '3d-sections');
+    await shot(page, '4-lesson-practice-quiz');
   });
 
   test('the picker: title, subtitle, offers only questions that are on and not deleted, shows those added as "Already added"', async ({ page }) => {

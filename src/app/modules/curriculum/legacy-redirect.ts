@@ -57,7 +57,7 @@ export const legacyRedirect =
     const target$: Observable<{ curriculumId: string; kind: LegacyKind; id: string }> =
       lesson$ !== null
         ? lesson$.pipe(switchMap((lessonId) => curriculumOfLesson(lessonId).pipe(map((curriculumId) => ({ curriculumId, kind: 'lesson' as const, id: lessonId })))))
-        : (kind === 'grade' ? curriculumOfGrade(id) : kind === 'level' ? curriculumOfLevel(id) : curriculumOfLesson(id)).pipe(map((curriculumId) => ({ curriculumId, kind, id })));
+        : (kind === 'grade' ? curriculumOfGrade(id) : kind === 'level' || kind === 'modulequiz' ? curriculumOfLevel(id) : curriculumOfLesson(id)).pipe(map((curriculumId) => ({ curriculumId, kind, id })));
     return target$.pipe(
       map((found) => {
         const target = workspaceTarget(found.curriculumId, found.kind, found.id);
@@ -81,12 +81,13 @@ export const LEGACY_GRADE_ROUTES: Routes = [
   { path: 'update/:gradeid', canActivate: [AuthGuard, legacyRedirect('grade')], data: { roles: ROLES }, children: [] },
 ];
 
-/** The same for `/level/…`, without the quiz address, which is still its own screen. */
+/** The same for `/level/…`; the module quiz address goes to the quiz page of the workspace (`?node=quiz:<levelid>`). */
 export const LEGACY_LEVEL_ROUTES: Routes = [
   toList(''),
   toList('index'),
   toList('create'),
   { path: 'update/:levelid', canActivate: [AuthGuard, legacyRedirect('level')], data: { roles: ROLES }, children: [] },
+  { path: 'quiz/:levelid', canActivate: [AuthGuard, legacyRedirect('modulequiz')], data: { roles: ROLES }, children: [] },
 ];
 
 /** The same for `/lesson/…`: the lists and the create form go to the curriculum list; an edit address goes to the workspace. The screens of a lesson's sections are not here. */

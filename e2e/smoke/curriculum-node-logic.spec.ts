@@ -44,15 +44,19 @@ const cur = (over: Partial<ApiCurriculum> = {}): ApiCurriculum =>
 
 test.describe('selection', () => {
   const root = buildTree(cur());
-  test('an absent, empty, unknown, deleted or quiz-row key selects the curriculum', () => {
+  test('an absent, empty, unknown, deleted or hand-edited key selects the curriculum', () => {
     expect(resolveSelection(root, null)).toBe('cur:c1');
     expect(resolveSelection(root, undefined)).toBe('cur:c1');
     expect(resolveSelection(root, '')).toBe('cur:c1');
     expect(resolveSelection(root, 'grade:nope')).toBe('cur:c1');
     expect(resolveSelection(root, 'level:l1-gone')).toBe('cur:c1');
-    expect(resolveSelection(root, 'quiz:l1')).toBe('cur:c1');
+    expect(resolveSelection(root, 'quiz:l1-gone')).toBe('cur:c1');
     expect(resolveSelection(root, 'lesson:l1-gone')).toBe('cur:c1');
     expect(resolveSelection(root, 'ថ្នាក់')).toBe('cur:c1');
+  });
+  test('a module quiz key selects the quiz node, whatever its question count', () => {
+    expect(resolveSelection(root, 'quiz:l1')).toBe('quiz:l1');
+    expect(resolveSelection(root, 'quiz:l3')).toBe('quiz:l3');
   });
   test('a grade, a module or a lesson key selects it', () => {
     expect(resolveSelection(root, 'grade:g2')).toBe('grade:g2');
