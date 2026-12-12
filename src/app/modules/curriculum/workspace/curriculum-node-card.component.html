@@ -4,6 +4,7 @@
     @if (pointsText(); as p) {
       <span class="worth" data-testid="node-worth">{{ p }}</span>
     }
+    <app-translations-panel [tablename]="tier() === 'level' ? 'levels' : 'grades'" [rowid]="node().id" [row]="translationRow()" [what]="tierWord()" />
   </div>
 
   <div class="grid">

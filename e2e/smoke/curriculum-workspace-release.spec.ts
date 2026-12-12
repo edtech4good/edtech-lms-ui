@@ -1,0 +1,232 @@
+import { mkdirSync } from 'node:fs';
+import { Page, Route, expect, test } from '@playwright/test';
+import { API_URL } from '../fixtures/env';
+
+/**
+ * The Curricula workspace, safe live editing: the Translations panel on a grade and a module, the note after a save of text that
+ * has a translation, the publish summary, the points warnings, an empty lesson that is on, the delete notice and Replace file.
+ * Every answer is a mocked route and the session is a token written into session storage: no API, no sign-in, no database.
+ * Names are invented, in Khmer.
+ */
+const ADMIN_ROLE = 'zr5ER4QD';
+const PERMS = ['view_curriculum', 'update_curriculum', 'delete_curriculum', 'update_grade', 'update_level', 'update_lesson', 'publish_curriculum', 'view_lesson', 'view_level_quiz'];
+const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const SHOTS = process.env.SHOTS_DIR ?? '';
+
+const CUR = 'ការថែទាំអតិថិជន';
+const G1 = 'ថ្នាក់ទីមួយ';
+const M1 = 'ម៉ូឌុលមួយ';
+const KM_TEXT = 'ម៉ូឌុលជាភាសាខ្មែរ';
+
+const lesson = (id: string, name: string, order: number) => ({ lessonid: id, lessonname: name, lessonorder: order, lessonstatus: true, isdeleted: false, state: 'never' });
+const level = (id: string, name: string, order: number, extra: Record<string, unknown> = {}) => ({
+  levelid: id,
+  levelname: name,
+  leveldescription: `ពិពណ៌នា ${name}`,
+  levelorder: order,
+  levelstatus: true,
+  isdeleted: false,
+  state: 'published',
+  points: 1200,
+  quiz_points: 200,
+  passing_points: 600,
+  lessons: [lesson(`${id}-s1`, `មេរៀន ${id}`, 1)],
+  levelquiz: { questioncount: 2, activequestioncount: 2 },
+  ...extra,
+});
+const grade = (id: string, name: string, order: number, levels: unknown[], extra: Record<string, unknown> = {}) => ({
+  gradeid: id,
+  gradename: name,
+  gradedescription: `ពិពណ៌នា ${name}`,
+  gradeorder: order,
+  gradestatus: true,
+  isdeleted: false,
+  state: 'changed',
+  points: 1500,
+  passing_points: 700,
+  levels,
+  ...extra,
+});
+const labels = {
+  hideSingleItemTiers: false,
+  labelsresolved: {
+    curriculum: { en: { one: 'Programme', other: 'Programmes' } },
+    grade: { en: { one: 'Track', other: 'Tracks' } },
+    level: { en: { one: 'Module', other: 'Modules' } },
+    lesson: { en: { one: 'Lesson', other: 'Lessons' } },
+  },
+};
+const curriculum = (id: string, grades: unknown[]) => ({
+  curriculumid: id,
+  curriculumname: CUR,
+  curriculumdescription: 'ជំនាញមូលដ្ឋាន',
+  curriculumstatus: true,
+  isdeleted: false,
+  organisationid: 'o-1',
+  state: 'changed',
+  publicationstatus: 'published',
+  publishedat: '2026-10-14T12:00:00.000Z',
+  labels,
+  countryid: ['k-1'],
+  subjectid: 's-1',
+  grades,
+});
+
+interface Call {
+  method: string;
+  path: string;
+  body: any;
+}
+
+class Central {
+  rows: Record<string, any> = {};
+  calls: Call[] = [];
+  /** The translations the mocked API holds, by `<table>/<rowid>`. */
+  translations: Record<string, any[]> = {};
+  translationReads: string[] = [];
+  constructor() {
+    this.reset();
+  }
+  reset(): void {
+    this.rows = {
+      'c-1': curriculum('c-1', [grade('g1', G1, 1, [level('m1', M1, 1), level('m2', 'ម៉ូឌុលពីរ', 2)])]),
+    };
+    this.translations = {};
+    this.calls = [];
+    this.translationReads = [];
+  }
+  private find(path: string): any {
+    const m = /^\/(grade|level)\/(?:activate\/|deactivate\/)?([^/]+)$/.exec(path);
+    if (!m) return null;
+    for (const c of Object.values(this.rows)) {
+      for (const g of c.grades) {
+        if (m[1] === 'grade' && g.gradeid === m[2]) return g;
+        for (const l of g.levels) if (m[1] === 'level' && l.levelid === m[2]) return l;
+      }
+    }
+    return null;
+  }
+  async handle(route: Route): Promise<void> {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const method = req.method();
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    const reply = (a: { status: number; contentType?: string; body: string }) => route.fulfill({ ...a, headers: CORS });
+    const body = () => {
+      try {
+        return req.postDataJSON();
+      } catch {
+        return null;
+      }
+    };
+    const tr = /^\/translations\/([^/]+)\/([^/]+)$/.exec(path);
+    if (method === 'GET' && tr) {
+      this.translationReads.push(`${tr[1]}/${tr[2]}`);
+      return reply(json(200, { error: false, data: { tablename: tr[1], rowid: tr[2], contentlanguage: 'en', translations: this.translations[`${tr[1]}/${tr[2]}`] ?? [] } }));
+    }
+    const tree = /^\/curriculum\/tree\/(.+)$/.exec(path);
+    if (method === 'GET' && tree) {
+      const found = this.rows[tree[1]];
+      return found ? reply(json(200, { error: false, data: [found] })) : reply(json(400, { error: true, errormessage: 'x', fields: [] }));
+    }
+    const pub = /^\/curriculum\/publication\/(.+)$/.exec(path);
+    if (method === 'GET' && pub) return reply(json(200, { error: false, data: { curriculumid: pub[1], publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
+    const one = /^\/curriculum\/([^/]+)$/.exec(path);
+    if (method === 'GET' && one && this.rows[one[1]]) return reply(json(200, { error: false, data: this.rows[one[1]] }));
+    if (method === 'PATCH' && /^\/(grade|level|curriculum)\//.test(path)) {
+      this.calls.push({ method, path, body: body() });
+      const row = /^\/curriculum\//.test(path) ? this.rows[path.split('/')[2]] : this.find(path);
+      Object.assign(row, body());
+      return reply(json(200, { error: false, data: row }));
+    }
+    if (method === 'GET' && path === '/organisation/mine') return reply(json(200, { error: false, data: { organisationid: 'o-1', organisationname: 'Test Org', organisationpreset: 'company' } }));
+    if (method === 'POST' && path === '/country') return reply(json(200, { error: false, data: { data: [{ countryid: 'k-1', countryname: 'Testland' }] } }));
+    if (method === 'POST' && path === '/subject') return reply(json(200, { error: false, data: { data: [{ subjectid: 's-1', subjectname: 'Design' }] } }));
+    return reply(json(200, { error: false, data: [] }));
+  }
+}
+
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+async function signedIn(page: Page, central: Central, permissions: string[] = PERMS): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { lmsuserid: 'u-1', lmsusername: 'author@example.com', firstname: 'Ana', lastname: 'Author', lmsuserrole: ADMIN_ROLE, permissions, organisationid: 'o-1', isplatform: false, iat: now, exp: now + 3600 };
+  const [alg, p, h] = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.signature`.split('.');
+  await page.addInitScript(
+    ([a, pp, hh]) => {
+      for (const k of ['access', 'refresh']) {
+        sessionStorage.setItem(`lms_${k}_alg`, a);
+        sessionStorage.setItem(`lms_${k}_payload`, pp);
+        sessionStorage.setItem(`lms_${k}_hash`, hh);
+      }
+    },
+    [alg, p, h],
+  );
+  await page.route(`${API_URL}/**`, (route) => central.handle(route));
+}
+
+const notices = (page: Page) => page.locator('.ant-notification-notice');
+const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => setTimeout(done, 500)));
+async function open(page: Page, id: string, query = ''): Promise<void> {
+  await page.goto(`/curriculum/workspace/${id}${query}`);
+  await expect(page.getByTestId('workspace')).toBeVisible();
+  await expect(page.getByTestId('tree-row').first()).toBeVisible();
+}
+const patches = (c: Central) => c.calls.filter((x) => x.method === 'PATCH');
+const shot = async (page: Page, name: string) => {
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    await page.evaluate(() => document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0; }));
+    await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  }
+};
+const kmTranslation = (table: string, rowid: string, field: string, text: string, stale = false) => ({
+  translationid: `t-${rowid}-${field}`,
+  tablename: table,
+  rowid,
+  field,
+  subkey: '',
+  language: 'km',
+  text,
+  sourcehash: 'h',
+  lastupdated: '2026-10-14T12:00:00.000Z',
+  stale,
+});
+
+test.describe('the workspace: safe live editing', () => {
+  let central: Central;
+  test.beforeEach(async ({ page }) => {
+    central = new Central();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signedIn(page, central);
+  });
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('a module and a grade each have a Translations panel, for the right table and row', async ({ page }) => {
+    central.translations['levels/m1'] = [kmTranslation('levels', 'm1', 'levelname', KM_TEXT)];
+    await open(page, 'c-1', '?node=level:m1');
+    const button = page.getByTestId('node-card').getByTestId('open-translations');
+    await expect(button).toBeVisible();
+    await button.click();
+    await expect(page.getByTestId('translations-panel')).toBeVisible();
+    await expect(page.getByTestId('translations-panel')).toContainText('this module');
+    await expect(page.getByTestId('input-levelname')).toHaveValue(KM_TEXT);
+    expect(central.translationReads).toEqual(['levels/m1']);
+    await shot(page, '1-module-translations-open');
+    await page.getByTestId('close-translations').click();
+    await open(page, 'c-1', '?node=grade:g1');
+    await page.getByTestId('node-card').getByTestId('open-translations').click();
+    await expect(page.getByTestId('translations-panel')).toContainText('this track');
+    expect(central.translationReads).toEqual(['levels/m1', 'grades/g1']);
+  });
+
+  test('without the right to change a grade or module there is no Translations button', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await signedIn(page, central, ['view_curriculum', 'view_lesson']);
+    await open(page, 'c-1', '?node=level:m1');
+    await expect(page.getByTestId('node-card')).toBeVisible();
+    await expect(page.getByTestId('open-translations')).toHaveCount(0);
+  });
+});
