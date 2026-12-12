@@ -118,8 +118,11 @@ export class CurriculumModuleQuizComponent {
   readonly section = computed<Section>(() => ({ key: 'quiz', title: QUESTIONS_HEADING, subline: '', count: String(this.content()?.questions?.length ?? 0), rows: [] }));
 
   constructor() {
+    // Only a different module reads the quiz: the tree being read again after a change hands down a new node object with the same
+    // id, and the section has already read the quiz again itself.
+    const id$ = computed(() => this.node().id);
     effect(() => {
-      const id = this.node().id;
+      const id = id$();
       untracked(() => {
         if (this.shownId !== id) {
           this.shownId = id;

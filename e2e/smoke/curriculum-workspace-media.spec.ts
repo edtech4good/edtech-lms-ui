@@ -244,6 +244,7 @@ test.describe('the workspace: Learning and Teacher plan', () => {
       await learning(page).scrollIntoViewIfNeeded();
       await plan(page).scrollIntoViewIfNeeded();
     }
+    await expect(learning(page).locator('.sec-tile svg')).toHaveCount(1);
     await shot(page, '3c-sections');
   });
 

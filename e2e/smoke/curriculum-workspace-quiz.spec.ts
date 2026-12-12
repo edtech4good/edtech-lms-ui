@@ -62,6 +62,8 @@ class Central {
   ];
   /** A lesson of another module, named in a tie (central still names it). */
   otherLesson = { lessonid: 'x9', lessonname: 'មេរៀនម៉ូឌុលផ្សេង' };
+  /** A deleted lesson of this module: central still names a tie to it, though it is not among `lessons[]`. */
+  deletedLesson = { lessonid: 'd9', lessonname: 'មេរៀនដែលបានលុប' };
   bank: Bank[] = [...BANK];
   answers: Record<string, Answer> = {};
   counts: Record<string, number> = {};
@@ -107,7 +109,7 @@ class Central {
       this.calls.push({ method, path, body: null });
       if (content[1] !== 'm1') return reply(json(404, { error: true, errormessage: 'Not found' }));
       const lessons = [{ lessonid: 's1', lessonname: A1, lessonorder: 1, lessonstatus: true }, { lessonid: 's2', lessonname: A2, lessonorder: 2, lessonstatus: true }];
-      const named = (id: string | null) => (id === null ? null : id === this.otherLesson.lessonid ? this.otherLesson : lessons.find((l) => l.lessonid === id) ?? null);
+      const named = (id: string | null) => (id === null ? null : id === this.otherLesson.lessonid ? this.otherLesson : id === this.deletedLesson.lessonid ? this.deletedLesson : lessons.find((l) => l.lessonid === id) ?? null);
       const questions = [...this.links].sort((a, b) => a.order - b.order).map((l) => {
         const q = this.bank.find((b) => b.questionid === l.questionid);
         const tied = named(l.lesson);
@@ -339,9 +341,12 @@ test.describe('the workspace: the module quiz page', () => {
     await drag(page, handles.first(), handles.nth(1));
     await expect(notices(page).filter({ hasText: 'Order saved.' })).toHaveCount(1);
     expect(writes(central)).toEqual([{ method: 'PUT', path: '/level/quiz/question/reorder/m1', body: { levelquizquestionids: ['k2', 'k1', 'k3'] } }]);
+    const readsBefore = rereads(central);
     central.answers['PUT /level/quiz/question/reorder/m1#2'] = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'levelquizquestionids', message: 'The list must hold every question once each.' }] } };
     await drag(page, handles.first(), handles.nth(1));
     await expect(notices(page).filter({ hasText: 'The list must hold every question once each.' })).toHaveCount(1);
+    // the refused list was read again, so the next try sends fresh ids
+    await expect.poll(() => rereads(central)).toBeGreaterThan(readsBefore);
     await expect(texts(section(page))).toHaveText(['តើអ្វីជាពីរ?', 'តើអ្វីជាមួយ?', 'សំណួរប្រាំពីរ']);
   });
 
@@ -427,15 +432,58 @@ test.describe('the workspace: the module quiz page', () => {
     expect(await notices(page).count()).toBe(1);
   });
 
-  test('a tie to a lesson of another module is shown as the current value with a warning, and can be changed to a lesson here', async ({ page }) => {
-    central.links[1].lesson = 'x9';
+  test('a tie to a lesson that is not among the module\'s (another module\'s, or a deleted one) says so in the visible chip, and the select is described by it', async ({ page }) => {
+    central.links[0].lesson = 'x9';
+    central.links[1].lesson = 'd9';
     await openWithRows(page);
-    await expect(section(page).getByTestId('lesson-chip-text').nth(1)).toHaveText('From lesson: មេរៀនម៉ូឌុលផ្សេង');
-    await expect(section(page).getByTestId('lesson-chip-note').first()).toHaveText('From another module');
-    await expect(select(page, 1)).toHaveValue('x9');
+    const words = " · not in this module's lessons";
+    for (const [n, name] of [[0, 'មេរៀនម៉ូឌុលផ្សេង'], [1, 'មេរៀនដែលបានលុប']] as const) {
+      const chip = section(page).getByTestId('lesson-chip').nth(n);
+      await expect(chip.getByTestId('lesson-chip-text')).toHaveText(`From lesson: ${name}${words}`);
+      await expect(chip).toHaveClass(/warn-chip/);
+      await expect(chip.locator('svg').first()).toBeVisible();
+      const id = await select(page, n).getAttribute('aria-describedby');
+      expect(id).toBeTruthy();
+      await expect(page.locator(`#${id}`)).toHaveText(`From lesson: ${name}${words}`);
+      await expect(select(page, n).locator('option:checked')).toHaveText(`${name}${words}`);
+    }
+    // a lesson of this module is not described: no warning
+    await expect(section(page).getByTestId('lesson-chip').nth(2)).not.toHaveClass(/warn-chip/);
     await select(page, 1).selectOption(A1);
     await expect(section(page).getByTestId('lesson-chip-text').nth(1)).toHaveText(`From lesson: ${A1}`);
-    await expect(section(page).getByTestId('lesson-chip-note')).toHaveCount(0);
+    await expect(select(page, 1)).not.toHaveAttribute('aria-describedby', /.+/);
+  });
+
+  test('every chip has a chevron (hidden from screen readers) inside it', async ({ page }) => {
+    await openWithRows(page);
+    for (let n = 0; n < 3; n += 1) {
+      const icons = section(page).getByTestId('lesson-chip').nth(n).locator('app-ws-icon svg');
+      await expect(icons.last()).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  test('every write reads the quiz once: the card does not read it again when the tree has been read', async ({ page }) => {
+    await openWithRows(page);
+    expect(rereads(central)).toBe(1);
+    await section(page).getByTestId('question-switch').first().click();
+    await expect(notices(page).filter({ hasText: 'is switched off.' })).toHaveCount(1);
+    await settled(page);
+    expect(rereads(central)).toBe(2);
+    await select(page, 1).selectOption(A2);
+    await expect(section(page).getByTestId('lesson-chip-text').nth(1)).toHaveText(`From lesson: ${A2}`);
+    await settled(page);
+    expect(rereads(central)).toBe(3);
+    await section(page).getByTestId('question-remove').nth(1).click();
+    await page.getByTestId('question-remove-ok').click();
+    await expect(texts(section(page))).toHaveCount(2);
+    await settled(page);
+    expect(rereads(central)).toBe(4);
+  });
+
+  test('the Questions tile carries an icon', async ({ page }) => {
+    await openWithRows(page);
+    await expect(section(page).locator('.sec-tile svg')).toHaveCount(1);
+    await shot(page, '4-quiz-card-tile');
   });
 
   test('"+ New question" writes a question and links it to this quiz at the end: one create, one link, one notice', async ({ page }) => {

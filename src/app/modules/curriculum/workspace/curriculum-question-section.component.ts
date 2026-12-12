@@ -59,6 +59,7 @@ import {
   writePlan,
 } from './curriculum-question-logic';
 import { CurriculumQuestionPickerComponent } from './curriculum-question-picker.component';
+import { WorkspaceIconComponent } from './workspace-icon.component';
 import {
   Grab,
   ORDER_SAVED,
@@ -93,12 +94,12 @@ interface PlanFailure {
 @Component({
   selector: 'app-curriculum-question-section',
   standalone: true,
-  imports: [A11yModule, DragDropModule, RouterLink, CurriculumQuestionPickerComponent],
+  imports: [A11yModule, DragDropModule, RouterLink, CurriculumQuestionPickerComponent, WorkspaceIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section" [attr.aria-labelledby]="'q-h-' + kind()" [attr.data-testid]="'section-' + kind()">
       <div class="sec-head">
-        <span class="sec-tile" aria-hidden="true" [style.background]="colour()"></span>
+        <span class="sec-tile" aria-hidden="true" [style.background]="colour()"><app-ws-icon [name]="tileIcon()" [size]="18" [stroke]="2.2" /></span>
         <div class="sec-text">
           <h2 [id]="'q-h-' + kind()" #heading tabindex="-1" data-testid="section-title">{{ section().title }} <span class="count" data-testid="section-count">· {{ section().count }}</span></h2>
           <span class="subline" data-testid="section-subline">{{ section().subline }}</span>
@@ -180,16 +181,14 @@ interface PlanFailure {
                       @if (chip.warn) {
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
                       }
-                      <span class="chip-text" data-testid="lesson-chip-text">{{ chip.text }}</span>
-                      <select class="chip-select" [attr.aria-label]="chip.label" [disabled]="locked() || working() || !mayReorder()" (change)="onLesson(row, $event)" data-testid="lesson-select">
+                      <span class="chip-text" [id]="'lc-' + row.id" data-testid="lesson-chip-text">{{ chip.text }}</span>
+                      <app-ws-icon name="chevronDown" [size]="14" [stroke]="2.2" />
+                      <select class="chip-select" [attr.aria-label]="chip.label" [attr.aria-describedby]="chip.warn ? 'lc-' + row.id : null" [disabled]="locked() || working() || !mayReorder()" (change)="onLesson(row, $event)" data-testid="lesson-select">
                         @for (o of chip.options; track o.value) {
                           <option [value]="o.value" [selected]="o.value === chip.value">{{ o.label }}</option>
                         }
                       </select>
                     </span>
-                    @if (chip.note) {
-                      <span class="sr-only" data-testid="lesson-chip-note">{{ chip.note }}</span>
-                    }
                   }
                   @if (mayToggle()) {
                     <button
@@ -255,7 +254,7 @@ interface PlanFailure {
       :host { display: block; font-family: var(--font-body); color: var(--color-ink); }
       .section { background: #fff; border-radius: 24px; box-shadow: inset 0 0 0 1.5px var(--color-edge); padding: 20px 28px; display: flex; flex-direction: column; gap: 10px; }
       .sec-head { display: flex; align-items: center; gap: 12px; }
-      .sec-tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; }
+      .sec-tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #fff; }
       .sec-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
       h2 { margin: 0; font: 700 17px/1.6 var(--font-body); }
       h2:focus { outline: none; }
@@ -340,6 +339,7 @@ export class CurriculumQuestionSectionComponent implements OnInit {
   /** What owns the links: the lesson, or the module. */
   readonly ownerId = computed(() => this.module()?.levelid ?? this.content()?.lessonid ?? '');
   readonly ownerName = computed(() => this.module()?.levelname ?? this.content()?.lessonname ?? '');
+  readonly tileIcon = computed(() => (this.kind() === 'practice' ? 'pencil' : 'checkSquare'));
   readonly colour = computed(() => (this.kind() === 'practice' ? '#6D5BD0' : '#E0560A'));
   readonly groups = computed<QuestionGroup[]>(() => {
     const m = this.module();

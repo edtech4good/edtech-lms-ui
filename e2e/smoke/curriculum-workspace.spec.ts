@@ -423,8 +423,12 @@ test.describe('the Curricula workspace', () => {
     await expect(page).toHaveURL(/\/curriculum\/index$/);
     await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula']);
     await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
-    // and an old edit screen has its own crumbs, not the workspace's
-    await page.goto('/lesson/practice/question/nope');
+    // a node reached from the tree shows the path to it, the quiz page included, and leaving for another screen clears it
+    await openWorkspace(page, 'c-co');
+    await rowFor(page, 'quiz:m-1').click();
+    await expect(page).toHaveURL(/\/curriculum\/workspace\/c-co\?node=quiz:m-1$/);
+    await expect(crumbs(page).locator('li')).toHaveText(['Content', 'Curricula', COMPANY_NAME, 'ម៉ូឌុលទីមួយ', 'ម៉ូឌុលទីមួយ quiz']);
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
     await expect(crumbs(page)).not.toContainText(COMPANY_NAME);
   });
 

@@ -30,6 +30,7 @@ import {
   switchLabel,
   switchedText,
 } from './curriculum-media-logic';
+import { WorkspaceIconComponent } from './workspace-icon.component';
 import { CurriculumMediaPickerComponent } from './curriculum-media-picker.component';
 import {
   Grab,
@@ -58,12 +59,12 @@ import {
 @Component({
   selector: 'app-curriculum-media-section',
   standalone: true,
-  imports: [A11yModule, DragDropModule, CurriculumMediaPickerComponent],
+  imports: [A11yModule, DragDropModule, CurriculumMediaPickerComponent, WorkspaceIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="section" [attr.aria-labelledby]="'media-h-' + kind()" [attr.data-testid]="'section-' + sectionKey()">
       <div class="sec-head">
-        <span class="sec-tile" aria-hidden="true" [style.background]="colour()"></span>
+        <span class="sec-tile" aria-hidden="true" [style.background]="colour()"><app-ws-icon [name]="kind() === 'learning' ? 'play' : 'doc'" [size]="18" [stroke]="2.2" /></span>
         <div class="sec-text">
           <h2 [id]="'media-h-' + kind()" #heading tabindex="-1" data-testid="section-title">{{ section().title }} <span class="count" data-testid="section-count">· {{ section().count }}</span></h2>
           <span class="subline" data-testid="section-subline">{{ section().subline }}</span>
@@ -142,7 +143,7 @@ import {
       :host { display: block; font-family: var(--font-body); color: var(--color-ink); }
       .section { background: #fff; border-radius: 24px; box-shadow: inset 0 0 0 1.5px var(--color-edge); padding: 20px 28px; display: flex; flex-direction: column; gap: 10px; }
       .sec-head { display: flex; align-items: center; gap: 12px; }
-      .sec-tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; }
+      .sec-tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #fff; }
       .sec-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
       h2 { margin: 0; font: 700 17px/1.6 var(--font-body); }
       h2:focus { outline: none; }

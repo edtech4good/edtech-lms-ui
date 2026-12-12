@@ -76,7 +76,8 @@ function lessonOf(q: ApiModuleQuizQuestion | undefined): { id: string; name: str
 }
 
 export const NOT_SET = 'Not set';
-export const FROM_OTHER_MODULE = 'From another module';
+/** The tie names a lesson that is not among the module's (another module's, or a deleted one). */
+export const NOT_IN_MODULE = "not in this module's lessons";
 
 export interface ChipOption {
   /** '' is "Not set". */
@@ -91,7 +92,7 @@ export interface Chip {
   /** The lesson id the select shows ('' for not set). */
   value: string;
   options: ChipOption[];
-  /** The warning words, when the tie names a lesson that is not among the module's. */
+  /** The warning words, when the tie names a lesson that is not among the module's: the chip says them too. */
   note: string;
   label: string;
 }
@@ -104,10 +105,10 @@ export function chipOf(row: Pick<QuestionRow, 'identifier' | 'name'> & { lesson?
   const options: ChipOption[] = [{ value: '', label: NOT_SET }, ...lessons.map((l) => ({ value: l.lessonid, label: l.lessonname }))];
   const tied = row.lesson ?? null;
   const among = tied !== null && lessons.some((l) => l.lessonid === tied.id);
-  if (tied !== null && !among) options.push({ value: tied.id, label: `${tied.name} (${FROM_OTHER_MODULE.toLowerCase()})` });
+  if (tied !== null && !among) options.push({ value: tied.id, label: `${tied.name} · ${NOT_IN_MODULE}` });
   const label = `From lesson for ${row.identifier || row.name}`;
   if (tied === null) return { text: 'From lesson: not set', warn: true, value: '', options, note: '', label };
-  return { text: `From lesson: ${tied.name}`, warn: !among, value: tied.id, options, note: among ? '' : FROM_OTHER_MODULE, label };
+  return { text: `From lesson: ${tied.name}${among ? '' : ` · ${NOT_IN_MODULE}`}`, warn: !among, value: tied.id, options, note: among ? '' : NOT_IN_MODULE, label };
 }
 
 /** The body's lesson of a pick: '' clears the tie. */
