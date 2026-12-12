@@ -255,3 +255,14 @@ export function sectionsOf(c: ApiLessonContent): Section[] {
     { key: 'plan', title: 'Teacher plan', subline: SECTION_SUBLINES.plan, count: itemsText(plans.length), rows: plans },
   ];
 }
+
+/**
+ * A lesson with nothing a learner would open: no learning row that is on, and no practice or quiz that is on with a question in
+ * it. (A teacher plan is for teachers, so it does not count.) Switched on, such a lesson reaches learners as an empty page.
+ */
+export function lessonIsEmpty(c: ApiLessonContent): boolean {
+  const learnings = (c.learnings ?? []).some((l) => !isOff(l.lessonlearningstatus));
+  const practices = (c.practices ?? []).some((p) => !isOff(p.lessonpracticestatus) && liveQuestions(p.questions) > 0);
+  const quizzes = (c.quizzes ?? []).some((q) => !isOff(q.lessonquizstatus) && liveQuestions(q.questions) > 0);
+  return !learnings && !practices && !quizzes;
+}

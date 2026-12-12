@@ -19,6 +19,7 @@ import {
   SplitPart,
   changedLessonFields,
   lessonConfirmText,
+  lessonIsEmpty,
   lessonDeleteConsequence,
   lessonSuccessText,
   lessonValuesOf,
@@ -32,7 +33,7 @@ import {
 import { visibilityLabel, parsePoints } from './curriculum-node-logic';
 import { conflictNotice } from './curriculum-settings-logic';
 import { noteAfterSave } from './curriculum-translation-note';
-import { LESSON_POINTS_WARNING, lessonPointsChanged, textFieldsIn, withNote } from './curriculum-release-logic';
+import { EMPTY_LESSON_ON, LESSON_POINTS_WARNING, lessonPointsChanged, textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 const EMPTY: LessonValues = { name: '', description: '', total: '', pass: '' };
@@ -88,6 +89,12 @@ export class CurriculumLessonCardComponent {
   /** A save that changes the total or the pass mark asks first: what the percentages are worked out of changes for learners who already finished. */
   readonly confirmingSave = signal(false);
   readonly saveWarning = LESSON_POINTS_WARNING;
+  readonly emptyWarning = EMPTY_LESSON_ON;
+  /** The lesson is on and holds nothing a learner would open: the next publish gives them an empty lesson. */
+  readonly emptyAndOn = computed(() => {
+    const c = this.content();
+    return c !== null && this.visible() && lessonIsEmpty(c);
+  });
   readonly deleting = signal(false);
   readonly deleteBusy = signal(false);
   readonly attempted = signal(false);
