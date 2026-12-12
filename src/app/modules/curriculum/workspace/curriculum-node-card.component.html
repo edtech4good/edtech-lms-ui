@@ -88,6 +88,11 @@
         <p class="error" id="node-pass-error" data-testid="node-pass-error">{{ shown().pass }}</p>
       }
     </div>
+    @if (tier() === 'level') {
+      <div class="field wide">
+        <app-curriculum-module-image [levelId]="node().id" [levelName]="node().name" [locked]="busy()" />
+      </div>
+    }
   </div>
 
   @if (canEdit()) {

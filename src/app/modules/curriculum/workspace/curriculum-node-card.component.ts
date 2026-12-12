@@ -6,6 +6,7 @@ import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { firstValueFrom } from 'rxjs';
 import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
+import { CurriculumModuleImageComponent } from './curriculum-module-image.component';
 import { GradeService } from 'src/app/services/grade.service';
 import { TranslationsService } from 'src/app/shared/translations/translations.service';
 import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
@@ -49,7 +50,7 @@ import { TierLabels, TreeNode } from './curriculum-tree-logic';
 @Component({
   selector: 'app-curriculum-node-card',
   standalone: true,
-  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent, TranslationsPanelComponent],
+  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent, CurriculumModuleImageComponent, TranslationsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-node-card.component.html',
   styleUrl: './curriculum-node-card.component.less',
