@@ -274,7 +274,7 @@ interface PlanFailure {
       .spacer { flex: 1; }
       .warn { margin: 0; padding: 6px 12px; border-radius: 12px; background: #fff7e6; color: #7a4b00; font: 500 13px/1.7 var(--font-body); }
       .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 8px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1.5px #eef1f8; }
+      .row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1.5px #eef1f8; }
       .row.grabbed { box-shadow: inset 0 0 0 2px var(--color-action); }
       .handle { border: none; background: none; cursor: grab; min-width: 28px; min-height: 36px; font: 700 16px/1 var(--font-body); color: #64748b; border-radius: 8px; }
       .handle:focus-visible, .btn:focus-visible, .x:focus-visible, .sw:focus-visible, .edit:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
@@ -290,7 +290,7 @@ interface PlanFailure {
       .sw-thumb { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
       .sw.on .sw-thumb { left: 20px; }
       .edit { font: 600 13px/1.5 var(--font-body); color: var(--color-action); text-decoration: none; padding: 4px 6px; }
-      .x { width: 36px; height: 36px; border: none; background: none; border-radius: 10px; font: 400 22px/1 var(--font-body); color: #64748b; cursor: pointer; }
+      .x { flex-shrink: 0; width: 36px; height: 36px; border: none; background: none; border-radius: 10px; font: 400 22px/1 var(--font-body); color: #64748b; cursor: pointer; }
       .x:disabled { opacity: 0.5; cursor: not-allowed; }
       .empty { margin: 0 0 0 48px; font: 400 14px/1.7 var(--font-body); color: var(--color-text-2-dark); }
       .empty.inner { margin-left: 0; }

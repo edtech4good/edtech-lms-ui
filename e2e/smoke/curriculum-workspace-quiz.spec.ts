@@ -468,6 +468,18 @@ test.describe('the workspace: the module quiz page', () => {
     await expect(chip.locator('svg').last()).toBeVisible();
     const row = section(page).getByTestId('question-row').first();
     expect((await row.boundingBox())!.height).toBeLessThan(140);
+    // Edit and the remove button sit on the chip's line, not wrapped below it
+    const band = async (l: Locator) => {
+      const b = (await l.boundingBox())!;
+      return { top: b.y, bottom: b.y + b.height };
+    };
+    const c = await band(chip);
+    for (const other of [row.getByTestId('question-edit'), row.getByTestId('question-remove')]) {
+      const o = await band(other);
+      expect(o.top).toBeLessThan(c.bottom);
+      expect(o.bottom).toBeGreaterThan(c.top);
+    }
+    expect((await row.getByTestId('question-remove').boundingBox())!.width).toBeGreaterThanOrEqual(36);
     await shot(page, '4-chip-long');
   });
 
