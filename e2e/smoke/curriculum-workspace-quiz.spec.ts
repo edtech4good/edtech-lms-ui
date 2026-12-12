@@ -452,6 +452,25 @@ test.describe('the workspace: the module quiz page', () => {
     await expect(select(page, 1)).not.toHaveAttribute('aria-describedby', /.+/);
   });
 
+  test('a long lesson name in a chip is cut with an ellipsis: the chip stays within 280px, the question keeps its width, the full words are in the title and the description', async ({ page }) => {
+    central.otherLesson.lessonname = 'មេរៀនវែងខ្លាំងណាស់នៃម៉ូឌុលផ្សេងដែលមានឈ្មោះវែងជាងធម្មតា '.repeat(3).trim();
+    central.links[0].lesson = 'x9';
+    await openWithRows(page);
+    const chip = section(page).getByTestId('lesson-chip').first();
+    const text = section(page).getByTestId('question-text').first();
+    expect((await chip.boundingBox())!.width).toBeLessThanOrEqual(280);
+    expect((await text.boundingBox())!.width).toBeGreaterThanOrEqual(200);
+    const full = `From lesson: ${central.otherLesson.lessonname} · not in this module's lessons`;
+    await expect(chip.getByTestId('lesson-chip-text')).toHaveAttribute('title', full);
+    const id = await select(page, 0).getAttribute('aria-describedby');
+    await expect(page.locator(`#${id}`)).toHaveText(full);
+    await expect(chip.locator('svg').first()).toBeVisible();
+    await expect(chip.locator('svg').last()).toBeVisible();
+    const row = section(page).getByTestId('question-row').first();
+    expect((await row.boundingBox())!.height).toBeLessThan(140);
+    await shot(page, '4-chip-long');
+  });
+
   test('every chip has a chevron (hidden from screen readers) inside it', async ({ page }) => {
     await openWithRows(page);
     for (let n = 0; n < 3; n += 1) {

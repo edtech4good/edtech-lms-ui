@@ -179,9 +179,9 @@ interface PlanFailure {
                   @if (isLevel() && chipOf(row); as chip) {
                     <span class="chip-wrap" [class.warn-chip]="chip.warn" data-testid="lesson-chip">
                       @if (chip.warn) {
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="flex-shrink: 0"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
                       }
-                      <span class="chip-text" [id]="'lc-' + row.id" data-testid="lesson-chip-text">{{ chip.text }}</span>
+                      <span class="chip-text" [id]="'lc-' + row.id" [attr.title]="chip.text" data-testid="lesson-chip-text">{{ chip.text }}</span>
                       <app-ws-icon name="chevronDown" [size]="14" [stroke]="2.2" />
                       <select class="chip-select" [attr.aria-label]="chip.label" [attr.aria-describedby]="chip.warn ? 'lc-' + row.id : null" [disabled]="locked() || working() || !mayReorder()" (change)="onLesson(row, $event)" data-testid="lesson-select">
                         @for (o of chip.options; track o.value) {
@@ -262,8 +262,9 @@ interface PlanFailure {
       .subline { font: 400 13px/1.5 var(--font-body); color: var(--color-text-2-dark); }
       .group { margin-left: 48px; display: flex; flex-direction: column; gap: 6px; }
       .group.flat { margin-left: 0; }
-      .chip-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; box-sizing: border-box; padding: 0 10px 0 12px; border-radius: 10px; background: var(--color-paper); box-shadow: inset 0 0 0 1.5px var(--color-field-edge); font: 600 12px/1.5 var(--font-body); white-space: nowrap; }
+      .chip-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; box-sizing: border-box; max-width: 280px; min-width: 0; padding: 0 10px 0 12px; border-radius: 10px; background: var(--color-paper); box-shadow: inset 0 0 0 1.5px var(--color-field-edge); font: 600 12px/1.5 var(--font-body); white-space: nowrap; }
       .chip-wrap.warn-chip { background: var(--color-plan-tint); color: var(--color-plan-ink); box-shadow: inset 0 0 0 1.5px var(--color-warning-icon); }
+      .chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .chip-select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font: inherit; }
       .chip-wrap:focus-within { outline: 2px solid var(--color-action); outline-offset: 2px; }
       .foot-note { margin: 0; font: 400 13px/1.7 var(--font-body); color: var(--color-text-2-dark); }
@@ -273,12 +274,12 @@ interface PlanFailure {
       .spacer { flex: 1; }
       .warn { margin: 0; padding: 6px 12px; border-radius: 12px; background: #fff7e6; color: #7a4b00; font: 500 13px/1.7 var(--font-body); }
       .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-      .row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1.5px #eef1f8; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 8px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1.5px #eef1f8; }
       .row.grabbed { box-shadow: inset 0 0 0 2px var(--color-action); }
       .handle { border: none; background: none; cursor: grab; min-width: 28px; min-height: 36px; font: 700 16px/1 var(--font-body); color: #64748b; border-radius: 8px; }
       .handle:focus-visible, .btn:focus-visible, .x:focus-visible, .sw:focus-visible, .edit:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
       .tile { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: #efeafc; color: #4b3aa8; font: 700 11px/36px var(--font-body); text-align: center; }
-      .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .row-text { flex: 1 1 240px; min-width: 240px; display: flex; flex-direction: column; }
       .row-name { font: 500 14px/1.7 var(--font-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
       .row-meta { font: 400 12px/1.7 var(--font-body); color: var(--color-text-2-dark); overflow-wrap: anywhere; }
       .row-note { font: 600 12px/1.7 var(--font-body); color: #9a3412; }
