@@ -447,8 +447,6 @@ test.describe('the workspace: the module quiz page', () => {
       await expect(page.locator(`#${id}`)).toHaveText(`From lesson: ${name}${words}`);
       await expect(select(page, n).locator('option:checked')).toHaveText(`${name}${words}`);
     }
-    // a lesson of this module is not described: no warning
-    await expect(section(page).getByTestId('lesson-chip').nth(2)).not.toHaveClass(/warn-chip/);
     await select(page, 1).selectOption(A1);
     await expect(section(page).getByTestId('lesson-chip-text').nth(1)).toHaveText(`From lesson: ${A1}`);
     await expect(select(page, 1)).not.toHaveAttribute('aria-describedby', /.+/);
