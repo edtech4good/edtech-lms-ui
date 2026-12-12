@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { changedQuestionTexts, languageName, textFieldsIn, translationNote, withNote } from '../../src/app/modules/curriculum/workspace/curriculum-release-logic';
+import { lessonIsEmpty } from '../../src/app/modules/curriculum/workspace/curriculum-lesson-logic';
+import { LESSON_POINTS_WARNING, changedQuestionTexts, lessonPointsChanged, modulePointsChanged, modulePointsWarning, languageName, textFieldsIn, translationNote, withNote } from '../../src/app/modules/curriculum/workspace/curriculum-release-logic';
 
 /**
  * The words of safe live editing, as plain functions: the note after a save of text that has a translation. Names are invented,
@@ -64,5 +65,34 @@ test.describe('the note after a save of text that has a translation', () => {
     expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើសថ្មី'))).toEqual(['questionoptiontext']);
     expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើស', 'ត្រូវហើយ'))).toEqual(['feedback']);
     expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើស'))).toEqual([]);
+  });
+});
+
+test.describe('points and empty-lesson words', () => {
+  test('only a changed total or pass mark of a lesson, and quiz points or pass mark of a module, ask', () => {
+    expect(lessonPointsChanged({ total_points: 5 })).toBe(true);
+    expect(lessonPointsChanged({ passing_points: 5 })).toBe(true);
+    expect(lessonPointsChanged({ lessonname: 'ក្រុម' })).toBe(false);
+    expect(modulePointsChanged({ quiz_points: 5 })).toBe(true);
+    expect(modulePointsChanged({ passing_points: 5 })).toBe(true);
+    expect(modulePointsChanged({ levelname: 'ម៉ូឌុល', leveldescription: 'ពិពណ៌នា' })).toBe(false);
+  });
+
+  test('the warnings use the module\'s own word', () => {
+    expect(LESSON_POINTS_WARNING).toContain('Learners who already finished may show as unfinished.');
+    expect(modulePointsWarning('Unit')).toBe("After you publish, learners' percentages are worked out of the new points. Learners who already finished this unit may show as unfinished.");
+  });
+
+  test('a lesson is empty when no learner-facing row is on', () => {
+    const base = { lessonid: 'l', lessonname: 'មេរៀន' };
+    const q = { lessonquestionid: 'x', isdeleted: false } as never;
+    expect(lessonIsEmpty(base)).toBe(true);
+    // a teacher plan is not learner-facing
+    expect(lessonIsEmpty({ ...base, plans: [{ lessonplanid: 'p', lessonplanname: 'ផែនការ', lessonplanstatus: true } as never] })).toBe(true);
+    expect(lessonIsEmpty({ ...base, learnings: [{ lessonlearningid: 'a', lessonlearningname: 'ទាន់', lessonlearningstatus: true } as never] })).toBe(false);
+    expect(lessonIsEmpty({ ...base, learnings: [{ lessonlearningid: 'a', lessonlearningname: 'ទាន់', lessonlearningstatus: false } as never] })).toBe(true);
+    expect(lessonIsEmpty({ ...base, practices: [{ lessonpracticeid: 'p', lessonpracticename: 'អនុវត្ត', lessonpracticestatus: true, questions: [] }] })).toBe(true);
+    expect(lessonIsEmpty({ ...base, practices: [{ lessonpracticeid: 'p', lessonpracticename: 'អនុវត្ត', lessonpracticestatus: true, questions: [q] }] })).toBe(false);
+    expect(lessonIsEmpty({ ...base, quizzes: [{ lessonquizid: 'z', lessonquizname: 'ប្រលង', lessonquizstatus: false, questions: [q] }] })).toBe(true);
   });
 });

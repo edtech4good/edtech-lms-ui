@@ -87,6 +87,8 @@ class Central {
   fail: Record<string, number> = {};
   treeDelay = 0;
   contentDelay = 0;
+  /** Lessons whose content read has no learning, practice, quiz or plan. */
+  emptyLessons = new Set<string>();
   contentFor(id: string): any {
     for (const g of this.row.grades) for (const l of g.levels) for (const s of l.lessons) if (s.lessonid === id) return { lessonid: id, levelid: l.levelid, levelname: l.levelname, row: s };
     return null;
@@ -137,13 +139,13 @@ class Central {
             learning_points: 20,
             practices_points: 30,
             quizzes_points: 50,
-            learnings: [{ lessonlearningid: `${hit.lessonid}-ln1`, lessonlearningname: 'វីដេអូណែនាំ', lessonlearningstatus: true }],
-            practices: [
+            learnings: this.emptyLessons.has(hit.lessonid) ? [] : [{ lessonlearningid: `${hit.lessonid}-ln1`, lessonlearningname: 'វីដេអូណែនាំ', lessonlearningstatus: true }],
+            practices: this.emptyLessons.has(hit.lessonid) ? [] : [
               { lessonpracticeid: `${hit.lessonid}-p1`, lessonpracticename: 'អនុវត្តមួយ', lessonpracticestatus: true, questions: [qlink('l1', 'q1', 'សំណួរ-001', 'តើអ្វីជាមួយ?'), qlink('l2', 'q2', 'សំណួរ-002', 'តើអ្វីជាពីរ?'), { ...qlink('l3', 'q3', 'សំណួរ-003', 'តើអ្វីជាបី?'), isdeleted: true }] },
               { lessonpracticeid: `${hit.lessonid}-p2`, lessonpracticename: 'អនុវត្តពីរ', lessonpracticestatus: false, questions: [] },
             ],
-            quizzes: [{ lessonquizid: `${hit.lessonid}-z1`, lessonquizname: 'ប្រលងមួយ', lessonquizstatus: true, questions: [qlink('z1', 'q9', 'សំណួរ-009', 'តើអ្វីជាប្រាំបួន?')] }],
-            plans: [{ lessonplanid: `${hit.lessonid}-pl1`, lessonplanname: 'ផែនការគ្រូ', lessonplanstatus: true }],
+            quizzes: this.emptyLessons.has(hit.lessonid) ? [] : [{ lessonquizid: `${hit.lessonid}-z1`, lessonquizname: 'ប្រលងមួយ', lessonquizstatus: true, questions: [qlink('z1', 'q9', 'សំណួរ-009', 'តើអ្វីជាប្រាំបួន?')] }],
+            plans: this.emptyLessons.has(hit.lessonid) ? [] : [{ lessonplanid: `${hit.lessonid}-pl1`, lessonplanname: 'ផែនការគ្រូ', lessonplanstatus: true }],
           },
         }),
       );
@@ -378,6 +380,22 @@ test.describe('the workspace: a lesson', () => {
     await page.getByTestId('lesson-save').click();
     await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
     await expect.poll(() => patches(central).length).toBe(2);
+  });
+
+  test('an empty lesson that is switched on says learners will see it empty; a lesson with content, or one that is off, does not', async ({ page }) => {
+    central.emptyLessons.add('s1');
+    central.emptyLessons.add('s2');
+    await open(page, '?node=lesson:s1');
+    await expect(page.getByTestId('lesson-empty-on')).toHaveText('Learners will see an empty lesson after the next publish. Switch it off until it is ready.');
+    await shot(page, '5-empty-lesson-on');
+    // switched off: nothing to warn about
+    await open(page, '?node=lesson:s2');
+    await expect(page.getByTestId('lesson-vis-state')).toHaveText('Hidden from learners');
+    await expect(page.getByTestId('lesson-empty-on')).toHaveCount(0);
+    // with content
+    await open(page, '?node=lesson:s3');
+    await expect(page.getByTestId('lesson-vis-state')).toHaveText('Visible to learners');
+    await expect(page.getByTestId('lesson-empty-on')).toHaveCount(0);
   });
 
   test('a pass mark central refuses (400) is its reason, shown once, and the form keeps what was typed', async ({ page }) => {
