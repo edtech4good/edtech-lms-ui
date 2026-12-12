@@ -100,7 +100,7 @@
                 style="margin-right: 20px"
                 data-testid="delete-row"
                 nz-popconfirm
-                nzPopconfirmTitle="Sure to delete?"
+                [nzPopconfirmTitle]="deleteTitle"
                 (nzOnConfirm)="deletetag(data.curriculumid)"
                 *ngxPermissionsOnly="['delete_curriculum']"
                 >Delete</a
