@@ -504,8 +504,8 @@ test.describe('the publish drawer, signed in as the organisation\'s admin', () =
     const before = (await overview(oa, c)).publicationid;
     await renameLessonViaApi(oa, c);
     await openDrawer(c);
-    // a lesson's rename also moves the grade and the level that hold it (central counts them: "1 level changed, 1 grade changed")
-    await expect(drawer(c).getByTestId('publish-total')).toHaveText('1 lesson changed, 1 level changed, 1 grade changed');
+    // central counts only the lesson that was renamed: the level and grade that hold it are not listed as changed
+    await expect(drawer(c).getByTestId('publish-total')).toHaveText('1 lesson changed');
     await expect(drawer(c).getByTestId('names-lessons-changed').locator('li')).toHaveText([`${c.lessonName} renamed`]);
     await drawer(c).getByTestId('cancel-publish').click();
     await expect(drawer(c)).toBeHidden();
@@ -686,7 +686,7 @@ test.describe('a publish that is refused or fails (the API\'s answer mocked)', (
     expect(await toastCount(), 'the gateway notice is the drawer\'s, not the interceptor\'s').toBe(0);
     await drawer(c).getByTestId('publish-try-again').click();
     await expect(drawer(c).getByTestId('publish-error')).toHaveCount(0);
-    await expect(drawer(c).getByTestId('publish-total')).toHaveText('1 lesson changed, 1 level changed, 1 grade changed');
+    await expect(drawer(c).getByTestId('publish-total')).toHaveText('1 lesson changed');
     await expect(drawer(c).getByTestId('confirm-publish')).toBeEnabled();
   });
 
