@@ -64,9 +64,11 @@ test.describe('the chip', () => {
     expect(own.text).toBe('From lesson: មេរៀនពីរ');
     const other = chipOf(rowOf({ id: 'z9', name: 'មេរៀនផ្សេង' }), LESSONS);
     expect(other.warn).toBe(true);
-    expect(other.note).toBe('From another module');
+    expect(other.note).toBe("not in this module's lessons");
+    expect(other.text).toBe("From lesson: មេរៀនផ្សេង · not in this module's lessons");
     expect(other.value).toBe('z9');
     expect(other.options.map((o) => o.value)).toEqual(['', 'a1', 'a2', 'z9']);
+    expect(other.options[3].label).toBe("មេរៀនផ្សេង · not in this module's lessons");
   });
   test('Not set sends null; a lesson sends its id', () => {
     expect(lessonValueOf('')).toBeNull();
