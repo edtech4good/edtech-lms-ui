@@ -1,5 +1,4 @@
 import type { PublicationOverview } from '../../../shared/publication/publication.model';
-import { RECOGNITION_FIELDS, RecognitionField } from '../curriculum-recognition';
 import { ApiCurriculum, TierLabels, TreeNode, liveGradeCount } from './curriculum-tree-logic';
 
 /**
@@ -9,15 +8,12 @@ import { ApiCurriculum, TierLabels, TreeNode, liveGradeCount } from './curriculu
 
 // ---- The settings of one curriculum -------------------------------------------------------------------
 
-/** What the settings card shows and edits. Recognition is null where the read did not carry it. */
+/** What the settings card shows and edits. */
 export interface SettingsValues {
   curriculumname: string;
   curriculumdescription: string;
   countryid: string[];
   subjectid: string | null;
-  levelrecognition: string | null;
-  graderecognition: string | null;
-  curriculumrecognition: string | null;
 }
 
 /** The body of PATCH curriculum/:id: only what changed. */
@@ -26,15 +22,13 @@ export type PatchBody = Partial<{
   curriculumdescription: string;
   countryid: string[];
   subjectid: string;
-}> &
-  Partial<Record<RecognitionField, string>>;
+}>;
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 
 /**
  * What a save sends: the fields that differ from what was loaded, and nothing else. A name or description is compared trimmed
- * (and sent trimmed); countries as a set; a subject only when one is chosen; a recognition tier only when it has a value that
- * differs from the stored one. Nothing changed is an empty object.
+ * (and sent trimmed); countries as a set; a subject only when one is chosen. Nothing changed is an empty object.
  */
 export function changedFields(original: SettingsValues, now: SettingsValues): PatchBody {
   const out: PatchBody = {};
@@ -42,9 +36,6 @@ export function changedFields(original: SettingsValues, now: SettingsValues): Pa
   if (now.curriculumdescription.trim() !== original.curriculumdescription.trim()) out.curriculumdescription = now.curriculumdescription.trim();
   if (!sameSet(original.countryid, now.countryid)) out.countryid = [...now.countryid];
   if (now.subjectid !== null && now.subjectid !== original.subjectid) out.subjectid = now.subjectid;
-  for (const field of RECOGNITION_FIELDS) {
-    if (now[field] !== null && now[field] !== original[field]) out[field] = now[field] as string;
-  }
   return out;
 }
 

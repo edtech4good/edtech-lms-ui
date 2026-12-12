@@ -81,9 +81,6 @@
             <p class="error" id="settings-countries-error" data-testid="settings-countries-error">{{ shownErrors().countries }}</p>
           }
         </div>
-        <div class="field wide" nz-form data-testid="settings-recognition">
-          <app-curriculum-recognition-section [form]="recognitionForm" placeholder="Not set" />
-        </div>
       </div>
       @if (canEdit()) {
         <div class="actions">

@@ -41,9 +41,6 @@ const base = (id: string, name: string, extra: Record<string, unknown>) => ({
   labels: labels(false),
   countryid: ['k-1'],
   subjectid: 's-1',
-  levelrecognition: 'award',
-  graderecognition: 'certificate',
-  curriculumrecognition: 'none',
   ...extra,
 });
 
@@ -194,7 +191,6 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(page.getByTestId('subject-input')).toHaveValue('Design');
     await expect(page.getByTestId('country-option').filter({ hasText: 'Testland' }).locator('input')).toBeChecked();
     await expect(page.getByTestId('country-option').filter({ hasText: 'Otherland' }).locator('input')).not.toBeChecked();
-    await expect(page.getByTestId('recognition-section')).toBeVisible();
     await expect(save(page)).toBeDisabled();
     await expect(page.getByTestId('settings-discard')).toBeDisabled();
     await page.getByTestId('settings-name').fill(NAME2);
@@ -243,13 +239,16 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     expect(central.calls).toHaveLength(1);
   });
 
-  test('changing one recognition tier sends only that tier', async ({ page }) => {
+  test('an edit sends only the field changed and none of the three recognition fields', async ({ page }) => {
     await open(page, 'c-full');
-    await page.getByTestId('recognition-levelrecognition').click();
-    await page.locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: 'Certificate' }).click();
+    await page.getByTestId('settings-name').fill(NAME2);
     await save(page).click();
     await expect.poll(() => central.calls.length).toBe(1);
-    expect(central.calls[0].body).toEqual({ levelrecognition: 'certificate' });
+    expect(central.calls[0].body).toEqual({ curriculumname: NAME2 });
+    for (const field of ['levelrecognition', 'graderecognition', 'curriculumrecognition']) {
+      expect(Object.keys(central.calls[0].body as object)).not.toContain(field);
+    }
+    await expect(page.getByTestId('settings-recognition')).toHaveCount(0);
   });
 
   test('a refusal (a duplicate name) shows the API\'s reason once, and the form keeps what was typed', async ({ page }) => {
@@ -433,19 +432,15 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(save(page)).toBeDisabled();
   });
 
-  test('without update_curriculum the card is read-only: every field and the recognition selects are disabled, and there is no Save or Discard', async ({ page }) => {
+  test('without update_curriculum the card is read-only: every field is disabled, and there is no Save or Discard', async ({ page }) => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await signedIn(page, central, PERMS.filter((p) => p !== 'update_curriculum'));
     await open(page, 'c-full');
-    await expect(page.getByTestId('recognition-section')).toBeVisible();
     await expect(page.getByTestId('settings-name')).toBeDisabled();
     await expect(page.getByTestId('settings-description')).toBeDisabled();
     await expect(page.getByTestId('subject-input')).toBeDisabled();
     await expect(page.getByTestId('country-option').locator('input').first()).toBeDisabled();
     await expect(page.getByTestId('country-option').locator('input').nth(1)).toBeDisabled();
-    for (const field of ['levelrecognition', 'graderecognition', 'curriculumrecognition']) {
-      await expect(page.getByTestId(`recognition-${field}`)).toHaveClass(/ant-select-disabled/);
-    }
     await expect(save(page)).toHaveCount(0);
     await expect(page.getByTestId('settings-discard')).toHaveCount(0);
   });
@@ -503,7 +498,6 @@ test.describe('the workspace: settings, publish, empty curriculum', () => {
     await expect(page.getByTestId('settings-description')).toBeDisabled();
     await expect(page.getByTestId('subject-input')).toBeDisabled();
     await expect(page.getByTestId('country-option').locator('input').first()).toBeDisabled();
-    await expect(page.getByTestId('recognition-levelrecognition')).toHaveClass(/ant-select-disabled/);
     await save(page).click({ force: true });
     await page.getByTestId('settings-name').press('Enter').catch(() => undefined);
     // after it: the saved values, an editable form, Save disabled until a new change
@@ -618,10 +612,10 @@ test.describe('the new-curriculum form, the old routes and the menu', () => {
       curriculumdescription: DESC2,
       countryid: ['k-1'],
       subjectid: 's-2',
-      levelrecognition: 'award',
-      graderecognition: 'none',
-      curriculumrecognition: 'certificate',
     });
+    for (const field of ['levelrecognition', 'graderecognition', 'curriculumrecognition']) {
+      expect(Object.keys(central.calls.find((c) => c.path === '/curriculum/create')!.body as object)).not.toContain(field);
+    }
     await expect(dialog(page)).toHaveCount(0);
   });
 

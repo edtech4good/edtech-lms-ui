@@ -152,7 +152,7 @@ class Central {
     const one = /^\/curriculum\/([^/]+)$/.exec(path);
     if (req.method() === 'GET' && one && this.trees[one[1]]) {
       const { grades: _grades, labels: _labels, ...row } = this.trees[one[1]] as Record<string, unknown>;
-      return reply(json(200, { error: false, data: { ...row, countryid: ['k-1'], subjectid: 's-1', organisationid: 'o-1', levelrecognition: 'award', graderecognition: 'none', curriculumrecognition: 'certificate' } }));
+      return reply(json(200, { error: false, data: { ...row, countryid: ['k-1'], subjectid: 's-1', organisationid: 'o-1' } }));
     }
     if (req.method() === 'POST' && (path === '/country' || path === '/subject')) {
       return reply(json(200, { error: false, data: { data: path === '/country' ? [{ countryid: 'k-1', countryname: 'Testland' }] : [{ subjectid: 's-1', subjectname: 'Design' }] } }));

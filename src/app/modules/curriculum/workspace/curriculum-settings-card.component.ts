@@ -1,30 +1,25 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs/operators';
-import { ReactiveFormsModule, UntypedFormControl, UntypedFormGroup } from '@angular/forms';
 import { NgxPermissionsService } from 'ngx-permissions';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CurriculumService } from 'src/app/services/curriculum.service';
 import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
-import { CurriculumRecognitionSectionComponent } from '../curriculum-recognition-section.component';
-import { storedRecognition } from '../curriculum-recognition';
 import { CountriesFieldComponent } from './countries-field.component';
 import { SettingsErrors, SettingsValues, changedFields, conflictNotice, validateSettings } from './curriculum-settings-logic';
 import { SubjectPickerComponent } from './subject-picker.component';
 
 /**
- * The curriculum node's settings (design w4): name, subject, description, countries, recognition and translations, with one
+ * The curriculum node's settings (design w4): name, subject, description, countries and translations, with one
  * "Save changes". A save sends only what changed (PATCH). A refusal is the interceptor's one notice with the API's reason; a
- * success is one notice. The card reads the curriculum itself (`GET curriculum/:id` carries the countries, subject and
- * recognition that the tree does not).
+ * success is one notice. The card reads the curriculum itself (`GET curriculum/:id` carries the countries and subject
+ * that the tree does not).
  */
 @Component({
   selector: 'app-curriculum-settings-card',
   standalone: true,
-  imports: [ReactiveFormsModule, NzFormModule, SubjectPickerComponent, CountriesFieldComponent, CurriculumRecognitionSectionComponent, TranslationsPanelComponent],
+  imports: [NzFormModule, SubjectPickerComponent, CountriesFieldComponent, TranslationsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-settings-card.component.html',
   styleUrl: './curriculum-settings-card.component.less',
@@ -51,24 +46,14 @@ export class CurriculumSettingsCardComponent {
   readonly description = signal('');
   readonly countries = signal<string[]>([]);
   readonly subject = signal<string | null>(null);
-  readonly recognitionForm = new UntypedFormGroup({
-    levelrecognition: new UntypedFormControl(null),
-    graderecognition: new UntypedFormControl(null),
-    curriculumrecognition: new UntypedFormControl(null),
-  });
-  private readonly recognitionValue = toSignal(this.recognitionForm.valueChanges.pipe(map(() => this.recognitionForm.getRawValue())), { initialValue: this.recognitionForm.getRawValue() });
 
   private readonly original = signal<SettingsValues | null>(null);
   readonly current = computed<SettingsValues>(() => {
-    const r = this.recognitionValue();
     return {
       curriculumname: this.name(),
       curriculumdescription: this.description(),
       countryid: this.countries(),
       subjectid: this.subject(),
-      levelrecognition: r['levelrecognition'] ?? null,
-      graderecognition: r['graderecognition'] ?? null,
-      curriculumrecognition: r['curriculumrecognition'] ?? null,
     };
   });
   readonly changed = computed(() => {
@@ -93,12 +78,6 @@ export class CurriculumSettingsCardComponent {
 
   constructor() {
     void this.permissions.hasPermission(['update_curriculum']).then((ok) => this.canEdit.set(ok));
-    // Without update_curriculum the card is read-only, the recognition selects included.
-    effect(() => {
-      // read-only too while a save is being finished (the PATCH and the read after it)
-      if (this.canEdit() && !this.saving()) this.recognitionForm.enable({ emitEvent: false });
-      else this.recognitionForm.disable({ emitEvent: false });
-    });
     effect(() => {
       const id = this.curriculumid();
       this.load(id);
@@ -116,13 +95,11 @@ export class CurriculumSettingsCardComponent {
           return;
         }
         this.row.set(row);
-        const stored = storedRecognition(row);
         this.original.set({
           curriculumname: row.curriculumname ?? '',
           curriculumdescription: row.curriculumdescription ?? '',
           countryid: Array.isArray(row.countryid) ? [...row.countryid] : [],
           subjectid: row.subjectid ?? null,
-          ...stored,
         });
         this.reset();
         this.state.set('ready');
@@ -154,7 +131,6 @@ export class CurriculumSettingsCardComponent {
     this.description.set(o.curriculumdescription);
     this.countries.set([...o.countryid]);
     this.subject.set(o.subjectid);
-    this.recognitionForm.setValue({ levelrecognition: o.levelrecognition, graderecognition: o.graderecognition, curriculumrecognition: o.curriculumrecognition });
     this.attempted.set(false);
     this.nameTouched.set(false);
   }

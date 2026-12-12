@@ -22,9 +22,6 @@ const base: SettingsValues = {
   curriculumdescription: 'ជំនាញមូលដ្ឋាន',
   countryid: ['c-1', 'c-2'],
   subjectid: 's-1',
-  levelrecognition: 'award',
-  graderecognition: 'certificate',
-  curriculumrecognition: 'none',
 };
 
 test.describe('changedFields: a save sends only what changed', () => {
@@ -50,11 +47,6 @@ test.describe('changedFields: a save sends only what changed', () => {
   test('a subject only when one is chosen and it differs', () => {
     expect(changedFields(base, { ...base, subjectid: 's-2' })).toEqual({ subjectid: 's-2' });
     expect(changedFields(base, { ...base, subjectid: null })).toEqual({});
-  });
-  test('recognition: only a tier with a value that differs; an unknown stored tier is sent once chosen', () => {
-    expect(changedFields(base, { ...base, levelrecognition: 'certificate' })).toEqual({ levelrecognition: 'certificate' });
-    expect(changedFields(base, { ...base, graderecognition: null })).toEqual({});
-    expect(changedFields({ ...base, curriculumrecognition: null }, { ...base, curriculumrecognition: 'certificate' })).toEqual({ curriculumrecognition: 'certificate' });
   });
 });
 
