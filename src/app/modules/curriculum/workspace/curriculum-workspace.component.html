@@ -74,6 +74,14 @@
           }
         } @else if (onNode()) {
           <app-curriculum-node-card [node]="sel" [labels]="labels()" [locked]="refreshing()" (changed)="refresh()" (deleted)="onDeleted($event)" (openChild)="onBlockerChosen($event)" />
+          @if (sel.tier === 'level') {
+            <section class="card" aria-labelledby="module-image-h" data-testid="module-image-card">
+              <div class="card-head">
+                <h2 id="module-image-h">Module image</h2>
+              </div>
+              <app-curriculum-module-image [levelId]="sel.id" [levelName]="sel.name" [locked]="refreshing()" />
+            </section>
+          }
           <section class="card" aria-labelledby="children-h" data-testid="node-children">
             <div class="card-head">
               <h2 id="children-h">
