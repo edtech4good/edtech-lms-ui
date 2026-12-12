@@ -12,6 +12,7 @@ import { CurriculumService } from 'src/app/services/curriculum.service';
 import { clearMapTreeCache } from 'src/app/services/list-cache';
 import { organisationOf, withOrganisationFilter } from 'src/app/shared/owner/owner-view';
 import { OwnerViewService } from 'src/app/shared/owner/owner-view.service';
+import { DELETE_CURRICULUM_NOW } from '../workspace/curriculum-release-logic';
 import { PublishDrawerComponent } from 'src/app/shared/publication/publish-drawer.component';
 import { refusalText } from 'src/app/shared/publication/publication-errors';
 import { Pill, PublicationOverview, pillOf, pushMessage, pushToast, refusalOf } from 'src/app/shared/publication/publication.model';
@@ -256,6 +257,9 @@ export class CurriculumIndexComponent implements OnInit, OnDestroy {
       this.loadDataFromServer({ filter: [...this.filter], pageindex: this.pageIndex, pagesize: this.pageSize });
     }
   }
+
+  /** What the delete question says: a delete reaches learners at once, with no publish, and cannot be undone. */
+  readonly deleteTitle = DELETE_CURRICULUM_NOW;
 
   deletetag = async (curriculumid: string) => {
     // The answer says how pushing the published set to the learner server went (`push`): a delete withdraws the

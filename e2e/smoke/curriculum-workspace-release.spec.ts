@@ -122,6 +122,14 @@ class Central {
         return null;
       }
     };
+    if (method === 'POST' && path === '/curriculum') {
+      const rows = Object.values(this.rows).map((r: any) => ({ curriculumid: r.curriculumid, curriculumname: r.curriculumname, countryid: [], subjectid: '', publicationstatus: 'published', publishedat: '2026-10-14T12:00:00.000Z', state: 'published' }));
+      return reply(json(200, { error: false, data: { data: rows, total: rows.length, pageindex: 1, pagesize: 10 } }));
+    }
+    if (method === 'DELETE' && /^\/curriculum\/[^/]+$/.test(path)) {
+      this.calls.push({ method, path, body: null });
+      return reply(json(200, { error: false, data: { push: { status: 'pushed', message: 'Deleted. The learner server has it.' } } }));
+    }
     const tr = /^\/translations\/([^/]+)\/([^/]+)$/.exec(path);
     if (method === 'GET' && tr) {
       this.translationReads.push(`${tr[1]}/${tr[2]}`);
@@ -334,5 +342,21 @@ test.describe('the workspace: safe live editing', () => {
     await expect(notices(page).first()).toContainText('Changes saved');
     await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
     expect(patches(central).map((c) => c.body)).toEqual([{ passing_points: 800 }]);
+  });
+
+  test('deleting a curriculum from the list says learners lose it now, without a publish, and that it cannot be undone', async ({ page }) => {
+    await page.goto('/curriculum/index');
+    const del = page.getByTestId('delete-row').first();
+    await expect(del).toBeVisible();
+    await del.click();
+    await expect(page.locator('.ant-popover')).toContainText("Learners lose it now, without a publish. This can't be undone.");
+    await shot(page, '6-delete-curriculum');
+    // Cancel sends nothing
+    await page.locator('.ant-popover').getByRole('button', { name: 'Cancel' }).click();
+    await settled(page);
+    expect(central.calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+    await del.click();
+    await page.locator('.ant-popover').getByRole('button', { name: 'OK' }).click();
+    await expect.poll(() => central.calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/curriculum/c-1']);
   });
 });
