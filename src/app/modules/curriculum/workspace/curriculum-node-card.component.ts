@@ -7,6 +7,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { firstValueFrom } from 'rxjs';
 import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
 import { GradeService } from 'src/app/services/grade.service';
+import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
 import { LevelService } from 'src/app/services/level.service';
 import {
   ModuleRow,
@@ -45,7 +46,7 @@ import { TierLabels, TreeNode } from './curriculum-tree-logic';
 @Component({
   selector: 'app-curriculum-node-card',
   standalone: true,
-  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent],
+  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent, TranslationsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-node-card.component.html',
   styleUrl: './curriculum-node-card.component.less',
@@ -75,6 +76,12 @@ export class CurriculumNodeCardComponent {
 
   readonly tier = computed<NodeTier>(() => (this.node().tier === 'level' ? 'level' : 'grade'));
   readonly tierWord = computed(() => this.labels()[this.tier()].one);
+  /** The stored text of the node, under the column names the Translations panel reads (it translates what is saved, not what is typed). */
+  readonly translationRow = computed(() => {
+    const n = this.node();
+    const p = n.tier === 'level' ? 'level' : 'grade';
+    return { [`${p}id`]: n.id, [`${p}name`]: n.name, [`${p}description`]: n.description ?? '' };
+  });
   readonly canEdit = signal(false);
   readonly canDelete = signal(false);
   /** Which delete dialog is open: it reads the node's children when it opens, so a module with lessons never sends a call. */
