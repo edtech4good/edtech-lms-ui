@@ -7,6 +7,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { LessonService } from 'src/app/services/lesson.service';
 import { PUBLISH_REMINDER } from 'src/app/shared/curriculum/module-switch';
+import { TranslationsService } from 'src/app/shared/translations/translations.service';
 import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
 import { deletedText } from './curriculum-add-logic';
 import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
@@ -30,6 +31,8 @@ import {
 } from './curriculum-lesson-logic';
 import { visibilityLabel, parsePoints } from './curriculum-node-logic';
 import { conflictNotice } from './curriculum-settings-logic';
+import { noteAfterSave } from './curriculum-translation-note';
+import { textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 const EMPTY: LessonValues = { name: '', description: '', total: '', pass: '' };
@@ -51,6 +54,7 @@ const EMPTY: LessonValues = { name: '', description: '', total: '', pass: '' };
 export class CurriculumLessonCardComponent {
   private readonly injector = inject(Injector);
   private readonly lessons = inject(LessonService);
+  private readonly translationsService = inject(TranslationsService);
   private readonly notification = inject(NzNotificationService);
   private readonly permissions = inject(NgxPermissionsService);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
@@ -250,7 +254,7 @@ export class CurriculumLessonCardComponent {
         this.original.set({ ...v, name: v.name.trim(), description: v.description.trim() });
         this.saving.set(false);
         this.attempted.set(false);
-        this.notification.create('success', 'Success', 'Changes saved');
+        noteAfterSave(this.translationsService, 'lessons', this.node().id, textFieldsIn('lessons', body)).subscribe((note) => this.notification.create('success', 'Success', withNote('Changes saved', note)));
         this.changed.emit();
       },
       error: (e: HttpErrorResponse) => {

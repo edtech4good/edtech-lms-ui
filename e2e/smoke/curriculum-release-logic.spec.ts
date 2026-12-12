@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test';
+import { changedQuestionTexts, languageName, textFieldsIn, translationNote, withNote } from '../../src/app/modules/curriculum/workspace/curriculum-release-logic';
+
+/**
+ * The words of safe live editing, as plain functions: the note after a save of text that has a translation. Names are invented,
+ * in Khmer; the language is named in English ("Khmer"), not by its code.
+ */
+const NOTE = 'Update the Khmer too. Until you do, learners see the new text in English.';
+const km = (field: string) => ({ field, language: 'km' });
+
+test.describe('the note after a save of text that has a translation', () => {
+  test('a language is named, not coded', () => {
+    expect(languageName('km')).toBe('Khmer');
+    expect(languageName('fr')).toBe('French');
+    expect(languageName('zz-nope')).toBeTruthy();
+  });
+
+  test('a changed name with a Khmer name translation says to update the Khmer', () => {
+    expect(translationNote(['levelname'], { contentlanguage: 'en', translations: [km('levelname')] })).toBe(NOTE);
+  });
+
+  test('the base language is the organisation\'s own, English when it has none', () => {
+    expect(translationNote(['levelname'], { contentlanguage: null, translations: [km('levelname')] })).toBe(NOTE);
+    expect(translationNote(['levelname'], { contentlanguage: 'fr', translations: [km('levelname')] })).toContain('in French.');
+  });
+
+  test('no translation of what changed: no note', () => {
+    expect(translationNote(['levelname'], { contentlanguage: 'en', translations: [km('leveldescription')] })).toBeNull();
+    expect(translationNote(['levelname'], { contentlanguage: 'en', translations: [] })).toBeNull();
+    expect(translationNote([], { contentlanguage: 'en', translations: [km('levelname')] })).toBeNull();
+  });
+
+  test('an answer that is not a list, or none, is no note', () => {
+    expect(translationNote(['levelname'], null)).toBeNull();
+    expect(translationNote(['levelname'], { translations: undefined })).toBeNull();
+    expect(translationNote(['levelname'], [] as never)).toBeNull();
+  });
+
+  test('two languages are both named, once each', () => {
+    const read = { contentlanguage: 'en', translations: [km('levelname'), { field: 'levelname', language: 'fr' }, km('leveldescription')] };
+    expect(translationNote(['levelname', 'leveldescription'], read)).toBe('Update the Khmer and French too. Until you do, learners see the new text in English.');
+  });
+
+  test('only the name and description of a row count; points do not', () => {
+    expect(textFieldsIn('levels', { levelname: 'x', quiz_points: 3, passing_points: 2 })).toEqual(['levelname']);
+    expect(textFieldsIn('grades', { gradedescription: 'x', passing_points: 2 })).toEqual(['gradedescription']);
+    expect(textFieldsIn('lessons', { lessonname: 'x', lessondescription: 'y', total_points: 3 })).toEqual(['lessonname', 'lessondescription']);
+    expect(textFieldsIn('curriculums', { curriculumname: 'x', countryid: ['k'] })).toEqual(['curriculumname']);
+  });
+
+  test('the note follows the notice after a full stop', () => {
+    expect(withNote('Changes saved', NOTE)).toBe(`Changes saved. ${NOTE}`);
+    expect(withNote('Changes saved', null)).toBe('Changes saved');
+  });
+
+  test('a question: the texts that differ are named by their field', () => {
+    const q = (text: string, option: string, correct: string | null = null) => ({
+      questionid: 'q-1',
+      questiontext: text,
+      questionoptions: [{ questionoptionid: 'o-1', questionoptiontext: option }],
+      questionfeedback: correct === null ? null : { correctmessage: correct, incorrectmessage: null },
+    });
+    expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរថ្មី', 'ជម្រើស'))).toEqual(['questiontext']);
+    expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើសថ្មី'))).toEqual(['questionoptiontext']);
+    expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើស', 'ត្រូវហើយ'))).toEqual(['feedback']);
+    expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើស'))).toEqual([]);
+  });
+});

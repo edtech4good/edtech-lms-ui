@@ -7,6 +7,7 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { firstValueFrom } from 'rxjs';
 import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
 import { GradeService } from 'src/app/services/grade.service';
+import { TranslationsService } from 'src/app/shared/translations/translations.service';
 import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
 import { LevelService } from 'src/app/services/level.service';
 import {
@@ -35,6 +36,8 @@ import {
   valuesOf,
   visibilityLabel,
 } from './curriculum-node-logic';
+import { noteAfterSave } from './curriculum-translation-note';
+import { textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 /**
@@ -55,6 +58,7 @@ export class CurriculumNodeCardComponent {
   private readonly injector = inject(Injector);
   private readonly grades = inject(GradeService);
   private readonly levels = inject(LevelService);
+  private readonly translationsService = inject(TranslationsService);
   private readonly notification = inject(NzNotificationService);
   private readonly permissions = inject(NgxPermissionsService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
@@ -223,7 +227,9 @@ export class CurriculumNodeCardComponent {
         this.original.set({ ...this.values(), name: this.values().name.trim(), description: this.values().description.trim() });
         this.saving.set(false);
         this.attempted.set(false);
-        this.notification.create('success', 'Success', 'Changes saved');
+        // A changed name or description that has a translation: the notice says the translation needs updating too.
+        const table = this.tier() === 'level' ? 'levels' : 'grades';
+        noteAfterSave(this.translationsService, table, id, textFieldsIn(table, body)).subscribe((note) => this.notification.create('success', 'Success', withNote('Changes saved', note)));
         this.changed.emit();
       },
       // The interceptor says a 400 or 403 once; a 409 (a taken name) it has no words for.

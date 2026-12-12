@@ -5,9 +5,12 @@ import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { FAILURES_SHOWN_BY_CALLER } from 'src/app/interceptors/error-context';
 import { CurriculumService } from 'src/app/services/curriculum.service';
+import { TranslationsService } from 'src/app/shared/translations/translations.service';
 import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
 import { CountriesFieldComponent } from './countries-field.component';
 import { SettingsErrors, SettingsValues, changedFields, conflictNotice, validateSettings } from './curriculum-settings-logic';
+import { noteAfterSave } from './curriculum-translation-note';
+import { textFieldsIn, withNote } from './curriculum-release-logic';
 import { SubjectPickerComponent } from './subject-picker.component';
 
 /**
@@ -26,6 +29,7 @@ import { SubjectPickerComponent } from './subject-picker.component';
 })
 export class CurriculumSettingsCardComponent {
   private readonly service = inject(CurriculumService);
+  private readonly translationsService = inject(TranslationsService);
   private readonly notification = inject(NzNotificationService);
   private readonly permissions = inject(NgxPermissionsService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
@@ -152,7 +156,7 @@ export class CurriculumSettingsCardComponent {
         // and the fields stay read-only, until the read after it has answered.
         const now = this.current();
         this.original.set({ ...now, curriculumname: now.curriculumname.trim(), curriculumdescription: now.curriculumdescription.trim() });
-        this.notification.create('success', 'Success', 'Changes saved');
+        noteAfterSave(this.translationsService, 'curriculums', this.curriculumid(), textFieldsIn('curriculums', body)).subscribe((note) => this.notification.create('success', 'Success', withNote('Changes saved', note)));
         this.attempted.set(false);
         this.load(this.curriculumid(), true);
         this.saved.emit();

@@ -229,4 +229,44 @@ test.describe('the workspace: safe live editing', () => {
     await expect(page.getByTestId('node-card')).toBeVisible();
     await expect(page.getByTestId('open-translations')).toHaveCount(0);
   });
+
+  const NOTE = 'Update the Khmer too. Until you do, learners see the new text in English.';
+
+  test('a rename of a module with a Khmer name says to update the Khmer; a points change or a text with no translation says nothing', async ({ page }) => {
+    central.translations['levels/m1'] = [kmTranslation('levels', 'm1', 'levelname', KM_TEXT)];
+    await open(page, 'c-1', '?node=level:m1');
+    await page.getByTestId('node-name').fill('ម៉ូឌុលថ្មី');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).first()).toContainText(`Changes saved. ${NOTE}`);
+    await shot(page, '2-note-after-rename');
+    // only the description, which has no translation: the plain notice
+    await page.locator('.ant-notification-notice-close').first().click();
+    await page.getByTestId('node-description').fill('ពិពណ៌នាថ្មី');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).last()).toHaveText(/Changes saved$/);
+    await expect(notices(page).last()).not.toContainText('Update the');
+    // a module with no translation at all
+    await open(page, 'c-1', '?node=level:m2');
+    await page.getByTestId('node-name').fill('ម៉ូឌុលពីរថ្មី');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).last()).toContainText('Changes saved');
+    await expect(notices(page).last()).not.toContainText('Update the');
+  });
+
+  test('a grade and the curriculum say it too, and a points-only change does not', async ({ page }) => {
+    central.translations['grades/g1'] = [kmTranslation('grades', 'g1', 'gradedescription', KM_TEXT)];
+    central.translations['curriculums/c-1'] = [kmTranslation('curriculums', 'c-1', 'curriculumname', KM_TEXT)];
+    await open(page, 'c-1', '?node=grade:g1');
+    await page.getByTestId('node-pass').fill('800');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).first()).toHaveText(/Changes saved$/);
+    expect(central.translationReads).toEqual([]);
+    await page.getByTestId('node-description').fill('ពិពណ៌នាថ្នាក់ថ្មី');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).last()).toContainText(`Changes saved. ${NOTE}`);
+    await open(page, 'c-1');
+    await page.getByTestId('settings-name').fill('ការថែទាំថ្មី');
+    await page.getByTestId('settings-save').click();
+    await expect(notices(page).last()).toContainText(`Changes saved. ${NOTE}`);
+  });
 });

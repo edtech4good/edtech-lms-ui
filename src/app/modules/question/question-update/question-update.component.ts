@@ -1,9 +1,13 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzNotificationService } from 'ng-zorro-antd/notification';
+import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
 import { Question } from 'src/app/models/question.model';
 import { QuestionService } from '../services/question.service';
+import { TranslationsService } from 'src/app/shared/translations/translations.service';
+import { noteAfterSave } from '../../curriculum/workspace/curriculum-translation-note';
+import { changedQuestionTexts, withNote } from '../../curriculum/workspace/curriculum-release-logic';
 import { BACK_TO_LESSON, LESSON_NOTE, returnTarget } from './question-return-logic';
 
 /** The edit-question page: it reads the question, hands it to the shared question form, saves what the form says, and goes back to where it was opened from. */
@@ -27,6 +31,7 @@ export class QuestionUpdateComponent implements OnInit {
     private questionService: QuestionService,
     private route: ActivatedRoute,
     private readonly notification: NzNotificationService,
+    private readonly translations: TranslationsService,
     private router: Router
   ) {}
 
@@ -73,10 +78,13 @@ export class QuestionUpdateComponent implements OnInit {
     const tempquestion: Question = { ...this.question, ...formQuestion };
     //form valid proceed
     await this.questionService.update(tempquestion).pipe(first()).toPromise();
+    // A changed text that has a translation: the notice says the translation needs updating too.
+    const changed = changedQuestionTexts(this.question, tempquestion);
+    const note = await firstValueFrom(noteAfterSave(this.translations, 'questions', tempquestion.questionid, changed));
     this.notification.create(
       'success',
       'Success',
-      'Question updated sucessfully'
+      withNote('Question updated sucessfully', note)
     );
     this.router.navigate(returnTarget({ lesson: this.lesson, link: this.link, practice: this.practice, level: this.level }));
   };
