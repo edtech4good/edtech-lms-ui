@@ -59,3 +59,26 @@ export function changedQuestionTexts(before: object | null | undefined, after: o
   }
   return [...out];
 }
+
+// ---- A change of points ----------------------------------------------------------------------------------
+
+/** What a lesson's total or pass mark change asks before it is saved. */
+export const LESSON_POINTS_WARNING = "After you publish, learners' percentages are worked out of the new total. Learners who already finished may show as unfinished.";
+
+/** The same for a module's quiz points or pass mark, in the module's own word. */
+export const modulePointsWarning = (moduleWord: string): string =>
+  `After you publish, learners' percentages are worked out of the new points. Learners who already finished this ${moduleWord.toLowerCase()} may show as unfinished.`;
+
+/** A lesson's save changes what percentages are worked out of when it sends a new total or pass mark. */
+export const lessonPointsChanged = (body: Record<string, unknown>): boolean => 'total_points' in body || 'passing_points' in body;
+
+/** A module's save does when it sends new quiz points or a new pass mark (a grade's points are not asked about). */
+export const modulePointsChanged = (body: Record<string, unknown>): boolean => 'quiz_points' in body || 'passing_points' in body;
+
+// ---- An empty lesson that is switched on -----------------------------------------------------------------
+
+export const EMPTY_LESSON_ON = 'Learners will see an empty lesson after the next publish. Switch it off until it is ready.';
+
+// ---- Deleting a curriculum -------------------------------------------------------------------------------
+
+export const DELETE_CURRICULUM_NOW = "Learners lose it now, without a publish. This can't be undone.";

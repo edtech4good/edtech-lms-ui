@@ -287,4 +287,52 @@ test.describe('the workspace: safe live editing', () => {
     await expect(page.getByTestId('publish-total')).not.toContainText('other');
     await shot(page, '3-publish-drawer');
   });
+
+  const MODULE_WARNING = "After you publish, learners' percentages are worked out of the new points. Learners who already finished this module may show as unfinished.";
+
+  test('a changed quiz points or pass mark of a module asks first; Cancel sends nothing, Save changes sends it; a name alone does not ask', async ({ page }) => {
+    await open(page, 'c-1', '?node=level:m1');
+    await page.getByTestId('node-quiz').fill('300');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-save-confirm-text')).toHaveText(MODULE_WARNING);
+    await shot(page, '4-points-warning');
+    expect(patches(central)).toHaveLength(0);
+    await page.getByTestId('node-save-confirm-cancel').click();
+    await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    await settled(page);
+    expect(patches(central)).toHaveLength(0);
+    await expect(page.getByTestId('node-quiz')).toHaveValue('300');
+    // typing again withdraws the question; saving asks again, and the answer sends the one request
+    await page.getByTestId('node-save').click();
+    await page.getByTestId('node-pass').fill('650');
+    await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    await page.getByTestId('node-save').click();
+    await page.getByTestId('node-save-confirm-ok').click();
+    await expect(notices(page).first()).toContainText('Changes saved');
+    expect(patches(central).map((c) => c.body)).toEqual([{ quiz_points: 300, passing_points: 650 }]);
+    // a rename asks nothing
+    await page.getByTestId('node-name').fill('ម៉ូឌុលថ្មីទៀត');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    await expect.poll(() => patches(central).length).toBe(2);
+  });
+
+  test('the pass mark alone asks, and Escape closes the question without saving', async ({ page }) => {
+    await open(page, 'c-1', '?node=level:m1');
+    await page.getByTestId('node-pass').fill('500');
+    await page.getByTestId('node-save').click();
+    await expect(page.getByTestId('node-save-confirm-text')).toHaveText(MODULE_WARNING);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    expect(patches(central)).toHaveLength(0);
+  });
+
+  test('a grade\'s pass mark saves without a question', async ({ page }) => {
+    await open(page, 'c-1', '?node=grade:g1');
+    await page.getByTestId('node-pass').fill('800');
+    await page.getByTestId('node-save').click();
+    await expect(notices(page).first()).toContainText('Changes saved');
+    await expect(page.getByTestId('node-save-confirm')).toHaveCount(0);
+    expect(patches(central).map((c) => c.body)).toEqual([{ passing_points: 800 }]);
+  });
 });

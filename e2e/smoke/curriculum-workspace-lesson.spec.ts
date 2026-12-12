@@ -329,6 +329,7 @@ test.describe('the workspace: a lesson', () => {
     await page.getByTestId('lesson-total').fill('200');
     await page.getByTestId('lesson-pass').fill('150');
     await page.getByTestId('lesson-save').click();
+    await page.getByTestId('lesson-save-confirm-ok').click();
     await expect(notices(page).first()).toContainText('Changes saved');
     expect(patches(central).map((c) => c.body)).toEqual([{ total_points: 200, passing_points: 150 }]);
     // a description cleared is sent as an empty text
@@ -359,11 +360,32 @@ test.describe('the workspace: a lesson', () => {
     expect(await notices(page).count()).toBe(0);
   });
 
+  test('a changed total or pass mark asks first, with the warning; Cancel sends nothing; a title alone does not ask', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-total').fill('200');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm-text')).toHaveText("After you publish, learners' percentages are worked out of the new total. Learners who already finished may show as unfinished.");
+    expect(patches(central)).toHaveLength(0);
+    await page.getByTestId('lesson-save-confirm-cancel').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
+    await settled(page);
+    expect(patches(central)).toHaveLength(0);
+    await page.getByTestId('lesson-save').click();
+    await page.getByTestId('lesson-save-confirm-ok').click();
+    await expect(notices(page).first()).toContainText('Changes saved');
+    expect(patches(central).map((c) => c.body)).toEqual([{ total_points: 200 }]);
+    await page.getByTestId('lesson-name').fill(L2);
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
+    await expect.poll(() => patches(central).length).toBe(2);
+  });
+
   test('a pass mark central refuses (400) is its reason, shown once, and the form keeps what was typed', async ({ page }) => {
     central.patchAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'passing_points', message: 'The pass mark is more than learners can reach.' }] } };
     await open(page, '?node=lesson:s1');
     await page.getByTestId('lesson-pass').fill('90');
     await page.getByTestId('lesson-save').click();
+    await page.getByTestId('lesson-save-confirm-ok').click();
     await expect(notices(page).filter({ hasText: 'The pass mark is more than learners can reach.' })).toHaveCount(1);
     await settled(page);
     await settled(page);

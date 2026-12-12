@@ -131,10 +131,19 @@
       @if (canEdit()) {
         <div class="actions">
           <button type="button" class="btn" [disabled]="!dirty() || busy()" (click)="reset()" data-testid="lesson-discard">Discard</button>
-          <button type="button" class="btn primary" #saveButton [disabled]="!dirty() || busy()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="lesson-save">
+          <button type="button" class="btn primary" #saveButton [disabled]="!dirty() || busy() || confirmingSave()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="lesson-save">
             {{ saving() ? 'Saving…' : 'Save changes' }}
           </button>
         </div>
+        @if (confirmingSave()) {
+          <div class="confirm" role="alertdialog" aria-labelledby="lesson-save-confirm-text" data-testid="lesson-save-confirm" (keydown)="onSaveConfirmKey($event)">
+            <p id="lesson-save-confirm-text" data-testid="lesson-save-confirm-text">{{ saveWarning }}</p>
+            <div class="actions">
+              <button type="button" class="btn" (click)="cancelSave()" data-testid="lesson-save-confirm-cancel">Cancel</button>
+              <button type="button" class="btn primary" #saveConfirmButton (click)="confirmSave()" data-testid="lesson-save-confirm-ok">Save changes</button>
+            </div>
+          </div>
+        }
       }
 
       <div class="visibility" #switchHost data-testid="lesson-visibility">
