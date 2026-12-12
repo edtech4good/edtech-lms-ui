@@ -1,14 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { replaceBody, storedItemOf } from '../../src/app/modules/curriculum/workspace/curriculum-media-logic';
 import { lessonIsEmpty } from '../../src/app/modules/curriculum/workspace/curriculum-lesson-logic';
-import { LESSON_POINTS_WARNING, changedQuestionTexts, lessonPointsChanged, modulePointsChanged, modulePointsWarning, languageName, textFieldsIn, translationNote, withNote } from '../../src/app/modules/curriculum/workspace/curriculum-release-logic';
+import { LESSON_PASS_MARK_WARNING, LESSON_POINTS_WARNING, changedQuestionTexts, lessonPointsChanged, lessonPointsWarning, modulePassMarkWarning, modulePointsChanged, modulePointsQuestion, modulePointsWarning, languageName, textFieldsIn, translationNote, withNote } from '../../src/app/modules/curriculum/workspace/curriculum-release-logic';
 
 /**
  * The words of safe live editing, as plain functions: the note after a save of text that has a translation. Names are invented,
  * in Khmer; the language is named in English ("Khmer"), not by its code.
  */
 const NOTE = 'Update the Khmer too. Until you do, learners see the new text in English.';
-const km = (field: string) => ({ field, language: 'km' });
+/** A translation as central reads it: `stale` is true when the row's text is no longer the one it was translated from. */
+const km = (field: string, stale = true) => ({ field, language: 'km', stale });
 
 test.describe('the note after a save of text that has a translation', () => {
   test('a language is named, not coded', () => {
@@ -32,6 +33,13 @@ test.describe('the note after a save of text that has a translation', () => {
     expect(translationNote([], { contentlanguage: 'en', translations: [km('levelname')] })).toBeNull();
   });
 
+  test('a translation that is not stale (the text was put back to what was translated) is no note', () => {
+    expect(translationNote(['levelname'], { contentlanguage: 'en', translations: [km('levelname', false)] })).toBeNull();
+    expect(translationNote(['levelname'], { contentlanguage: 'en', translations: [{ field: 'levelname', language: 'km' }] })).toBeNull();
+    // one language is up to date and the other is not: only the one that is not is named
+    expect(translationNote(['levelname'], { contentlanguage: 'en', translations: [km('levelname', false), { field: 'levelname', language: 'fr', stale: true }] })).toBe('Update the French too. Until you do, learners see the new text in English.');
+  });
+
   test('an answer that is not a list, or none, is no note', () => {
     expect(translationNote(['levelname'], null)).toBeNull();
     expect(translationNote(['levelname'], { translations: undefined })).toBeNull();
@@ -39,7 +47,7 @@ test.describe('the note after a save of text that has a translation', () => {
   });
 
   test('two languages are both named, once each', () => {
-    const read = { contentlanguage: 'en', translations: [km('levelname'), { field: 'levelname', language: 'fr' }, km('leveldescription')] };
+    const read = { contentlanguage: 'en', translations: [km('levelname'), { field: 'levelname', language: 'fr', stale: true }, km('leveldescription')] };
     expect(translationNote(['levelname', 'leveldescription'], read)).toBe('Update the Khmer and French too. Until you do, learners see the new text in English.');
   });
 
@@ -48,6 +56,12 @@ test.describe('the note after a save of text that has a translation', () => {
     expect(textFieldsIn('grades', { gradedescription: 'x', passing_points: 2 })).toEqual(['gradedescription']);
     expect(textFieldsIn('lessons', { lessonname: 'x', lessondescription: 'y', total_points: 3 })).toEqual(['lessonname', 'lessondescription']);
     expect(textFieldsIn('curriculums', { curriculumname: 'x', countryid: ['k'] })).toEqual(['curriculumname']);
+  });
+
+  test('a text that is now empty is not one that changed to something learners see', () => {
+    expect(textFieldsIn('levels', { levelname: 'x', leveldescription: '' })).toEqual(['levelname']);
+    expect(textFieldsIn('levels', { leveldescription: '   ' })).toEqual([]);
+    expect(textFieldsIn('lessons', { lessonname: 'x', lessondescription: '' })).toEqual(['lessonname']);
   });
 
   test('the note follows the notice after a full stop', () => {
@@ -66,6 +80,8 @@ test.describe('the note after a save of text that has a translation', () => {
     expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើសថ្មី'))).toEqual(['questionoptiontext']);
     expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើស', 'ត្រូវហើយ'))).toEqual(['feedback']);
     expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស'), q('សំណួរ', 'ជម្រើស'))).toEqual([]);
+    // a text that is now empty is not named
+    expect(changedQuestionTexts(q('សំណួរ', 'ជម្រើស', 'ត្រូវហើយ'), q('សំណួរ', 'ជម្រើស', ''))).toEqual([]);
   });
 });
 
@@ -82,6 +98,17 @@ test.describe('points and empty-lesson words', () => {
   test('the warnings use the module\'s own word', () => {
     expect(LESSON_POINTS_WARNING).toContain('Learners who already finished may show as unfinished.');
     expect(modulePointsWarning('Unit')).toBe("After you publish, learners' percentages are worked out of the new points. Learners who already finished this unit may show as unfinished.");
+  });
+
+  test('only the pass mark changed: the question leaves out the part about percentages', () => {
+    expect(LESSON_PASS_MARK_WARNING).toBe('After you publish, learners who already finished may show as unfinished.');
+    expect(lessonPointsWarning({ passing_points: 5 })).toBe(LESSON_PASS_MARK_WARNING);
+    expect(lessonPointsWarning({ total_points: 5 })).toBe(LESSON_POINTS_WARNING);
+    expect(lessonPointsWarning({ total_points: 5, passing_points: 5 })).toBe(LESSON_POINTS_WARNING);
+    expect(modulePassMarkWarning('Unit')).toBe('After you publish, learners who already finished this unit may show as unfinished.');
+    expect(modulePointsQuestion('Module', { passing_points: 5 })).toBe('After you publish, learners who already finished this module may show as unfinished.');
+    expect(modulePointsQuestion('Module', { quiz_points: 5 })).toBe(modulePointsWarning('Module'));
+    expect(modulePointsQuestion('Module', { quiz_points: 5, passing_points: 5 })).toBe(modulePointsWarning('Module'));
   });
 
   test('a lesson is empty when no learner-facing row is on', () => {

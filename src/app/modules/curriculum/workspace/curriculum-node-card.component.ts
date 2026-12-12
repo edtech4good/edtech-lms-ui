@@ -6,7 +6,6 @@ import { NzNotificationService } from 'ng-zorro-antd/notification';
 import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { firstValueFrom } from 'rxjs';
 import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
-import { CurriculumModuleImageComponent } from './curriculum-module-image.component';
 import { GradeService } from 'src/app/services/grade.service';
 import { TranslationsService } from 'src/app/shared/translations/translations.service';
 import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
@@ -38,7 +37,7 @@ import {
   visibilityLabel,
 } from './curriculum-node-logic';
 import { noteAfterSave } from './curriculum-translation-note';
-import { modulePointsChanged, modulePointsWarning, textFieldsIn, withNote } from './curriculum-release-logic';
+import { modulePointsChanged, modulePointsQuestion, textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 /**
@@ -50,7 +49,7 @@ import { TierLabels, TreeNode } from './curriculum-tree-logic';
 @Component({
   selector: 'app-curriculum-node-card',
   standalone: true,
-  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent, CurriculumModuleImageComponent, TranslationsPanelComponent],
+  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent, TranslationsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-node-card.component.html',
   styleUrl: './curriculum-node-card.component.less',
@@ -98,7 +97,7 @@ export class CurriculumNodeCardComponent {
   readonly confirming = signal(false);
   /** A save that changes the points asks first: what the points are worked out of changes for learners who already finished. */
   readonly confirmingSave = signal(false);
-  readonly saveWarning = computed(() => modulePointsWarning(this.tierWord()));
+  readonly saveWarning = computed(() => modulePointsQuestion(this.tierWord(), changedNodeFields(this.tier(), this.original(), this.values())));
   readonly attempted = signal(false);
 
   readonly values = signal<NodeValues>({ name: '', description: '', quiz: '', pass: '' });
@@ -204,6 +203,7 @@ export class CurriculumNodeCardComponent {
   }
 
   reset(): void {
+    this.confirmingSave.set(false);
     this.values.set({ ...this.original() });
     this.attempted.set(false);
     this.touched.set({});

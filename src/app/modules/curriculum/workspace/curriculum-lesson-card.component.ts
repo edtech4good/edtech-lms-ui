@@ -33,7 +33,7 @@ import {
 import { visibilityLabel, parsePoints } from './curriculum-node-logic';
 import { conflictNotice } from './curriculum-settings-logic';
 import { noteAfterSave } from './curriculum-translation-note';
-import { EMPTY_LESSON_ON, LESSON_POINTS_WARNING, lessonPointsChanged, textFieldsIn, withNote } from './curriculum-release-logic';
+import { EMPTY_LESSON_ON, lessonPointsChanged, lessonPointsWarning, textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 const EMPTY: LessonValues = { name: '', description: '', total: '', pass: '' };
@@ -88,7 +88,8 @@ export class CurriculumLessonCardComponent {
   readonly confirming = signal(false);
   /** A save that changes the total or the pass mark asks first: what the percentages are worked out of changes for learners who already finished. */
   readonly confirmingSave = signal(false);
-  readonly saveWarning = LESSON_POINTS_WARNING;
+  /** What the points question says, by what the person changed (read while the question is open, and it closes on any edit). */
+  readonly saveWarning = computed(() => lessonPointsWarning(changedLessonFields(this.original(), this.values())));
   readonly emptyWarning = EMPTY_LESSON_ON;
   /** The lesson is on and holds nothing a learner would open: the next publish gives them an empty lesson. */
   readonly emptyAndOn = computed(() => {
@@ -241,6 +242,7 @@ export class CurriculumLessonCardComponent {
   }
 
   reset(): void {
+    this.confirmingSave.set(false);
     this.values.set({ ...this.original() });
     this.attempted.set(false);
     this.touched.set({});
