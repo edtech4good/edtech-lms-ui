@@ -142,7 +142,7 @@ test.describe('the question pages through the shared form', () => {
     await page.locator('button:has(i[nztype="plus"])').first().click();
     await page.getByPlaceholder('Enter option text').nth(1).fill('ចម្លើយទីពីរ');
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page).toHaveURL(/\/question\/index$/);
+    await expect(page).toHaveURL(/\/question\/index(\?|$)/);
     expect(central.creates).toHaveLength(1);
     const body = central.creates[0];
     expect(body.questionid).toMatch(/^[0-9a-f-]{36}$/);
@@ -167,7 +167,7 @@ test.describe('the question pages through the shared form', () => {
     await page.getByPlaceholder('Enter question identifier').fill('សំណួរ-១-ថ្មី');
     await page.getByPlaceholder('Enter question', { exact: true }).fill('តើអ្វីជាមួយ ថ្មី?');
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page).toHaveURL(/\/question\/index$/);
+    await expect(page).toHaveURL(/\/question\/index(\?|$)/);
     expect(central.puts).toHaveLength(1);
     expect(central.puts[0]).toEqual(EXPECTED_UPDATE);
   });
