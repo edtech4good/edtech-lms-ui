@@ -8,7 +8,6 @@ export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
 
-export const IMAGE_LABEL = 'Module image';
 export const IMAGE_NOTE = 'Applies at once, without Save or Publish. Phones that already showed the old image may keep it.';
 export const UPLOAD_LABEL = 'Upload image';
 export const REPLACE_IMAGE_LABEL = 'Replace image';
