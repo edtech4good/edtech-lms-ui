@@ -296,10 +296,8 @@ export const REPLACE_LABEL = 'Replace file';
 export const replaceName = (name: string): string => `Replace the file of ${name}`;
 export const replaceTitle = (kind: MediaKind): string => (kind === 'learning' ? 'Replace the file in this Learning item' : 'Replace the file in this Teacher plan item');
 export const replacedText = (name: string): string => `The file of ${name} was replaced.`;
-/** Central's update route needs a description, and an item the importer wrote may have none: it is not given one that nobody wrote. */
-export const replaceNeedsDescription = (name: string): string => `${name} has no description, so its file can't be replaced here yet.`;
 
-/** What the route needs of the stored item: its lesson, its name and its description (which it writes back as they are). */
+/** What the route needs of the stored item: its lesson, its name and its description (which it writes back as they are; an item the importer wrote has an empty one, and that is sent as it is). */
 export interface StoredItem {
   lessonid: string;
   name: string;
