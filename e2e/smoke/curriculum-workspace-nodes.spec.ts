@@ -325,6 +325,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-pass-error')).toHaveText("The pass mark can't be more than the module's 1,000 points.");
     await page.getByTestId('node-pass').fill('1000');
     await page.getByTestId('node-save').click();
+    await page.getByTestId('node-save-confirm-ok').click();
     await expect(notices(page).first()).toContainText('Changes saved');
     expect(patches(central)[0].body).toEqual({ quiz_points: 0, passing_points: 1000 });
   });
@@ -344,6 +345,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await page.getByTestId('node-name').fill(M1);
     await page.getByTestId('node-quiz').fill('0');
     await page.getByTestId('node-save').click();
+    await page.getByTestId('node-save-confirm-ok').click();
     await expect(notices(page).filter({ hasText: 'would be worth 0 points' })).toHaveCount(1);
     await settled(page);
     expect(await notices(page).filter({ hasText: 'would be worth 0 points' }).count()).toBe(1);
@@ -446,6 +448,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await expect(page.getByTestId('node-quiz')).toHaveValue('300');
     await expect(page.getByTestId('node-save')).toBeEnabled();
     await page.getByTestId('node-save').click();
+    await page.getByTestId('node-save-confirm-ok').click();
     await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
     expect(patches(central)[0].body).toEqual({ levelname: 'ម៉ូឌុលកែ', quiz_points: 300 });
   });
@@ -461,6 +464,7 @@ test.describe('the workspace: grade and module nodes', () => {
     await page.getByTestId('node-quiz').fill('500');
     await expect(page.getByTestId('node-worth')).toHaveText('Worth 1,500 points');
     await page.getByTestId('node-save').click();
+    await page.getByTestId('node-save-confirm-ok').click();
     await expect(notices(page).filter({ hasText: 'Changes saved' })).toHaveCount(1);
     expect(patches(central)[0].body).toEqual({ quiz_points: 500, passing_points: 1150 });
   });

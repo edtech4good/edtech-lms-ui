@@ -289,3 +289,39 @@ export function refusalSentence(status: number | undefined, body: unknown): stri
   if (status === 404 || status === 409) return escapeHtml(own || (status === 409 ? 'That file is already in this lesson.' : 'That record was not found. It may have been removed, or it may not be yours to see.'));
   return 'Something went wrong. Check the connection and try again.';
 }
+
+// ---- Replacing a file -----------------------------------------------------------------------------------------------
+
+export const REPLACE_LABEL = 'Replace file';
+export const replaceName = (name: string): string => `Replace the file of ${name}`;
+export const replaceTitle = (kind: MediaKind): string => (kind === 'learning' ? 'Replace the file in this Learning item' : 'Replace the file in this Teacher plan item');
+export const replacedText = (name: string): string => `The file of ${name} was replaced.`;
+
+/** What the route needs of the stored item: its lesson, its name and its description (which it writes back as they are; an item the importer wrote has an empty one, and that is sent as it is). */
+export interface StoredItem {
+  lessonid: string;
+  name: string;
+  description: string;
+}
+
+/** The stored item out of `GET lesson/learning/:lesson/:id` or `GET lesson/plan/:lesson/:id`; null when the answer is not one. */
+export function storedItemOf(kind: MediaKind, data: unknown): StoredItem | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const d = data as Record<string, unknown>;
+  const name = d[kind === 'learning' ? 'lessonlearningname' : 'lessonplanname'];
+  const description = d[kind === 'learning' ? 'lessonlearningdescription' : 'lessonplandescription'];
+  const lessonid = d['lessonid'];
+  if (typeof lessonid !== 'string' || typeof name !== 'string') return null;
+  return { lessonid, name, description: typeof description === 'string' ? description : '' };
+}
+
+/**
+ * The body of the update: the new document with the item's own lesson, name and description, as stored. Nothing else is sent, so
+ * its order, status, points, type and translations stay as they are (the route writes only the name, the description and the file,
+ * and leaves the type, the body and the order alone when they are not named).
+ */
+export function replaceBody(kind: MediaKind, item: StoredItem, documentid: string): Record<string, string> {
+  return kind === 'learning'
+    ? { lessonid: item.lessonid, documentid, lessonlearningname: item.name, lessonlearningdescription: item.description }
+    : { lessonid: item.lessonid, documentid, lessonplanname: item.name, lessonplandescription: item.description };
+}

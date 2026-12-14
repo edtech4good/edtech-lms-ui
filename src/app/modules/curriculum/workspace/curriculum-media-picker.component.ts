@@ -14,6 +14,7 @@ import {
   NOT_A_VIDEO,
   PICKER_PAGE_SIZE,
   PickerDoc,
+  REPLACE_LABEL,
   TYPE_FILTER_OPTIONS,
   UPLOAD_RUNNING,
   addButtonText,
@@ -21,6 +22,7 @@ import {
   pageCount,
   pickerFilter,
   pickerTitle,
+  replaceTitle,
   tileOf,
   toggled,
   holdsText,
@@ -108,7 +110,7 @@ import {
         <div class="footer">
           <span class="count" role="status" data-testid="picker-count">{{ uploading() ? uploadRunning : selected().length === 0 ? '' : selected().length + ' selected' }}</span>
           <button type="button" class="btn" [attr.aria-disabled]="locked() ? 'true' : null" (click)="close()" data-testid="picker-cancel">Cancel</button>
-          <button type="button" class="btn primary" [attr.aria-disabled]="selected().length === 0 || busy() || uploading() ? 'true' : null" (click)="confirm()" data-testid="picker-add">{{ busy() ? 'Adding…' : addText() }}</button>
+          <button type="button" class="btn primary" [attr.aria-disabled]="selected().length === 0 || busy() || uploading() ? 'true' : null" (click)="confirm()" data-testid="picker-add">{{ busy() ? (single() ? 'Replacing…' : 'Adding…') : addText() }}</button>
         </div>
       </div>
     </div>
@@ -163,12 +165,14 @@ export class CurriculumMediaPickerComponent {
   readonly existing = input<ReadonlySet<string>>(new Set());
   /** The page is making the requests: nothing can be changed. */
   readonly busy = input(false);
+  /** One file only, for a row whose file is being replaced: choosing another file lets the first go. */
+  readonly single = input(false);
   /** Only this organisation's documents are listed (null: no narrowing). */
   readonly organisationId = input<string | null>(null);
   readonly closed = output<void>();
   readonly confirmed = output<PickerDoc[]>();
 
-  readonly title = computed(() => pickerTitle(this.kind()));
+  readonly title = computed(() => (this.single() ? replaceTitle(this.kind()) : pickerTitle(this.kind())));
   readonly held = computed(() => this.existing() as ReadonlySet<string>);
   readonly tab = signal<'library' | 'upload'>('library');
   /** An upload is in flight: the dialog cannot be closed until it ends (its note says so). */
@@ -188,7 +192,7 @@ export class CurriculumMediaPickerComponent {
   /** Every document seen so far, so a selection survives a change of page or filter. */
   private readonly known = new Map<string, PickerDoc>();
   readonly pages = computed(() => pageCount(this.total()));
-  readonly addText = computed(() => addButtonText(this.selected().length));
+  readonly addText = computed(() => (this.single() ? REPLACE_LABEL : addButtonText(this.selected().length)));
   readonly typeOptions = TYPE_FILTER_OPTIONS;
   readonly alreadyIn = ALREADY_IN;
   readonly locked = computed(() => this.busy() || this.uploading());
@@ -256,7 +260,7 @@ export class CurriculumMediaPickerComponent {
       return;
     }
     this.known.set(d.documentid, d);
-    this.selected.update((s) => toggled(s, d.documentid));
+    this.selected.update((s) => (this.single() ? (s.includes(d.documentid) ? [] : [d.documentid]) : toggled(s, d.documentid)));
   }
 
   /** What the upload tab stored: selected, and the library read again from the start so they show. */
@@ -265,7 +269,7 @@ export class CurriculumMediaPickerComponent {
     if (fit.length < rows.length) this.notification.create('warning', 'Warning', NOT_A_VIDEO);
     for (const r of fit) {
       this.known.set(r.documentid, r);
-      this.selected.update((s) => (this.held().has(r.documentid) ? s : s.includes(r.documentid) ? s : [...s, r.documentid]));
+      this.selected.update((s) => (this.held().has(r.documentid) ? s : this.single() ? [r.documentid] : s.includes(r.documentid) ? s : [...s, r.documentid]));
     }
     this.search.set('');
     this.typeId.set('');

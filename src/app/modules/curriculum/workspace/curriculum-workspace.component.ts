@@ -24,6 +24,7 @@ import { CurriculumLessonCardComponent } from './curriculum-lesson-card.componen
 import { CurriculumLessonSectionsComponent } from './curriculum-lesson-sections.component';
 import { ApiLessonContent, lessonPlace } from './curriculum-lesson-logic';
 import { CurriculumNodeCardComponent } from './curriculum-node-card.component';
+import { CurriculumModuleImageComponent } from './curriculum-module-image.component';
 import { NODE_PARAM, breadcrumbFor, isSelectable, paramFor, findNode, resolveSelection } from './curriculum-node-logic';
 import { CurriculumSettingsCardComponent } from './curriculum-settings-card.component';
 import {
@@ -91,7 +92,7 @@ export const LOAD_FAILED_TEXT = 'The curriculum could not be loaded. Check the c
 @Component({
   selector: 'app-curriculum-workspace',
   standalone: true,
-  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, CurriculumLessonCardComponent, CurriculumLessonSectionsComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
+  imports: [RouterLink, NgxPermissionsModule, CurriculumTreeComponent, PublicationPillComponent, PublishDrawerComponent, OwnedByComponent, CurriculumSettingsCardComponent, CurriculumNodeCardComponent, CurriculumModuleImageComponent, CurriculumLessonCardComponent, CurriculumLessonSectionsComponent, WorkspaceIconComponent, CurriculumAddRowComponent, DragDropModule, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-workspace.component.html',
   styleUrl: './curriculum-workspace.component.less',
@@ -402,7 +403,10 @@ export class CurriculumWorkspaceComponent {
 
   openPublish(): void {
     const c = this.curriculum();
-    if (c && this.canPublish()) this.drawer()?.show({ curriculumid: c.curriculumid, curriculumname: c.curriculumname });
+    if (c && this.canPublish()) {
+      const l = this.labels();
+      this.drawer()?.show({ curriculumid: c.curriculumid, curriculumname: c.curriculumname, tiers: { grade: l.grade, level: l.level, gradeHidden: this.root()?.hiddenGradeId !== undefined } });
+    }
   }
 
   onPublished(): void {

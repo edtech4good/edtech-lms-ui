@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { LessonLearningService } from 'src/app/services/lesson.learning.service';
 import { LessonPlanService } from 'src/app/services/lesson.plan.service';
 import { LessonService } from 'src/app/services/lesson.service';
+import { escapeHtml } from 'src/app/models/media-library';
 import { ApiLessonContent, Section } from './curriculum-lesson-logic';
 import {
   MEDIA_PERMISSION,
@@ -15,6 +16,11 @@ import {
   MediaRow,
   PickerDoc,
   REMOVE_KEEPS,
+  REPLACE_LABEL,
+  replaceBody,
+  replaceName,
+  replacedText,
+  storedItemOf,
   SECTION_REREAD_FAILED,
   addPlan,
   addedText,
@@ -108,6 +114,9 @@ import {
                 </button>
               }
               <span class="row-state" data-testid="section-row-state">{{ row.off ? 'Off' : 'On' }}</span>
+              @if (canUpdate()) {
+                <button type="button" class="btn small" [attr.aria-label]="replaceAs(row)" [disabled]="locked() || working()" (click)="askReplace(row)" data-testid="media-replace">{{ replaceLabel }}</button>
+              }
               @if (canDelete()) {
                 <button type="button" class="x" [attr.aria-label]="removeName(row)" title="Remove from lesson" [disabled]="locked() || working()" (click)="askRemove(row)" data-testid="media-remove">
                   <span aria-hidden="true">×</span>
@@ -122,6 +131,9 @@ import {
 
       @if (picking()) {
         <app-curriculum-media-picker [kind]="kind()" [organisationId]="organisationId()" [existing]="held()" [busy]="adding()" (closed)="closePicker()" (confirmed)="runAdd($event)" />
+      }
+      @if (replacing(); as row) {
+        <app-curriculum-media-picker [kind]="kind()" [single]="true" [organisationId]="organisationId()" [existing]="held()" [busy]="replaceBusy()" (closed)="closeReplace()" (confirmed)="runReplace(row, $event)" />
       }
       @if (removing(); as row) {
         <div class="scrim" (mousedown)="onScrim($event)" data-testid="remove-scrim">
@@ -215,6 +227,10 @@ export class CurriculumMediaSectionComponent {
   readonly adding = signal(false);
   readonly removing = signal<MediaRow | null>(null);
   readonly removeBusy = signal(false);
+  /** The row whose file is being replaced: the picker is open for it. */
+  readonly replacing = signal<MediaRow | null>(null);
+  readonly replaceBusy = signal(false);
+  readonly replaceLabel = REPLACE_LABEL;
 
   // ---- reorder state
   private readonly order = signal<string[] | null>(null);
@@ -234,6 +250,7 @@ export class CurriculumMediaSectionComponent {
   switchName = (row: MediaRow): string => switchLabel(row.name);
   removeName = (row: MediaRow): string => removeLabel(row.name);
   removeAsk = (row: MediaRow): string => removeQuestion(row.name);
+  replaceAs = (row: MediaRow): string => replaceName(row.name);
 
   private say(text: string): void {
     this.announcement.set('');
@@ -316,6 +333,52 @@ export class CurriculumMediaSectionComponent {
     this.notification.create('success', 'Success', addedText(added));
     await this.reread();
     this.focus('[data-testid="media-add"]');
+  }
+
+  // ---- replace the file of a row
+  askReplace(row: MediaRow): void {
+    if (this.working() || this.locked() || !this.canUpdate()) return;
+    this.replacing.set(row);
+  }
+  closeReplace(): void {
+    if (this.replaceBusy()) return;
+    const row = this.replacing();
+    this.replacing.set(null);
+    if (row) this.focus(`[data-testid="section-row"][data-id="${row.id}"] [data-testid="media-replace"]`);
+  }
+
+  /**
+   * Reads the item as stored, then sends its own lesson, name and description back with the new file: the one route that takes a
+   * file also takes the name and description, so they are sent as stored, and nothing else is (the row keeps its id, order, status,
+   * points and translations). An item with an empty description (the importer writes
+   * them) is sent with it empty: central takes an empty description on this route.
+   */
+  async runReplace(row: MediaRow, docs: PickerDoc[]): Promise<void> {
+    const doc = docs[0];
+    if (this.replaceBusy() || !doc) return;
+    this.replaceBusy.set(true);
+    const lessonid = this.content().lessonid;
+    try {
+      const read = await firstValueFrom(this.kind() === 'learning' ? this.learnings.getlearning(lessonid, row.id) : this.plans.getplan(lessonid, row.id));
+      const stored = storedItemOf(this.kind(), read?.data);
+      if (stored === null) throw { status: 404, error: null };
+      const body = replaceBody(this.kind(), stored, doc.documentid);
+      await firstValueFrom(
+        this.kind() === 'learning'
+          ? this.learnings.replacefile(row.id, body as never)
+          : this.plans.replacefile(row.id, body as never),
+      );
+    } catch (e) {
+      const err = e as { status?: number; error?: unknown };
+      this.notification.create('error', 'Error', refusalLine(row.name, err.status, err.error));
+      this.replaceBusy.set(false);
+      return;
+    }
+    this.replaceBusy.set(false);
+    this.replacing.set(null);
+    this.notification.create('success', 'Success', replacedText(row.name));
+    await this.reread();
+    this.focus(`[data-testid="section-row"][data-id="${row.id}"] [data-testid="media-replace"]`);
   }
 
   // ---- switch

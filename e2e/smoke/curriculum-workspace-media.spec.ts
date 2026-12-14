@@ -60,7 +60,11 @@ class Central {
   next = 1;
   contentDelay = 0;
   uploadAs: Doc | null = null;
+  /** The rows the next uploads answer with, one each, before `uploadAs`. */
+  uploadQueue: Doc[] = [];
   uploadDelay = 0;
+  /** The stored description of a row (the lesson's content read does not carry it); a row with none here has its name. */
+  descriptions: Record<string, string> = {};
   async handle(route: Route): Promise<void> {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -122,9 +126,16 @@ class Central {
     if (method === 'POST' && path === '/document/upload') {
       this.calls.push({ method, path, body: null });
       if (this.uploadDelay) await new Promise((done) => setTimeout(done, this.uploadDelay));
-      const made = this.uploadAs ?? doc('d-new', 'ឯកសារថ្មី', 'new.mp4', 2);
+      const made = this.uploadQueue.shift() ?? this.uploadAs ?? doc('d-new', 'ឯកសារថ្មី', 'new.mp4', 2);
       this.library.unshift(made);
       return reply(json(200, { error: false, data: made }));
+    }
+    const stored = /^\/lesson\/(learning|plan)\/s1\/([^/]+)$/.exec(path);
+    if (method === 'GET' && stored) {
+      this.calls.push({ method, path, body: null });
+      const r = (stored[1] === 'learning' ? this.learnings : this.plans).find((x) => x.id === stored[2]);
+      const prefix = stored[1] === 'learning' ? 'lessonlearning' : 'lessonplan';
+      return r ? reply(json(200, { error: false, data: { lessonid: 's1', [`${prefix}name`]: r.name, [`${prefix}description`]: this.descriptions[r.id] ?? r.name, documentid: r.doc.documentid } })) : reply(json(404, { error: true, errormessage: 'Not found' }));
     }
     const media = /^\/lesson\/(learning|plan)\/(?:(activate|deactivate|reorder)\/)?([^/]+)$/.exec(path);
     if (media && method !== 'GET') {
@@ -142,6 +153,15 @@ class Central {
         const ids: string[] = b[kind === 'learning' ? 'lessonlearningids' : 'lessonplanids'];
         ids.forEach((id, i) => (rows.find((r) => r.id === id)!.order = i + 1));
         return reply(json(200, { error: false }));
+      }
+      if (method === 'PUT' && media[2] === undefined) {
+        // the update route: the new file, with the name and the description it was sent
+        const prefix = kind === 'learning' ? 'lessonlearning' : 'lessonplan';
+        const r = rows.find((x) => x.id === media[3])!;
+        r.doc = this.library.find((x) => x.documentid === b.documentid)!;
+        r.name = b[`${prefix}name`];
+        this.descriptions[r.id] = b[`${prefix}description`];
+        return reply(json(200, { error: false, data: true }));
       }
       if (method === 'PUT') {
         rows.find((r) => r.id === media[3])!.status = media[2] === 'activate';
@@ -604,6 +624,102 @@ test.describe('the workspace: Learning and Teacher plan', () => {
     await expect(page.getByTestId('media-remove-body')).toHaveText('Learners never see the teacher plan; facilitators stop seeing it after the next publish. The file stays in the media library.');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+  });
+
+  test('Replace file: one PUT with the new file and the stored lesson, name and description; the row keeps its place, switch and points', async ({ page }) => {
+    central.descriptions['l1'] = 'ពិពណ៌នាវីដេអូ';
+    await open(page);
+    await expect(learning(page).getByTestId('media-replace')).toHaveCount(2);
+    await shot(page, '7-replace-file-row');
+    await learning(page).getByTestId('media-replace').first().click();
+    await expect(page.getByTestId('picker-title')).toHaveText('Replace the file in this Learning item');
+    // one file only: choosing a second lets the first go
+    await pick(page, V3);
+    await card(page, V4).getByTestId('picker-check').check();
+    await expect(page.getByTestId('picker-count')).toHaveText('1 selected');
+    await expect(card(page, V3).getByTestId('picker-check')).not.toBeChecked();
+    await expect(page.getByTestId('picker-add')).toHaveText('Replace file');
+    await shot(page, '7-replace-file-picker');
+    const before = rereads(central);
+    await page.getByTestId('picker-add').click();
+    await expect(notices(page).filter({ hasText: `The file of ${V1} was replaced.` })).toHaveCount(1);
+    expect(writes(central)).toEqual([
+      { method: 'PUT', path: '/lesson/learning/l1', body: { lessonid: 's1', documentid: 'd4', lessonlearningname: V1, lessonlearningdescription: 'ពិពណ៌នាវីដេអូ' } },
+    ]);
+    expect(rereads(central)).toBeGreaterThan(before);
+    // the same row, in the same place, still on, with its points and its stored words
+    await expect(names(learning(page))).toHaveText([V1, V2]);
+    await expect(learning(page).getByTestId('section-row').first().getByTestId('section-row-meta')).toContainText('v4.mp4');
+    await expect(learning(page).getByTestId('section-row').first().getByTestId('section-row-state')).toHaveText('On');
+    await expect(learning(page).getByTestId('section-row').first().getByTestId('section-row-meta')).toContainText('50 points');
+    expect(central.learnings.map((r) => [r.id, r.order, r.status, r.points])).toEqual([['l1', 1, true, 50], ['l2', 2, false, 0]]);
+    expect(central.descriptions['l1']).toBe('ពិពណ៌នាវីដេអូ');
+    await expect(learning(page).getByTestId('media-replace').first()).toBeFocused();
+  });
+
+  test('Replace file: two files stored on the Upload tab leave one selected, the last, and Replace file sends that one', async ({ page }) => {
+    central.uploadQueue = [doc('d-up1', 'ឯកសារទីមួយ', 'up1.mp4', 2), doc('d-up2', 'ឯកសារទីពីរ', 'up2.mp4', 2)];
+    await open(page);
+    await learning(page).getByTestId('media-replace').first().click();
+    await page.getByTestId('picker-tab-upload').click();
+    await page.getByTestId('picker-upload').locator('input[type="file"]').setInputFiles([
+      { name: 'up1.mp4', mimeType: 'video/mp4', buffer: Buffer.from('x') },
+      { name: 'up2.mp4', mimeType: 'video/mp4', buffer: Buffer.from('y') },
+    ]);
+    await page.getByTestId('upload-inline-submit').click();
+    await expect(page.getByTestId('picker-library')).toBeVisible();
+    await expect(page.getByTestId('picker-count')).toHaveText('1 selected');
+    await expect(card(page, 'ឯកសារទីពីរ').getByTestId('picker-check')).toBeChecked();
+    await expect(card(page, 'ឯកសារទីមួយ').getByTestId('picker-check')).not.toBeChecked();
+    await expect(page.getByTestId('picker-add')).toHaveText('Replace file');
+    await page.getByTestId('picker-add').click();
+    await expect(notices(page).filter({ hasText: `The file of ${V1} was replaced.` })).toHaveCount(1);
+    expect(writes(central).map((c) => ({ method: c.method, path: c.path, documentid: c.body.documentid }))).toEqual([{ method: 'PUT', path: '/lesson/learning/l1', documentid: 'd-up2' }]);
+  });
+
+  test('Replace file on a plan row goes to the plan\'s route, and the picker offers every type', async ({ page }) => {
+    await open(page);
+    await plan(page).getByTestId('media-replace').first().click();
+    await expect(page.getByTestId('picker-title')).toHaveText('Replace the file in this Teacher plan item');
+    await expect(page.getByTestId('picker-type')).toBeVisible();
+    await pick(page, V3);
+    await page.getByTestId('picker-add').click();
+    await expect(notices(page).filter({ hasText: `The file of ${PDF1} was replaced.` })).toHaveCount(1);
+    expect(writes(central)).toEqual([{ method: 'PUT', path: '/lesson/plan/p1', body: { lessonid: 's1', documentid: 'd3', lessonplanname: PDF1, lessonplandescription: PDF1 } }]);
+  });
+
+  test('Replace file: Cancel sends nothing; a refusal is said once and the picker stays; an item with an empty description is replaced with it empty', async ({ page }) => {
+    await open(page);
+    await learning(page).getByTestId('media-replace').first().click();
+    await page.getByTestId('picker-cancel').click();
+    await expect(page.getByTestId('media-picker')).toHaveCount(0);
+    await expect(learning(page).getByTestId('media-replace').first()).toBeFocused();
+    expect(writes(central)).toEqual([]);
+    central.answers['PUT /lesson/learning/l1'] = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'documentid', message: 'A video item needs a video file.' }] } };
+    await learning(page).getByTestId('media-replace').first().click();
+    await pick(page, V3);
+    await page.getByTestId('picker-add').click();
+    await expect(notices(page).filter({ hasText: 'A video item needs a video file.' })).toHaveCount(1);
+    await expect(page.getByTestId('media-picker')).toBeVisible();
+    await settled(page);
+    expect(await notices(page).count()).toBe(1);
+    // an imported item with an empty description: it is sent as it is, empty, and the file is replaced
+    delete central.answers['PUT /lesson/learning/l1'];
+    central.descriptions['l1'] = '';
+    await pick(page, V4);
+    await page.getByTestId('picker-add').click();
+    await expect(notices(page).filter({ hasText: `The file of ${V1} was replaced.` })).toHaveCount(1);
+    const puts = writes(central).filter((c) => c.method === 'PUT' && c.path === '/lesson/learning/l1');
+    expect(puts).toHaveLength(2);
+    expect(puts[1]).toEqual({ method: 'PUT', path: '/lesson/learning/l1', body: { lessonid: 's1', documentid: 'd4', lessonlearningname: V1, lessonlearningdescription: '' } });
+    expect(central.descriptions['l1']).toBe('');
+  });
+
+  test('without the update right there is no Replace file', async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await signedIn(page, central, [...READ, 'create_lessonlearning', 'delete_lessonlearning']);
+    await open(page);
+    await expect(page.getByTestId('media-replace')).toHaveCount(0);
   });
 
   test('a remove central refuses is shown once and the row stays', async ({ page }) => {

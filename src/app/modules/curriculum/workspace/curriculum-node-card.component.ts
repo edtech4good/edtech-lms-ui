@@ -7,6 +7,8 @@ import { NzSwitchModule } from 'ng-zorro-antd/switch';
 import { firstValueFrom } from 'rxjs';
 import { CurriculumDeleteDialogComponent } from './curriculum-delete-dialog.component';
 import { GradeService } from 'src/app/services/grade.service';
+import { TranslationsService } from 'src/app/shared/translations/translations.service';
+import { TranslationsPanelComponent } from 'src/app/shared/translations/translations-panel.component';
 import { LevelService } from 'src/app/services/level.service';
 import {
   ModuleRow,
@@ -34,6 +36,8 @@ import {
   valuesOf,
   visibilityLabel,
 } from './curriculum-node-logic';
+import { noteAfterSave } from './curriculum-translation-note';
+import { modulePointsChanged, modulePointsQuestion, textFieldsIn, withNote } from './curriculum-release-logic';
 import { TierLabels, TreeNode } from './curriculum-tree-logic';
 
 /**
@@ -45,7 +49,7 @@ import { TierLabels, TreeNode } from './curriculum-tree-logic';
 @Component({
   selector: 'app-curriculum-node-card',
   standalone: true,
-  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent],
+  imports: [FormsModule, NzSwitchModule, CurriculumDeleteDialogComponent, TranslationsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './curriculum-node-card.component.html',
   styleUrl: './curriculum-node-card.component.less',
@@ -54,11 +58,13 @@ export class CurriculumNodeCardComponent {
   private readonly injector = inject(Injector);
   private readonly grades = inject(GradeService);
   private readonly levels = inject(LevelService);
+  private readonly translationsService = inject(TranslationsService);
   private readonly notification = inject(NzNotificationService);
   private readonly permissions = inject(NgxPermissionsService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly saveButton = viewChild<ElementRef<HTMLButtonElement>>('saveButton');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+  private readonly saveConfirmButton = viewChild<ElementRef<HTMLButtonElement>>('saveConfirmButton');
   private readonly switchHost = viewChild<ElementRef<HTMLElement>>('switchHost');
   private readonly deleteButton = viewChild<ElementRef<HTMLButtonElement>>('deleteButton');
 
@@ -75,6 +81,12 @@ export class CurriculumNodeCardComponent {
 
   readonly tier = computed<NodeTier>(() => (this.node().tier === 'level' ? 'level' : 'grade'));
   readonly tierWord = computed(() => this.labels()[this.tier()].one);
+  /** The stored text of the node, under the column names the Translations panel reads (it translates what is saved, not what is typed). */
+  readonly translationRow = computed(() => {
+    const n = this.node();
+    const p = n.tier === 'level' ? 'level' : 'grade';
+    return { [`${p}id`]: n.id, [`${p}name`]: n.name, [`${p}description`]: n.description ?? '' };
+  });
   readonly canEdit = signal(false);
   readonly canDelete = signal(false);
   /** Which delete dialog is open: it reads the node's children when it opens, so a module with lessons never sends a call. */
@@ -83,6 +95,9 @@ export class CurriculumNodeCardComponent {
   readonly saving = signal(false);
   readonly switching = signal(false);
   readonly confirming = signal(false);
+  /** A save that changes the points asks first: what the points are worked out of changes for learners who already finished. */
+  readonly confirmingSave = signal(false);
+  readonly saveWarning = computed(() => modulePointsQuestion(this.tierWord(), changedNodeFields(this.tier(), this.original(), this.values())));
   readonly attempted = signal(false);
 
   readonly values = signal<NodeValues>({ name: '', description: '', quiz: '', pass: '' });
@@ -160,6 +175,7 @@ export class CurriculumNodeCardComponent {
           this.reset();
         }
         this.confirming.set(false);
+        this.confirmingSave.set(false);
       });
     });
     // Focus goes back to the switch once it can take it again (after the re-read that follows a switch).
@@ -187,12 +203,14 @@ export class CurriculumNodeCardComponent {
   }
 
   reset(): void {
+    this.confirmingSave.set(false);
     this.values.set({ ...this.original() });
     this.attempted.set(false);
     this.touched.set({});
   }
 
   set(field: keyof NodeValues, value: string): void {
+    this.confirmingSave.set(false);
     this.values.update((v) => ({ ...v, [field]: value }));
   }
   touch(field: string): void {
@@ -205,6 +223,12 @@ export class CurriculumNodeCardComponent {
     if (Object.keys(this.errors()).length > 0) return;
     const body = changedNodeFields(this.tier(), this.original(), this.values());
     if (Object.keys(body).length === 0) return;
+    if (this.tier() === 'level' && modulePointsChanged(body) && !this.confirmingSave()) {
+      this.confirmingSave.set(true);
+      afterNextRender(() => this.saveConfirmButton()?.nativeElement.focus(), { injector: this.injector });
+      return;
+    }
+    this.confirmingSave.set(false);
     this.saving.set(true);
     this.heading().nativeElement.focus({ preventScroll: true });
     const id = this.node().id;
@@ -216,7 +240,9 @@ export class CurriculumNodeCardComponent {
         this.original.set({ ...this.values(), name: this.values().name.trim(), description: this.values().description.trim() });
         this.saving.set(false);
         this.attempted.set(false);
-        this.notification.create('success', 'Success', 'Changes saved');
+        // A changed name or description that has a translation: the notice says the translation needs updating too.
+        const table = this.tier() === 'level' ? 'levels' : 'grades';
+        noteAfterSave(this.translationsService, table, id, textFieldsIn(table, body)).subscribe((note) => this.notification.create('success', 'Success', withNote('Changes saved', note)));
         this.changed.emit();
       },
       // The interceptor says a 400 or 403 once; a 409 (a taken name) it has no words for.
@@ -227,6 +253,23 @@ export class CurriculumNodeCardComponent {
         if (said) this.notification.create('error', 'Error', said);
       },
     });
+  }
+
+  /** The person read the warning and still wants the save. */
+  confirmSave(): void {
+    this.save();
+  }
+
+  cancelSave(): void {
+    this.confirmingSave.set(false);
+    queueMicrotask(() => this.saveButton()?.nativeElement.focus({ preventScroll: true }));
+  }
+
+  onSaveConfirmKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      this.cancelSave();
+    }
   }
 
   // ---- delete

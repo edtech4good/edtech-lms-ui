@@ -87,6 +87,10 @@ class Central {
   fail: Record<string, number> = {};
   treeDelay = 0;
   contentDelay = 0;
+  /** Lessons whose content read has no learning, practice, quiz or plan. */
+  emptyLessons = new Set<string>();
+  /** The translations of a lesson by its id; one made `from` a text is stale as soon as the lesson's text differs from it (as central works it out). */
+  translations: Record<string, Array<{ field: string; language: string; text: string; from: string }>> = {};
   contentFor(id: string): any {
     for (const g of this.row.grades) for (const l of g.levels) for (const s of l.lessons) if (s.lessonid === id) return { lessonid: id, levelid: l.levelid, levelname: l.levelname, row: s };
     return null;
@@ -114,6 +118,12 @@ class Central {
     if (method === 'GET' && /^\/curriculum\/publication\//.test(path)) return reply(json(200, { error: false, data: { curriculumid: 'c-school', publicationstatus: 'published', publishedat: null, changedsincepublish: true, problem: null, publicationid: null, pending: null, latest: null, translationcoverage: null } }));
     if (method === 'PUT' && /^\/curriculum\/publish\//.test(path)) return reply(json(200, { error: false, data: { publicationid: 'p-1', push: { status: 'sent' } } }));
     if (method === 'GET' && path === '/curriculum/c-school') return reply(json(200, { error: false, data: this.row }));
+    const trans = /^\/translations\/lessons\/([^/]+)$/.exec(path);
+    if (method === 'GET' && trans) {
+      const row = this.contentFor(trans[1])?.row;
+      const list = (this.translations[trans[1]] ?? []).map((t) => ({ translationid: `t-${t.field}`, tablename: 'lessons', rowid: trans[1], field: t.field, subkey: '', language: t.language, text: t.text, sourcehash: 'h', lastupdated: '2026-10-14T12:00:00.000Z', stale: row?.[t.field] !== t.from }));
+      return reply(json(200, { error: false, data: { tablename: 'lessons', rowid: trans[1], contentlanguage: 'en', translations: list } }));
+    }
     const content = /^\/lesson\/content\/([^/]+)$/.exec(path);
     if (method === 'GET' && content) {
       this.calls.push({ method, path, body: null });
@@ -137,13 +147,13 @@ class Central {
             learning_points: 20,
             practices_points: 30,
             quizzes_points: 50,
-            learnings: [{ lessonlearningid: `${hit.lessonid}-ln1`, lessonlearningname: 'វីដេអូណែនាំ', lessonlearningstatus: true }],
-            practices: [
+            learnings: this.emptyLessons.has(hit.lessonid) ? [] : [{ lessonlearningid: `${hit.lessonid}-ln1`, lessonlearningname: 'វីដេអូណែនាំ', lessonlearningstatus: true }],
+            practices: this.emptyLessons.has(hit.lessonid) ? [] : [
               { lessonpracticeid: `${hit.lessonid}-p1`, lessonpracticename: 'អនុវត្តមួយ', lessonpracticestatus: true, questions: [qlink('l1', 'q1', 'សំណួរ-001', 'តើអ្វីជាមួយ?'), qlink('l2', 'q2', 'សំណួរ-002', 'តើអ្វីជាពីរ?'), { ...qlink('l3', 'q3', 'សំណួរ-003', 'តើអ្វីជាបី?'), isdeleted: true }] },
               { lessonpracticeid: `${hit.lessonid}-p2`, lessonpracticename: 'អនុវត្តពីរ', lessonpracticestatus: false, questions: [] },
             ],
-            quizzes: [{ lessonquizid: `${hit.lessonid}-z1`, lessonquizname: 'ប្រលងមួយ', lessonquizstatus: true, questions: [qlink('z1', 'q9', 'សំណួរ-009', 'តើអ្វីជាប្រាំបួន?')] }],
-            plans: [{ lessonplanid: `${hit.lessonid}-pl1`, lessonplanname: 'ផែនការគ្រូ', lessonplanstatus: true }],
+            quizzes: this.emptyLessons.has(hit.lessonid) ? [] : [{ lessonquizid: `${hit.lessonid}-z1`, lessonquizname: 'ប្រលងមួយ', lessonquizstatus: true, questions: [qlink('z1', 'q9', 'សំណួរ-009', 'តើអ្វីជាប្រាំបួន?')] }],
+            plans: this.emptyLessons.has(hit.lessonid) ? [] : [{ lessonplanid: `${hit.lessonid}-pl1`, lessonplanname: 'ផែនការគ្រូ', lessonplanstatus: true }],
           },
         }),
       );
@@ -329,6 +339,7 @@ test.describe('the workspace: a lesson', () => {
     await page.getByTestId('lesson-total').fill('200');
     await page.getByTestId('lesson-pass').fill('150');
     await page.getByTestId('lesson-save').click();
+    await page.getByTestId('lesson-save-confirm-ok').click();
     await expect(notices(page).first()).toContainText('Changes saved');
     expect(patches(central).map((c) => c.body)).toEqual([{ total_points: 200, passing_points: 150 }]);
     // a description cleared is sent as an empty text
@@ -359,11 +370,86 @@ test.describe('the workspace: a lesson', () => {
     expect(await notices(page).count()).toBe(0);
   });
 
+  test('a changed total or pass mark asks first, with the warning; Cancel sends nothing; a title alone does not ask', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-total').fill('200');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm-text')).toHaveText("After you publish, learners' percentages are worked out of the new total. Learners who already finished may show as unfinished.");
+    expect(patches(central)).toHaveLength(0);
+    await page.getByTestId('lesson-save-confirm-cancel').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
+    await settled(page);
+    expect(patches(central)).toHaveLength(0);
+    await page.getByTestId('lesson-save').click();
+    await page.getByTestId('lesson-save-confirm-ok').click();
+    await expect(notices(page).first()).toContainText('Changes saved');
+    expect(patches(central).map((c) => c.body)).toEqual([{ total_points: 200 }]);
+    await page.getByTestId('lesson-name').fill(L2);
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
+    await expect.poll(() => patches(central).length).toBe(2);
+  });
+
+  test('only the pass mark changed: the question leaves out the part about percentages', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-pass').fill('50');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm-text')).toHaveText('After you publish, learners who already finished may show as unfinished.');
+    // the total as well: the whole question
+    await page.getByTestId('lesson-total').fill('200');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm-text')).toHaveText("After you publish, learners' percentages are worked out of the new total. Learners who already finished may show as unfinished.");
+    expect(patches(central)).toHaveLength(0);
+  });
+
+  test('Discard closes the points question and puts the typed values back', async ({ page }) => {
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-total').fill('200');
+    await page.getByTestId('lesson-save').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toBeVisible();
+    await page.getByTestId('lesson-discard').click();
+    await expect(page.getByTestId('lesson-save-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-total')).toHaveValue('100');
+    await settled(page);
+    expect(patches(central)).toHaveLength(0);
+  });
+
+  test('a renamed lesson with a Khmer title says to update the Khmer; put back to what was translated, or with only the points changed, it says nothing', async ({ page }) => {
+    central.translations['s1'] = [{ field: 'lessonname', language: 'km', text: 'មេរៀនជាខ្មែរ', from: L1 }];
+    await open(page, '?node=lesson:s1');
+    await page.getByTestId('lesson-name').fill(L2);
+    await page.getByTestId('lesson-save').click();
+    await expect(notices(page).filter({ hasText: 'Changes saved. Update the Khmer too. Until you do, learners see the new text in English.' })).toHaveCount(1);
+    await expect(page.getByTestId('lesson-name')).toBeEnabled();
+    await page.getByTestId('lesson-name').fill(L1);
+    await page.getByTestId('lesson-save').click();
+    await expect.poll(() => patches(central).length).toBe(2);
+    await expect(notices(page).filter({ hasText: /Changes saved$/ })).toHaveCount(1);
+    await expect(notices(page).filter({ hasText: 'Update the' })).toHaveCount(1);
+  });
+
+  test('an empty lesson that is switched on says learners will see it empty; a lesson with content, or one that is off, does not', async ({ page }) => {
+    central.emptyLessons.add('s1');
+    central.emptyLessons.add('s2');
+    await open(page, '?node=lesson:s1');
+    await expect(page.getByTestId('lesson-empty-on')).toHaveText('Learners will see an empty lesson after the next publish. Switch it off until it is ready.');
+    await shot(page, '5-empty-lesson-on');
+    // switched off: nothing to warn about
+    await open(page, '?node=lesson:s2');
+    await expect(page.getByTestId('lesson-vis-state')).toHaveText('Hidden from learners');
+    await expect(page.getByTestId('lesson-empty-on')).toHaveCount(0);
+    // with content
+    await open(page, '?node=lesson:s3');
+    await expect(page.getByTestId('lesson-vis-state')).toHaveText('Visible to learners');
+    await expect(page.getByTestId('lesson-empty-on')).toHaveCount(0);
+  });
+
   test('a pass mark central refuses (400) is its reason, shown once, and the form keeps what was typed', async ({ page }) => {
     central.patchAnswer = { status: 400, body: { error: true, code: 'INVALID_INPUT', errormessage: "Some of the information isn't valid.", fields: [{ field: 'passing_points', message: 'The pass mark is more than learners can reach.' }] } };
     await open(page, '?node=lesson:s1');
     await page.getByTestId('lesson-pass').fill('90');
     await page.getByTestId('lesson-save').click();
+    await page.getByTestId('lesson-save-confirm-ok').click();
     await expect(notices(page).filter({ hasText: 'The pass mark is more than learners can reach.' })).toHaveCount(1);
     await settled(page);
     await settled(page);

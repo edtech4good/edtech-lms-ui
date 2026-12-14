@@ -4,6 +4,7 @@
     @if (pointsText(); as p) {
       <span class="worth" data-testid="node-worth">{{ p }}</span>
     }
+    <app-translations-panel [tablename]="tier() === 'level' ? 'levels' : 'grades'" [rowid]="node().id" [row]="translationRow()" [what]="tierWord()" />
   </div>
 
   <div class="grid">
@@ -92,10 +93,19 @@
   @if (canEdit()) {
     <div class="actions">
       <button type="button" class="btn" [disabled]="!dirty() || busy()" (click)="reset()" data-testid="node-discard">Discard</button>
-      <button type="button" class="btn primary" #saveButton [disabled]="!dirty() || busy()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="node-save">
+      <button type="button" class="btn primary" #saveButton [disabled]="!dirty() || busy() || confirmingSave()" [attr.aria-busy]="saving() ? 'true' : null" (click)="save()" data-testid="node-save">
         {{ saving() ? 'Saving…' : 'Save changes' }}
       </button>
     </div>
+    @if (confirmingSave()) {
+      <div class="confirm" role="alertdialog" aria-labelledby="node-save-confirm-text" data-testid="node-save-confirm" (keydown)="onSaveConfirmKey($event)">
+        <p id="node-save-confirm-text" data-testid="node-save-confirm-text">{{ saveWarning() }}</p>
+        <div class="actions">
+          <button type="button" class="btn" (click)="cancelSave()" data-testid="node-save-confirm-cancel">Cancel</button>
+          <button type="button" class="btn primary" #saveConfirmButton (click)="confirmSave()" data-testid="node-save-confirm-ok">Save changes</button>
+        </div>
+      </div>
+    }
   }
 
   <div class="visibility" #switchHost data-testid="node-visibility">
