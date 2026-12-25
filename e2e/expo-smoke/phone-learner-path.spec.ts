@@ -455,7 +455,12 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     const titleFontSize = await cardTitle.evaluate(
       (el) => getComputedStyle(el).fontSize
     );
-    expect(titleFontSize).toBe("20px");
+    // Khmer's cardTitle role on a phone (design v2.1): 19 on 32, a size down
+    // from Latin's 20 on 26 and taller for the marks.
+    expect(titleFontSize).toBe("19px");
+    expect(
+      await cardTitle.evaluate((el) => getComputedStyle(el).lineHeight)
+    ).toBe("32px");
 
     // The fix also switched the title from the SemiBold body face to the
     // Bold display face (CurriculumCard.tsx: useFont('bold', 'display')).
@@ -463,7 +468,7 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     // logs in as) that resolves to the registered family
     // NotoSansKhmerBold, not a Latin face name — confirmed live. Asserting
     // /Bold/ and NOT /SemiBold/ catches a regression back to
-    // NotoSansKhmerSemiBold even if it somehow kept the 20px size.
+    // NotoSansKhmerSemiBold even if it somehow kept the size.
     const titleFontFamily = await cardTitle.evaluate(
       (el) => getComputedStyle(el).fontFamily
     );
@@ -666,13 +671,12 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     expect(questionFontSize).toBe("18px");
 
     // See header comment (d)'s extension: the child app bar's own screen
-    // title, a distinct role="heading" from the question heading above.
-    // Confirmed live it renders the seeded practice name verbatim (no
-    // ellipsis in the DOM text — CSS truncation only clips the paint, not
-    // textContent).
-    const headerTitle = page.getByRole("heading", {
-      name: "Why direction matters practice",
-    });
+    // title, the app's own text (no heading role; the question is the
+    // screen's heading). It renders the seeded practice name verbatim: CSS
+    // truncation only clips the paint, not textContent.
+    const headerTitle = page
+      .getByText("Why direction matters practice", { exact: true })
+      .last();
     await expect(headerTitle).toBeVisible();
     const headerTitleFontSize = await headerTitle.evaluate(
       (el) => getComputedStyle(el).fontSize
@@ -684,16 +688,23 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     expect(headerTitleFontFamily).toMatch(/Bold/);
     expect(headerTitleFontFamily).not.toMatch(/SemiBold/);
 
-    // Not a "zero truncation" claim — see header comment (d)'s extension
-    // for why that would be false against this live build. Bounds the
-    // ellipsis shortfall to comfortably above the fixed build's own ~48px
-    // (scrollWidth 278 - clientWidth 230) but well below the pre-fix 28px
-    // SemiBold render's ~191px shortfall, so a regression back to the
-    // larger stack default still fails this hard.
-    const headerTitleOverflow = await headerTitle.evaluate(
-      (el) => el.scrollWidth - el.clientWidth
-    );
-    expect(headerTitleOverflow).toBeLessThanOrEqual(70);
+    // The title shares its bar with the back button and the "N of M" counter
+    // (design v2.1, edtech-expo#98). In Khmer it keeps to one line and ends in
+    // an ellipsis rather than grow into either of them.
+    const titleBox = (await headerTitle.boundingBox())!;
+    const counterBox = (await page
+      .getByTestId("practice-progress-label")
+      .last()
+      .boundingBox())!;
+    const barBackBox = (await page
+      .getByRole("button", { name: KM.back })
+      .boundingBox())!;
+    expect(titleBox.x).toBeGreaterThanOrEqual(barBackBox.x + barBackBox.width);
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(counterBox.x);
+    expect(titleBox.height).toBeLessThan(2 * 18);
+    expect(
+      await headerTitle.evaluate((el) => getComputedStyle(el).textOverflow)
+    ).toBe("ellipsis");
 
     // BackButton.tsx's accessibilityLabel, now t('button.back') —
     // confirmed live as the only button on this screen carrying KM.back
@@ -742,47 +753,27 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     // guards useScreenDimension.ts's tabBarHeight subtraction.
     expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(tabHomeBox!.y);
 
-    // Guards PracticeFooter.tsx's corporate `alignSelf: 'stretch'` fix
-    // directly (audit U-04/U-05): the footer's outer View used to
-    // shrink-wrap to its buttons — 296px wide at x≈47 on this 390 viewport —
-    // because Container centres its children, which also collapsed the 4dp
-    // `ProgressBar variant="quiz"` track's 100%-width bar to a null/zero-width
-    // box (there was nothing to stretch against). stretch is what makes the
-    // bar, and the track inside it, span the full screen width instead. Two
-    // things are asserted here: the track running full-bleed across the
-    // footer's top, and the Submit button (`<View style={{ flex: 1 }}>` +
-    // `fullWidth`) growing to fill the row instead of sitting at its old
-    // 72px.
-    //
-    // ProgressBar.tsx sets accessibilityRole="progressbar", which
-    // react-native-web renders as role="progressbar" on web — confirmed live,
-    // same as test (c) above. Unlike test (c)'s curriculum-card bar, there is
-    // no container to scope the locator to here: the Home screen's own
-    // curriculum-card progress bars stay mounted behind this screen's
-    // navigation stack, so [role="progressbar"] matches several elements on
-    // this page (confirmed live) — most with a null bounding box since
-    // they're not actually laid out while hidden. The quiz track is picked
-    // out by position instead: the one progress bar with a non-null box that
-    // sits within 120px directly above the Submit button. Confirmed live at
-    // 390x844: exactly one candidate matches, box {x: 0, y: 715, width: 390,
-    // height: 4} — the Submit button's own box is {x: 16, y: 735, width:
-    // 178.0625, height: 44} at that same run.
+    // The progress track sits directly under the header bar, full-bleed
+    // (design v2.1, edtech-expo#98 moved it up from the footer). Only the
+    // track on this screen is laid out there: the home cards' bars stay
+    // mounted behind the stack, mostly with no box at all, so it is picked by
+    // position, between the header title and the question.
+    const headingBox = (await questionHeading.boundingBox())!;
     const allProgressBars = page.locator('[role="progressbar"]');
     const progressBarCount = await allProgressBars.count();
-    const tracksNearSubmit: Array<{
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    }> = [];
+    const tracks: Array<{ x: number; y: number; width: number; height: number }> = [];
     for (let i = 0; i < progressBarCount; i++) {
       const box = await allProgressBars.nth(i).boundingBox();
-      if (box !== null && box.y < submitBox!.y && box.y > submitBox!.y - 120) {
-        tracksNearSubmit.push(box);
+      if (
+        box !== null &&
+        box.y >= titleBox.y + titleBox.height &&
+        box.y + box.height <= headingBox.y
+      ) {
+        tracks.push(box);
       }
     }
-    expect(tracksNearSubmit.length).toBe(1);
-    const trackBox = tracksNearSubmit[0];
+    expect(tracks.length).toBe(1);
+    const trackBox = tracks[0];
     // Full-bleed: width ~= the 390 viewport (0.98x tolerance for the pill
     // radius/overflow rounding) and flush against the left edge, not the
     // pre-fix shrink-wrapped 296px box starting at x≈47.
@@ -795,7 +786,10 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     // which still fails hard against the old 72px.
     expect(submitBox!.width).toBeGreaterThanOrEqual(0.3 * 390);
 
-    await expect(page.getByText(/^\d+\s*\/\s*\d+$/)).toBeVisible();
+    // "1 of 1" in the reader's words, in the header.
+    await expect(page.getByTestId("practice-progress-label").last()).toHaveText(
+      /^1\D+1$/
+    );
   });
 
   test("lesson video is a full-width 16:9 box", async () => {
@@ -853,22 +847,18 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     expect(Math.abs(box!.width - 390)).toBeLessThanOrEqual(1);
     expect(Math.abs(box!.height - 219)).toBeLessThanOrEqual(2);
 
-    // U-11 corporate-portrait lesson canvas fix (LessonScreen.tsx:
-    // `isCorporatePortrait` branch): the 16:9 box now sits on the page
-    // background near the top (`canvasJustify: 'flex-start'`) instead of
-    // vertically centred on a full-screen black canvas. Confirmed live at
-    // 390x844: box.y is 0 (headerShown: false on this route, so there's no
-    // header offset above it). Pre-fix (`canvasJustify: 'center'`, black
-    // canvas) this was vertically centred in the 844 viewport — (844 - 219)
-    // / 2 ≈ 312, close to the ≈310 the handoff reported — confirmed by this
-    // test's own mutation-proof lever below, which reproduces that
-    // pre-fix layout and pushes box.y well past 120. 120 is a generous
-    // ceiling: comfortably above the fixed build's 0 (holds against small
-    // header/inset changes) but well below the pre-fix ≈312, so a
-    // regression back to centred-on-black still fails this hard.
-    expect(box!.y).toBeLessThanOrEqual(120);
+    // Corporate portrait: the video and the controls under it sit together,
+    // centred in the space above the tab bar (edtech-expo#143 replaced the
+    // earlier top-aligned box).
+    const fullScreen = (await page
+      .getByRole("button", { name: "Full screen", exact: true }) // player.fullScreenOpen
+      .boundingBox())!;
+    const tabBarTop = (await page.locator('[data-testid="tab-home"]').boundingBox())!.y;
+    expect(fullScreen.y).toBeGreaterThanOrEqual(box!.y + box!.height);
+    const blockMiddle = (box!.y + fullScreen.y + fullScreen.height) / 2;
+    expect(Math.abs(blockMiddle - tabBarTop / 2)).toBeLessThanOrEqual(30);
 
-    // Second half of the same fix: canvasColor swaps from 'black' to
+    // And on the page background, not black (U-11): canvasColor swaps from 'black' to
     // theme.colors.background in corporate portrait. LessonScreen's <Video>
     // itself paints no background of its own (confirmed live: its
     // immediate parent DIV computes fully transparent — `rgba(0, 0, 0,
@@ -924,6 +914,8 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     expect(before.persisted).not.toHaveProperty("accessToken");
 
     await page.getByRole("button", { name: KM.logout }).click();
+    // It asks first (edtech-expo#164).
+    await page.getByTestId("logout-confirm").click();
 
     // LogoutButton.tsx's onPress calls useAuth's logout(), which clears
     // redux auth state and router.replace('/login') — confirmed live
@@ -958,36 +950,16 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     // clearAllData), so the login screen we just landed on is corporate,
     // chips included. No exact: true — 'English' doesn't collide with
     // anything else accessible-name-wise on this screen, confirmed live.
-    const englishChip = page.getByRole("button", { name: "English" });
-    await expect(englishChip).toBeVisible();
-    const chipBox = await englishChip.boundingBox();
-    expect(chipBox).not.toBeNull();
-    // 44dp touch target (Chip.tsx's Pressable minHeight) — the regression
-    // this exists to catch.
-    expect(chipBox!.height).toBeGreaterThanOrEqual(44);
+    // The language choice is a two-part switch (edtech-expo#100): each part
+    // is a radio 38 high, in a control that is at least the 44dp target.
+    const englishChip = page.getByTestId("login-lang-en");
+    await expect(englishChip).toHaveRole("radio");
+    await expect(englishChip).toHaveText("English");
+    const chipBox = (await englishChip.boundingBox())!;
+    expect(Math.abs(chipBox.height - 38)).toBeLessThanOrEqual(1);
+    const switchBox = (await page.getByRole("radiogroup").boundingBox())!;
+    expect(switchBox.height).toBeGreaterThanOrEqual(44);
 
-    // The visible pill must stay 32dp — only the invisible Pressable grew.
-    // Scan descendants for computed height '32px' rather than asserting on
-    // a specific element: confirmed live exactly one such descendant
-    // exists (Chip.tsx's own Animated.View), so a regression that also
-    // stretched the pill (not just the tap target) would surface as either
-    // zero or a different count here, not a false pass.
-    const pillHeights = await englishChip.evaluate((el) =>
-      Array.from(el.querySelectorAll("*"))
-        .map((child) => getComputedStyle(child as Element).height)
-        .filter((h) => h === "32px")
-    );
-    expect(pillHeights.length).toBe(1);
-
-    // U-19 EyebrowText caption floor (EyebrowText.tsx:
-    // `Math.max(theme.fontSizes.caption, isKhmer ? resolvedSize + 2 :
-    // resolvedSize)`). This suite always logs in and runs in Khmer, so
-    // Khmer eyebrows already get bumped to size+2 regardless of this fix —
-    // the only place that actually proves the floor applies to English is
-    // this login footer, reachable without ever logging in (see header
-    // comment (g)'s WCAG-target-size paragraph for why this corporate login
-    // screen is here at all). Switch to English via the chip already
-    // asserted above.
     await englishChip.click();
 
     // LoginScreen.tsx ~line 182: `<EyebrowText size={9}>POWERED BY EDTECH
@@ -1028,6 +1000,6 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     // time against the same still-open context (e.g. --repeat-each), where
     // a stale 'en' would otherwise change what the next pass's login screen
     // renders before the language is ever touched.
-    await page.getByRole("button", { name: "ភាសាខ្មែរ" }).click();
+    await page.getByTestId("login-lang-km").click();
   });
 });

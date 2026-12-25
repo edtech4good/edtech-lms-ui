@@ -95,8 +95,16 @@ test.describe("expo web offline banner (phone)", () => {
       })
       .toBeGreaterThanOrEqual(36);
 
-    // Verify the banner's inner alert text is present and correct.
-    await expect(banner.getByRole("alert")).toContainText(OFFLINE_BANNER_KM);
+    // The sentence is in the banner, and on the web it is spoken through the
+    // app's one polite live region rather than an alert role on the banner
+    // (edtech-expo#163).
+    await expect(banner.getByText(OFFLINE_BANNER_KM, { exact: true })).toBeVisible();
+    await expect(banner.getByRole("alert")).toHaveCount(0);
+    const spoken = corporatePage
+      .getByRole("status")
+      .filter({ hasText: OFFLINE_BANNER_KM });
+    await expect(spoken).toHaveCount(1);
+    await expect(spoken).toHaveAttribute("aria-live", "polite");
 
     // Go back online — the banner wrapper should animate back to 0px.
     await corporateContext.setOffline(false);
@@ -105,6 +113,7 @@ test.describe("expo web offline banner (phone)", () => {
         timeout: 5000,
       })
       .toBe(0);
+    await expect(spoken).toHaveCount(0);
   });
 
   test("kids phone shell shows the offline banner when the network drops and hides it when it returns", async () => {

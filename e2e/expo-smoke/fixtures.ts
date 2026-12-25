@@ -85,6 +85,11 @@ export const KM = {
   // customMessages is undefined or its corresponding field is falsy.
   genericCorrectMessage: "ល្អណាស់!", // screen.practice.correctMessage
   genericIncorrectMessage: "ចម្លើយរបស់អ្នកមិនត្រឹមត្រូវទេ", // screen.practice.incorrectMessage
+  stripIncorrectTitle: "មិនទាន់ត្រូវទេ", // kit.result.incorrectTitle
+  stripSummaryWrong: "ចម្លើយនេះមិនត្រឹមត្រូវទេ។", // kit.result.summaryWrong
+  stepLearning: "កំពុងសិក្សា", // screen.lesson.stepType.learning
+  stepPractice: "អនុវត្ត", // screen.lesson.stepType.practice
+  stepQuiz: "តេស្ត", // screen.lesson.stepType.quiz
   resultHeader: "លទ្ធផល", // screen.result.header
   finishButton: "រួចរាល់", // screen.result.finishButton
   back: "ត្រឡប់ក្រោយ", // button.back
