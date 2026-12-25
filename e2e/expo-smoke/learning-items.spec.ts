@@ -41,10 +41,11 @@
  * app reaches the central client from the web UI; edtech-expo's unit test
  * src/services/api/__tests__/learningItemTypesHeader.ts proves it on the wire.
  *
- * Tests: A list + header, B footer skips the placeholder (corporate: the kids
- * list has no footer), C player screen refuses an unsupported item selected by
- * persisted state (the list row is not pressable, so this is the only coverage
- * of LessonScreen's guard), D kids card: only the art is dimmed (kids only).
+ * Tests: A list + header, B footer button skips the placeholder, C player
+ * screen refuses an unsupported item selected by persisted state (the list row
+ * is not pressable, so this is the only coverage of LessonScreen's guard), D
+ * kids card: the placeholder is a disabled card, at full strength (kids
+ * only).
  */
 import { test, expect, Page, Request } from '@playwright/test';
 import {
@@ -113,6 +114,11 @@ async function openSeededLesson(
   ) as Item[];
   onItems?.(items);
   const types = items.map((i) => i.lessonlearningtype ?? 'video');
+  // The caller may be rewriting answers: let go before a skip, or an answer
+  // still in flight when the test ends is reported as a failure.
+  if (types.join() !== 'video,gallery,video') {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
   test.skip(
     types.join() !== 'video,gallery,video',
     `needs a lesson with learning items [video, gallery, video] in that order, found [${types.join(', ')}]: ` +
@@ -169,7 +175,6 @@ for (const { theme, account } of THEMES) {
     });
 
     test('B. the footer button skips the placeholder', async ({ page }) => {
-      test.skip(theme !== 'corporate', 'the kids list has no footer button');
       // Statuses injected whatever the database holds (test A opens a video, which
       // on a stack without media completes it). Progress reaches the screen from
       // two endpoints and a status is never downgraded once merged, so both are
@@ -256,31 +261,39 @@ for (const { theme, account } of THEMES) {
       await expect(page.locator('video')).toHaveCount(0);
     });
 
-    test('D. kids card: only the art is dimmed, the title and the notice keep full opacity', async ({ page }) => {
-      test.skip(theme !== 'kids', 'the corporate row has its own tinted surface, no dimming');
+    test('D. kids card: the placeholder is a disabled card at full strength', async ({ page }) => {
+      test.skip(theme !== 'kids', 'the corporate row is checked in test A');
       const { items } = await openSeededLesson(page, theme, account);
+      const [video1, gallery, video3] = items;
+      const card = (item: Item) => page.getByTestId(`activity-row-learning-${item.lessonlearningid}`);
+
+      await expect(card(gallery)).toBeDisabled();
+      await expect(card(gallery).getByText(KM.unsupportedItem)).toBeVisible();
+      for (const video of [video1, video3]) await expect(card(video)).toBeEnabled();
+      // Its picture box is not drawn like a video card's (a play button, over
+      // the lesson's picture where there is one; pictures are left out here).
+      const well = (item: Item) =>
+        card(item).evaluate((el) => {
+          const box = Array.from(el.querySelectorAll<HTMLElement>('div')).find(
+            (d) => d.offsetWidth === 96 && d.offsetHeight === 72
+          )!.cloneNode(true) as HTMLElement;
+          for (const child of Array.from(box.children))
+            if (child.matches('[data-expoimage]')) child.remove();
+          return box.innerHTML;
+        });
+      const videoWell = await well(video1);
+      expect(videoWell).not.toBe('');
+      expect(await well(gallery)).not.toBe(videoWell);
+
+      // Nothing on it is faded: not the card, the title or the notice.
       const opacityChain = (text: string) =>
-        page.getByText(text, { exact: true }).first().evaluate((el) => {
+        card(gallery).getByText(text, { exact: true }).first().evaluate((el) => {
           let o = 1;
           for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
           return o;
         });
       expect(await opacityChain(KM.unsupportedItem)).toBe(1);
       expect(await opacityChain(items[1].lessonlearningname)).toBe(1);
-      // The card's art row is dimmed (the preview art carries a baked-in play button).
-      const artOpacity = await page.getByText(KM.unsupportedItem).first().evaluate((el) => {
-        // The nearest ancestor that holds an image is this card (the layout's depth differs between phone and desktop).
-        const art = 'img, [style*="background-image"]';
-        let card: Element | null = el.parentElement;
-        while (card && !card.querySelector(art)) card = card.parentElement;
-        const img = card?.querySelector(art) as HTMLElement | null;
-        if (!card || !img) return -1;
-        let o = 1;
-        for (let n: Element | null = img; n && n !== card; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-        return o;
-      });
-      expect(artOpacity).toBeGreaterThan(0);
-      expect(artOpacity).toBeLessThan(1);
     });
   });
 }

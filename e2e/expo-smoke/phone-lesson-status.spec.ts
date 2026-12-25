@@ -122,6 +122,9 @@ const STEP_FORMAT = "{{step}} ({{state}})";
 const STEP_FORMAT_WITH_COUNT =
   "{{step}} ({{state}}, {{done}} ក្នុងចំណោម {{total}})";
 
+// screen.library.lessonsProgress — copied verbatim.
+const LESSONS_PROGRESS_TEMPLATE = "មេរៀន {{done}} ក្នុងចំណោម {{total}}";
+
 // screen.level.progressWithCertificate — copied verbatim.
 const PROGRESS_WITH_CERTIFICATE_TEMPLATE =
   "មេរៀន {{done}} ក្នុងចំណោម {{total}} · ទទួលវិញ្ញាបនបត្រពេលបញ្ចប់";
@@ -435,6 +438,34 @@ type DerivedLesson = {
 };
 
 /**
+ * Whether the opened module earns a certificate, read with the page's own
+ * token from the awards answer (no second sign-in).
+ */
+async function levelEarnsCertificate(page: Page): Promise<boolean> {
+  const answer = await page.evaluate(async () => {
+    const seen = performance
+      .getEntriesByType("resource")
+      .map((e) => e.name)
+      .filter((n) => /\/lesson\/level\/[^/]+\/steps/.test(n))
+      .pop()!;
+    const [, api, levelId] = seen.match(/^(.*)\/lesson\/level\/([^/]+)\/steps/)!;
+    const res = await fetch(`${api}/student/awards/overview`, {
+      headers: {
+        Authorization: `Bearer ${sessionStorage.getItem("accessToken")}`,
+      },
+    });
+    return { ok: res.ok, levelId, body: await res.json() };
+  });
+  expect(answer.ok, "the awards answer should be readable").toBe(true);
+  const curriculum = answer.body.data.curricula.find((c: any) =>
+    c.grades.some((g: any) =>
+      g.levels.some((l: any) => l.levelid === answer.levelId)
+    )
+  );
+  return curriculum?.recognition?.level === "certificate";
+}
+
+/**
  * Runs every Level Detail screen assertion (row count, header, per-row
  * status icon/border/aria-label/pill, footer) against the DERIVED
  * expectations built from `apiLessons`/`stepsLessons` — the caller decides
@@ -569,26 +600,17 @@ async function assertLevelDetailMatchesDerivation(
     `DOM row count should equal the API lesson count (${apiLessons.length})`
   ).toHaveCount(apiLessons.length);
 
-  // Header "N of M lessons · get a certificate" / "%" — exact strings from
-  // km.json's screen.level.progressWithCertificate, not a loose substring
-  // match.
-  //
-  // Since edtech-expo#104 ("Lessons-based % on grade, level and Library
-  // cards") the Home tab's Subjects/Courses/Units screens underneath this
-  // Level Detail screen (still mounted, just hidden -- React Navigation's
-  // stack doesn't unmount screens below the top one) ALSO show a
-  // lessons-based % pill, and with this seed data those coincidentally read
-  // the same value as this level's own header -- confirmed live: a bare
-  // `page.getByText('${expectedLevelProgress}%')` resolves 4 elements (the
-  // three background drill-down cards' pills plus this header). Scope to
-  // the header's own row instead of guessing an index: `expectedHeaderText`
-  // above is unique to this template (the "· get a certificate" suffix
-  // isn't used anywhere else), so its immediate parent -- the flex row View
-  // that lays the "N of M" text and the "%" text side by side
-  // (LevelSelectionScreen.tsx's detailHeader) -- is this level's own header
-  // and nothing else's.
+  // Header "N of M lessons" / "%" — exact strings from km.json. The line adds
+  // "get a certificate" only where the curriculum's recognition setting gives
+  // one for a module (edtech-expo#160), so which of the two is expected comes
+  // from the same awards answer the app reads.
+  const certificate = await levelEarnsCertificate(page);
   const expectedHeaderText = format1(
-    format1(PROGRESS_WITH_CERTIFICATE_TEMPLATE, "done", expectedDoneCount),
+    format1(
+      certificate ? PROGRESS_WITH_CERTIFICATE_TEMPLATE : LESSONS_PROGRESS_TEMPLATE,
+      "done",
+      expectedDoneCount
+    ),
     "total",
     sortedApiLessons.length
   );
@@ -1094,32 +1116,45 @@ test.describe("expo web lesson status icons — intercepted /steps (#97 proof)",
     const page = await context.newPage();
     try {
       let mutatedLessonId: string | undefined;
+
+      // A clean account has finished nothing, so the case makes its own
+      // finished lesson: the old rule reads "done" (completed, 100%) from the
+      // lesson list, and /steps has learnings and practices done but the
+      // quizzes still to do.
+      await page.route(
+        (url) => LEVEL_RESPONSE_URL_RE.test(url.toString()),
+        async (route: Route) => {
+          const response = await route.fetch();
+          const json = await response.json();
+          const lesson = (json.data.lesson as ApiLesson[]).map((l) => ({
+            ...l,
+            progress: 100,
+            completed: true,
+          }));
+          await route.fulfill({
+            response,
+            json: { ...json, data: { ...json.data, lesson } },
+          });
+        }
+      );
       const mutatedPromise = interceptSteps(page, (real) => {
-        // A lesson whose every known non-empty type is fully done, with a
-        // non-empty quizzes array to reset.
-        const candidate = (real.lessons ?? []).find((l) => {
-          const types = [l.learnings, l.practices, l.quizzes].filter(
-            (arr): arr is StepsApiItem[] => !!arr && arr.length > 0
-          );
-          return (
-            (l.quizzes?.length ?? 0) > 0 &&
-            types.length > 0 &&
-            types.every((arr) => arr.every((i) => i.status === "done"))
-          );
-        });
+        const candidate = (real.lessons ?? []).find(
+          (l) => (l.quizzes?.length ?? 0) > 0
+        );
         expect(
           candidate,
-          "case (b) needs at least one lesson in /steps that is fully done with a non-empty quizzes array"
+          "case (b) needs at least one lesson in /steps with a non-empty quizzes array"
         ).toBeTruthy();
         mutatedLessonId = candidate!.lessonid;
+        const as = (items: StepsApiItem[] | undefined, status: "done" | "todo") =>
+          items?.map((i) => ({ ...i, status }));
         const mutatedLessons = (real.lessons ?? []).map((l) =>
           l.lessonid === candidate!.lessonid
             ? {
                 ...l,
-                quizzes: (l.quizzes ?? []).map((q) => ({
-                  ...q,
-                  status: "todo" as const,
-                })),
+                learnings: as(l.learnings, "done"),
+                practices: as(l.practices, "done"),
+                quizzes: as(l.quizzes, "todo"),
               }
             : l
         );
@@ -1191,6 +1226,17 @@ test.describe("expo web lesson status icons — intercepted /steps (#97 proof)",
         return { ...real, lessons: mutatedLessons };
       });
 
+      // The seeded module leads to no certificate, so this case says it does,
+      // to see the certificate wording on the module screen.
+      await page.route(/\/student\/awards\/overview(\?|$)/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const c of body.data.curricula)
+          c.recognition = { ...c.recognition, level: "certificate" };
+        await route.fulfill({ response, json: body });
+      });
+
       await loginViaExpoUi(page, CORPORATE_STUDENT.username, CORPORATE_STUDENT.password);
       const { apiLessons, openedLevelId } = await openModule1AndCaptureResponses(page);
       const { levelId: mutatedLevelId, body: mutatedStepsBody } = await mutatedPromise;
@@ -1198,6 +1244,14 @@ test.describe("expo web lesson status icons — intercepted /steps (#97 proof)",
         mutatedLevelId,
         "the intercepted /steps request's level id should equal the level actually opened"
       ).toBe(openedLevelId);
+
+      // The wording, whatever the counts in it.
+      const [before, between, after] = PROGRESS_WITH_CERTIFICATE_TEMPLATE.split(
+        /\{\{(?:done|total)\}\}/
+      );
+      await expect(
+        page.getByText(new RegExp(`^${before}\\d+${between}\\d+${after}$`))
+      ).toBeVisible();
 
       // eslint-disable-next-line no-console
       console.log(`[lesson-status:case-c] mutated lesson: ${mutatedLessonId}`);

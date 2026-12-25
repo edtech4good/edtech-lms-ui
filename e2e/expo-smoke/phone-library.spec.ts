@@ -432,7 +432,8 @@ test.describe("expo web phone Library tab (corporate / DCRS)", () => {
     const levelDetailResponsePromise = page.waitForResponse(
       (res) =>
         res.request().method() === "GET" &&
-        res.url().includes(`lesson/level/${level!.levelid}`) &&
+        // The exact path: `.../<id>/steps` is another answer.
+        new URL(res.url()).pathname.endsWith(`/lesson/level/${level!.levelid}`) &&
         res.ok(),
       { timeout: 10_000 },
     );
@@ -472,7 +473,8 @@ test.describe("expo web phone Library tab (corporate / DCRS)", () => {
     const levelDetailResponsePromise = page.waitForResponse(
       (res) =>
         res.request().method() === "GET" &&
-        res.url().includes(`lesson/level/${level!.levelid}`) &&
+        // The exact path: `.../<id>/steps` is another answer.
+        new URL(res.url()).pathname.endsWith(`/lesson/level/${level!.levelid}`) &&
         res.ok(),
       { timeout: 10_000 },
     );
@@ -534,7 +536,7 @@ test.describe("expo web phone Library tab (corporate / DCRS)", () => {
 
     // Block every request to the rpi API's own origin (derived above from
     // the live level/library response's own URL, not a hardcoded constant),
-    // then reload on the Library route — useLibrary's fetch will throw
+    // then reload the app and open Library again — useLibrary's fetch will throw
     // (caught silently) and fall back to whatever LibrarySlice already has
     // cached for this user. Count aborts so this proves the route handler
     // actually fired at least once, not just that it was registered.
@@ -546,6 +548,9 @@ test.describe("expo web phone Library tab (corporate / DCRS)", () => {
       });
       await page.reload();
 
+      // A restart of a signed-in app opens on Home (edtech-expo#142), so the
+      // learner goes to Library again from the tab bar.
+      await page.locator('[data-testid="tab-library"]').click();
       await expect(page.locator('[data-testid="library-screen"]')).toBeVisible();
       // The reload's `page.route` block above also blocks
       // student/progress/summary, so LibraryScreen falls back to

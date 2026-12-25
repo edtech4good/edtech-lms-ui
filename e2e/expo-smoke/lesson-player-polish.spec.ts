@@ -323,7 +323,15 @@ test.describe("expo web lesson player polish (corporate / DCRS)", () => {
     // Leaving via the close button unmounts LessonScreen, which is when
     // progress actually saves (not on pause) — confirmed by reading
     // LessonScreen.tsx's handleSaveProgressAndClear/cleanup effect.
+    // The save is sent on the way out; wait for it, or the reopened lesson can
+    // be read before the server has the position.
+    const saved = page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" &&
+        /\/progress(\?|$)/.test(res.url())
+    );
     await page.getByRole("button", { name: PLAYER_KM.close }).click();
+    expect((await saved).ok()).toBe(true);
 
     // Reopen the same learning item: a fresh mount now sees
     // studentlearningprogress.progress >= 5000, which triggers the popup.
