@@ -33,21 +33,21 @@ test.describe('missingCredentialVars', () => {
   });
 
   test('non-local URL with no vars returns both missing', () => {
-    const result = missingCredentialVars('https://app.uat.mekonginclusive.com', {});
+    const result = missingCredentialVars('https://uat.example.org', {});
     expect(result).toHaveLength(2);
     expect(result).toContain('E2E_EXPO_CORPORATE_PASS (or E2E_EXPO_STUDENT_PASS)');
     expect(result).toContain('E2E_EXPO_KIDS_PASS (or E2E_EXPO_STUDENT_PASS)');
   });
 
   test('non-local URL with only E2E_EXPO_STUDENT_PASS returns empty', () => {
-    const result = missingCredentialVars('https://app.uat.mekonginclusive.com', {
+    const result = missingCredentialVars('https://uat.example.org', {
       E2E_EXPO_STUDENT_PASS: 'password123',
     });
     expect(result).toEqual([]);
   });
 
   test('non-local URL with only E2E_EXPO_CORPORATE_PASS returns kids missing', () => {
-    const result = missingCredentialVars('https://app.uat.mekonginclusive.com', {
+    const result = missingCredentialVars('https://uat.example.org', {
       E2E_EXPO_CORPORATE_PASS: 'password123',
     });
     expect(result).toHaveLength(1);
@@ -55,7 +55,7 @@ test.describe('missingCredentialVars', () => {
   });
 
   test('non-local URL with only E2E_EXPO_KIDS_PASS returns corporate missing', () => {
-    const result = missingCredentialVars('https://app.uat.mekonginclusive.com', {
+    const result = missingCredentialVars('https://uat.example.org', {
       E2E_EXPO_KIDS_PASS: 'password123',
     });
     expect(result).toHaveLength(1);
@@ -63,7 +63,7 @@ test.describe('missingCredentialVars', () => {
   });
 
   test('empty string counts as missing', () => {
-    const result = missingCredentialVars('https://app.uat.mekonginclusive.com', {
+    const result = missingCredentialVars('https://uat.example.org', {
       E2E_EXPO_CORPORATE_PASS: '',
       E2E_EXPO_KIDS_PASS: '',
     });

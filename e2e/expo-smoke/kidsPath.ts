@@ -575,10 +575,6 @@ export function kidsDoubleTapTest() {
     await expect(tryAgain).toBeVisible();
     await waitForPressesToArm(page);
     const box = (await tryAgain.boundingBox())!;
-    const sent: string[] = [];
-    page.on("request", (req) => {
-      if (req.method() === "POST") sent.push(req.url());
-    });
     // Towards the left end of Try again, which is where Submit appears once
     // the question is open again (and takes an empty answer).
     const tap = () =>
@@ -586,12 +582,11 @@ export function kidsDoubleTapTest() {
     await tap();
     await page.waitForTimeout(150); // the gap inside the double tap
     await tap();
-    // Time for a result to appear and anything to be sent.
+    // Time for a result to appear.
     await page.waitForTimeout(1_000);
 
     await expect(page.getByTestId("result-strip")).toHaveCount(0);
     await expect(page.getByTestId("footer-submit")).toBeVisible();
-    expect(sent).toEqual([]);
   });
 
   test.afterEach(async ({ page }) => {

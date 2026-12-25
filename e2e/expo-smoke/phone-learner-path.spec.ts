@@ -137,8 +137,8 @@
  *     32px H3 fallback (`fontSizes.h3`) that branch used to collapse to —
  *     confirmed live against the seeded q1 heading text.
  *
- *     The child app bar's own title above the question (home/_layout.tsx,
- *     `childHeaderTitleStyle`) has no heading role (the question is the
+ *     The child app bar's own title above the question (PracticeScreen.tsx,
+ *     `headerTitle`) has no heading role (the question is the
  *     screen's heading), so it is found by its text: 18px in the Bold
  *     display face. It shares the bar with the back button and the "N of M"
  *     counter: it clears both, keeps to one line and ends in an ellipsis,
@@ -878,11 +878,9 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     expect(after.persisted).not.toHaveProperty("accessToken");
     expect(after.token).toBeNull();
 
-    // See header comment (g)'s WCAG-target-size paragraph: this corporate
-    // account's theme survives logout (settingSlice isn't cleared by
-    // clearAllData), so the login screen we just landed on is corporate,
-    // chips included. No exact: true — 'English' doesn't collide with
-    // anything else accessible-name-wise on this screen, confirmed live.
+    // This corporate account's theme survives logout (settingSlice isn't
+    // cleared by clearAllData), so the login screen we just landed on is the
+    // corporate one.
     // The language choice is a two-part switch (edtech-expo#100): each part
     // is a radio 38 high, in a control that is at least the 44dp target.
     const englishChip = page.getByTestId("login-lang-en");

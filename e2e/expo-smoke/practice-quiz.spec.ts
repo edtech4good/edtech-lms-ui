@@ -96,8 +96,8 @@ test.describe("expo web practice & quiz (corporate / DCRS)", () => {
     // in this file. Targets lesson 2 ("Your business vision" / q2), which
     // seed-dcrs-content.js deliberately leaves with questionfeedback = null
     // — the negative case for the assertion above, proving the result strip's
-    // fallback (`customMessages?.incorrectMessage || t(...)`) still renders
-    // the generic i18n string when there is no per-question feedback to show.
+    // fallback (`message || resultSummary(...)`) still renders the generic
+    // i18n string when there is no per-question feedback to show.
     await loginViaExpoUi(
       page,
       CORPORATE_STUDENT.username,

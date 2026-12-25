@@ -77,10 +77,6 @@ export const KM = {
   submitButton: "បញ្ជូន", // screen.practice.submitButton
   correctButton: "បន្ទាប់", // screen.practice.correctButton
   incorrectButton: "សូមព្យាយាមម្តងទៀត", // screen.practice.incorrectButton
-  correctTitle: "អបអរសាទរ!", // screen.practice.correctTitle
-  // screen.practice.correctMessage: the result strip's words for a correct
-  // answer to a question with no questionfeedback of its own.
-  genericCorrectMessage: "ល្អណាស់!", // screen.practice.correctMessage
   stripIncorrectTitle: "មិនទាន់ត្រូវទេ", // kit.result.incorrectTitle
   stripSummaryWrong: "ចម្លើយនេះមិនត្រឹមត្រូវទេ។", // kit.result.summaryWrong
   stepLearning: "កំពុងសិក្សា", // screen.lesson.stepType.learning
