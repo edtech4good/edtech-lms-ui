@@ -15,6 +15,7 @@ import {
   KM,
   goToFirstDcrsLessonActivities,
   loginViaExpoUi,
+  homeGreeting,
 } from './fixtures';
 
 test.describe.configure({ mode: 'serial' });
@@ -38,7 +39,7 @@ test.describe('expo web drilldown (corporate / DCRS)', () => {
     // of these (SubjectSelectionScreen's isCorporate branch and the (home)
     // layout's isRail nav rail) in favour of the kids DashboardCard grid and
     // CustomDrawer.
-    await expect(page.getByText(KM.subjectGreeting, { exact: true })).toBeVisible();
+    await expect(homeGreeting(page)).toBeVisible();
     await expect(page.getByRole('button', { name: KM.logout })).toBeVisible();
   });
 

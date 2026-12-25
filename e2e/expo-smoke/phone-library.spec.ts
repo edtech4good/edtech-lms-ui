@@ -432,7 +432,8 @@ test.describe("expo web phone Library tab (corporate / DCRS)", () => {
     const levelDetailResponsePromise = page.waitForResponse(
       (res) =>
         res.request().method() === "GET" &&
-        res.url().includes(`lesson/level/${level!.levelid}`) &&
+        // The exact path: `.../<id>/steps` is another answer.
+        new URL(res.url()).pathname.endsWith(`/lesson/level/${level!.levelid}`) &&
         res.ok(),
       { timeout: 10_000 },
     );
@@ -472,7 +473,8 @@ test.describe("expo web phone Library tab (corporate / DCRS)", () => {
     const levelDetailResponsePromise = page.waitForResponse(
       (res) =>
         res.request().method() === "GET" &&
-        res.url().includes(`lesson/level/${level!.levelid}`) &&
+        // The exact path: `.../<id>/steps` is another answer.
+        new URL(res.url()).pathname.endsWith(`/lesson/level/${level!.levelid}`) &&
         res.ok(),
       { timeout: 10_000 },
     );

@@ -21,7 +21,7 @@
  * demo.student or miv.demo here: the rpi API allows one token per user, and
  * those two accounts are in interactive use by others.
  */
-import { Page, expect } from "@playwright/test";
+import { Locator, Page, expect } from "@playwright/test";
 
 /**
  * Shared default password for both automation accounts (both are seeded
@@ -63,6 +63,8 @@ export const KM = {
   // it is coincidentally the same Khmer string as drawer.profile.
   profileHeader: "ប្រវត្តិរូប", // screen.profile.header
   subjectGreeting: "អរុណសួស្តី", // screen.subject.greeting
+  greetingAfternoon: "ទិវាសួស្តី", // screen.subject.greetingAfternoon
+  greetingEvening: "សាយ័ណ្ហសួស្តី", // screen.subject.greetingEvening
   searchPlaceholder: "ស្វែងរកកម្មវិធីសិក្សា", // screen.subject.searchPlaceholder
   // The notice a learning item of a type this build cannot render shows in
   // place of the item (edtech-expo, learning items LI-4).
@@ -89,6 +91,9 @@ export const KM = {
   // edtech-expo/src/locales/km.json's screen.library.unavailable — what
   // LibraryScreen renders (testID library-unavailable) when useLibrary has
   // no cached entry for this user and the level/library fetch fails.
+  invalidCredentials:
+    "ឈ្មោះអ្នកប្រើ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ។ សូមព្យាយាមម្តងទៀត។", // screen.login.invalidCredentialsError
+  subjectHeader: "មុខវិជ្ជា", // screen.subject.header
   libraryUnavailable:
     "បណ្ណាល័យរបស់អ្នកនឹងបង្ហាញនៅពេលអ្នកភ្ជាប់អ៊ីនធឺណិត។", // screen.library.unavailable
 } as const;
@@ -106,6 +111,24 @@ export const Q1_FEEDBACK = {
   correctMessage: "ល្អណាស់! អ្នកយល់ច្បាស់ហើយ។",
   incorrectMessage: "សាកល្បងម្តងទៀត សូមពិនិត្យមេរៀនឡើងវិញ។",
 } as const;
+
+/**
+ * The corporate home's greeting. The app picks one of three by the clock, so
+ * any of them means the home screen is up.
+ */
+export function homeGreeting(page: Page): Locator {
+  const words = [KM.subjectGreeting, KM.greetingAfternoon, KM.greetingEvening];
+  return page.getByText(new RegExp(`^(${words.join("|")})$`));
+}
+
+/**
+ * A question ignores its footer for its first half second (the app's ARM_MS:
+ * the tail of a double tap on the last question's Next). Waited out before the
+ * first press on a question, as a learner reading it does without trying.
+ */
+export async function waitForQuestionToArm(page: Page): Promise<void> {
+  await page.waitForTimeout(600);
+}
 
 /** Matches whichever of the two ResultPopUp buttons is currently showing. */
 export const RESULT_POPUP_BUTTON = new RegExp(
@@ -136,12 +159,8 @@ export async function loginViaExpoUi(
   // dev build) — type + order is the only stable handle RN-web gives us.
   await page.locator('input[type="text"]').first().fill(username);
   await page.locator('input[type="password"]').first().fill(password);
-  // Text, not role: the kids theme's FilledButton (unlike corporate's
-  // AppButton) never sets accessibilityRole="button", and which theme is
-  // showing here depends on this browser's default/last-touched dev theme
-  // pill, not on which account is about to log in — a fresh context (no
-  // localStorage) boots kids. getByText works regardless of which one
-  // rendered.
+  // By text: it finds the button in either design, and which design a fresh
+  // context boots into does not follow from the account about to log in.
   await page.getByText(KM.loginButton, { exact: true }).click();
   await page.waitForURL(/\/home/, { timeout: 15_000 });
 }
@@ -258,10 +277,8 @@ export const PLAYER_KM = {
  * ResumeVideoPopUp.tsx's translated strings (resumeVideo.question,
  * button.no/yes), copied verbatim from km.json — this suite always runs in
  * Khmer (see loginViaExpoUi's own comment: a fresh context boots the app in
- * Khmer). No/Yes are OutlineButton/FilledButton, which — confirmed live,
- * same as this file's existing RESULT_POPUP_BUTTON note for other custom
- * buttons — set no accessibilityRole, so they render as plain, unlabelled
- * DIVs on web; locate by their own text, not getByRole('button', ...).
+ * Khmer). No/Yes are OutlineButton/FilledButton, which are buttons by role;
+ * the specs locate them by their own words.
  */
 export const RESUME_KM = {
   question: "តើអ្នកចង់បន្តពីកន្លែងដែលបានឈប់លើកមុនទេ?", // resumeVideo.question

@@ -1,43 +1,17 @@
 /**
- * Phone offline banner regression test — targets edtech-expo branch
- * feat/offline-banner-connectivity, which renders the offline banner via an
- * OfflineBannerFrame wrapper pinned directly under each corporate learner
- * route's navigation header (subjects, courses, units, levels, lessons,
- * practice, quiz, result, profile), gated on the corporate theme
- * (useDesign().isCorporate). The kids theme mounts nothing. Only meaningful
- * at phone width: run exclusively by the `phone` project (390x844) in
- * playwright.expo.config.ts, which the `chromium` (1280x800) project
- * explicitly ignores.
+ * Phone offline banner: each learner screen carries an OfflineBannerFrame
+ * directly under its header, in both designs. Only meaningful at phone width:
+ * run by the `phone` project (390x844) in playwright.expo.config.ts, which the
+ * `chromium` (1280x800) project ignores.
  *
- * What each test guards:
- *
- *  a) 'corporate phone shell shows the offline banner when the network drops
- *     and hides it when it returns' — guards that the offline banner renders
- *     as a react-native-web component with testID="offline-banner" inside the
- *     corporate Home (subjects) screen's OfflineBannerFrame wrapper, animates
- *     from 0px bounding box height when online to >=36px (BANNER_HEIGHT) when
- *     setOffline(true), displays the correct Khmer copy, and animates back to
- *     0px when the network returns. The wrapper's inner role="alert" content
- *     stays in the DOM in both states, clipped by overflow:hidden, so
- *     toBeVisible() on the text is unreliable — the test polls the WRAPPER's
- *     bounding box height instead. Mutation proof: stubbing the connectivity
- *     hook to always return isOffline: false, or dropping OfflineBannerFrame
- *     from the subjects route, turns the ">= 36 after setOffline(true)"
- *     assertion red.
- *
- *  b) 'kids theme never mounts the offline banner, even offline' — guards
- *     that the offline banner is rendered ONLY for the corporate theme
- *     (useDesign().isCorporate returns true), and is NEVER rendered for the
- *     kids theme. The banner locator count must be 0 whether online or
- *     offline. Also asserts the kids theme's Drawer is actually present (via
- *     the hardcoded "Close drawer" label from @react-navigation/drawer's
- *     Overlay component) to prove we are really on the kids shell. Test 2 uses
- *     its own fresh context because the kids Drawer is closed by default at
- *     phone width (only corporate's rail is permanent), making any
- *     Drawer-mounted logout control unreachable; no logout attempt means no
- *     test interference at phone width, and the rpi API's one-token-per-user
- *     rule evicts the prior token on the next login anyway, so explicit
- *     cleanup is unnecessary.
+ * What the two tests guard, one per design: the wrapper
+ * (testID="offline-banner") is 0px high while online, grows to at least 36px
+ * with the Khmer sentence when the network drops, and returns to 0px when it
+ * comes back. The words stay in the DOM in both states, clipped by
+ * overflow:hidden, so the height is what is polled, not their visibility.
+ * Test b also asserts the kids Drawer is mounted (the "Close drawer" label of
+ * @react-navigation/drawer's overlay), to prove it is on the kids shell. The
+ * two shells use separate contexts, signed in once each.
  */
 import { test, expect, Page, BrowserContext } from "@playwright/test";
 import { CORPORATE_STUDENT, KIDS_STUDENT, loginViaExpoUi } from "./fixtures";
@@ -133,29 +107,31 @@ test.describe("expo web offline banner (phone)", () => {
       .toBe(0);
   });
 
-  test("kids theme never mounts the offline banner, even offline", async () => {
-    // Verify we are in the kids theme (Drawer shell) by asserting the
-    // hardcoded "Close drawer" label from @react-navigation/drawer's Overlay
-    // — this label only exists in the DOM when a Drawer navigator is mounted.
+  test("kids phone shell shows the offline banner when the network drops and hides it when it returns", async () => {
+    // The kids shell is the Drawer one.
     await expect(
       kidsPage.getByLabel("Close drawer", { exact: true })
     ).toBeAttached();
 
-    // Verify the offline banner is not mounted (count 0).
-    await expect(
-      kidsPage.locator('[data-testid="offline-banner"]')
-    ).toHaveCount(0);
+    const banner = kidsPage.locator('[data-testid="offline-banner"]');
+    await expect(banner).toHaveCount(1);
+    await expect
+      .poll(async () => (await banner.boundingBox())?.height ?? -1)
+      .toBe(0);
 
-    // Go offline and wait for any potential async mounts.
     await kidsContext.setOffline(true);
-    await kidsPage.waitForTimeout(500);
+    await expect
+      .poll(async () => (await banner.boundingBox())?.height ?? -1, {
+        timeout: 5000,
+      })
+      .toBeGreaterThanOrEqual(36);
+    await expect(banner.getByText(OFFLINE_BANNER_KM, { exact: true })).toBeVisible();
 
-    // Banner should still not be mounted.
-    await expect(
-      kidsPage.locator('[data-testid="offline-banner"]')
-    ).toHaveCount(0);
-
-    // Go back online.
     await kidsContext.setOffline(false);
+    await expect
+      .poll(async () => (await banner.boundingBox())?.height ?? -1, {
+        timeout: 5000,
+      })
+      .toBe(0);
   });
 });

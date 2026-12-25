@@ -313,6 +313,7 @@ import {
   goToFirstDcrsLessonActivities,
   loginViaExpoUi,
   waitForLearningResourceLoaded,
+  homeGreeting,
 } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
@@ -427,7 +428,7 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
 
     await page.locator('[data-testid="tab-home"]').click();
     await expect(
-      page.getByText(KM.subjectGreeting, { exact: true })
+      homeGreeting(page)
     ).toBeVisible();
   });
 
@@ -605,7 +606,7 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     ).toBeVisible();
     await page.locator('[data-testid="tab-home"]').click();
     await expect(
-      page.getByText(KM.subjectGreeting, { exact: true })
+      homeGreeting(page)
     ).toBeVisible();
   });
 
