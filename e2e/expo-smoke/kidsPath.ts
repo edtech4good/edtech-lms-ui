@@ -14,7 +14,7 @@ import {
   KIDS_STUDENT,
   KM,
   loginViaExpoUi,
-  waitForQuestionToArm,
+  waitForPressesToArm,
 } from "./fixtures";
 import { expectInWindow, expectNoOverlap } from "./layout";
 
@@ -177,7 +177,7 @@ async function answer(page: Page, question: Question, right: boolean) {
       .last()
       .click();
   }
-  await waitForQuestionToArm(page);
+  await waitForPressesToArm(page);
   await page.getByTestId("footer-submit").click();
 }
 
@@ -359,7 +359,9 @@ export function kidsPathTests(size: { width: number; height: number }) {
     await expect(tryAgain).toHaveText(K.tryAgain);
     await expect(page.getByText(K.showAnswer, { exact: true })).toHaveCount(0);
     await inView("result-tryAgain");
+    await waitForPressesToArm(page);
     await tryAgain.click();
+    await waitForPressesToArm(page);
 
     const saved = page.waitForResponse(
       (res) =>
@@ -372,6 +374,7 @@ export function kidsPathTests(size: { width: number; height: number }) {
       await expectInWindow(counter, { vertical: true });
       await answer(page, await questionOnScreen(page, () => questions), true);
       await inView("result-next");
+      await waitForPressesToArm(page);
       await page.getByTestId("result-next").click();
     }
     expect((await saved).ok()).toBe(true);
@@ -406,6 +409,8 @@ export function kidsPathTests(size: { width: number; height: number }) {
         new RegExp(`^${i + 1}\\D`)
       );
       await answer(page, await questionOnScreen(page, () => questions), i === 0);
+      await expect(page.getByTestId("result-next")).toBeVisible();
+      await waitForPressesToArm(page);
       await page.getByTestId("result-next").click();
     }
 
@@ -550,3 +555,46 @@ export function kidsPathTests(size: { width: number; height: number }) {
   });
 }
 
+
+/** A child's double tap on Try again, with touch. */
+export function kidsDoubleTapTest() {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("two quick taps on Try again leave the question open and unanswered", async ({
+    page,
+  }) => {
+    let questions: Question[] = [];
+    await rewrite(page, /\/question\/practice\/[^/?]+(\?|$)/, (body) => {
+      questions = questionsIn(body);
+    });
+    await openLesson(page);
+    await page.locator('[data-testid^="activity-row-practice-"]').click();
+    await answer(page, await questionOnScreen(page, () => questions), false);
+
+    const tryAgain = page.getByTestId("result-tryAgain");
+    await expect(tryAgain).toBeVisible();
+    await waitForPressesToArm(page);
+    const box = (await tryAgain.boundingBox())!;
+    const sent: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST") sent.push(req.url());
+    });
+    // Towards the left end of Try again, which is where Submit appears once
+    // the question is open again (and takes an empty answer).
+    const tap = () =>
+      page.touchscreen.tap(box.x + box.width * 0.25, box.y + box.height / 2);
+    await tap();
+    await page.waitForTimeout(150); // the gap inside the double tap
+    await tap();
+    // Time for a result to appear and anything to be sent.
+    await page.waitForTimeout(1_000);
+
+    await expect(page.getByTestId("result-strip")).toHaveCount(0);
+    await expect(page.getByTestId("footer-submit")).toBeVisible();
+    expect(sent).toEqual([]);
+  });
+
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+}

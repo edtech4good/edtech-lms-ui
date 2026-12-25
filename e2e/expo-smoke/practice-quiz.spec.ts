@@ -17,7 +17,7 @@ import {
   Q1_FEEDBACK,
   goToFirstDcrsLessonActivities,
   loginViaExpoUi,
-  waitForQuestionToArm,
+  waitForPressesToArm,
 } from "./fixtures";
 
 /**
@@ -40,7 +40,7 @@ async function expectFillsColumn(page: Page, ...testIDs: string[]) {
 }
 
 async function submitAnswer(page: Page) {
-  await waitForQuestionToArm(page);
+  await waitForPressesToArm(page);
   await page.getByRole("button", { name: KM.submitButton }).click();
 }
 
@@ -182,6 +182,7 @@ test.describe("expo web practice & quiz (corporate / DCRS)", () => {
       await submitAnswer(page);
       await expect(page.getByTestId("result-next")).toHaveText(KM.correctButton);
       await expectFillsColumn(page, "result-next");
+      await waitForPressesToArm(page);
       await page.getByTestId("result-next").click();
     }
 

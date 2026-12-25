@@ -122,11 +122,13 @@ export function homeGreeting(page: Page): Locator {
 }
 
 /**
- * A question ignores its footer for its first half second (the app's ARM_MS:
- * the tail of a double tap on the last question's Next). Waited out before the
- * first press on a question, as a learner reading it does without trying.
+ * The app ignores presses for half a second (its ARM_MS) after a question
+ * opens and after every result change (the result appears, Try again, Show
+ * answer), so that a second tap does not land on the button which replaced
+ * the first. Waited out after each such change and before the next press, as a
+ * learner reading the screen does without trying.
  */
-export async function waitForQuestionToArm(page: Page): Promise<void> {
+export async function waitForPressesToArm(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
 
