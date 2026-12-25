@@ -278,7 +278,7 @@ for (const { theme, account } of THEMES) {
             (d) => d.offsetWidth === 96 && d.offsetHeight === 72
           )!.cloneNode(true) as HTMLElement;
           for (const child of Array.from(box.children))
-            if (child.matches('img') || child.querySelector('img')) child.remove();
+            if (child.matches('[data-expoimage]')) child.remove();
           return box.innerHTML;
         });
       const videoWell = await well(video1);
