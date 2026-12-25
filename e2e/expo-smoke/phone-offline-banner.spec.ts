@@ -9,8 +9,8 @@
  * with the Khmer sentence when the network drops, and returns to 0px when it
  * comes back. The words stay in the DOM in both states, clipped by
  * overflow:hidden, so the height is what is polled, not their visibility.
- * Test b also asserts the kids Drawer is mounted (the "Close drawer" label of
- * @react-navigation/drawer's overlay), to prove it is on the kids shell. The
+ * Test b also asserts the kids menu button (testID "menu-button", which only
+ * the drawer shells have) is there, to prove it is on the kids shell. The
  * two shells use separate contexts, signed in once each.
  */
 import { test, expect, Page, BrowserContext } from "@playwright/test";
@@ -117,10 +117,8 @@ test.describe("expo web offline banner (phone)", () => {
   });
 
   test("kids phone shell shows the offline banner when the network drops and hides it when it returns", async () => {
-    // The kids shell is the Drawer one.
-    await expect(
-      kidsPage.getByLabel("Close drawer", { exact: true })
-    ).toBeAttached();
+    // The kids shell is the drawer one: it has the menu button.
+    await expect(kidsPage.getByTestId("menu-button").first()).toBeVisible();
 
     const banner = kidsPage.locator('[data-testid="offline-banner"]');
     await expect(banner).toHaveCount(1);

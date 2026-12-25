@@ -16,20 +16,12 @@
  *     a regression that renders the tabs but docks them elsewhere (or
  *     shrinks the screen instead) still goes red.
  *
- *     There is no reliable role/name to assert "no DrawerButton" by:
- *     DrawerButton.tsx (src/components/buttons/DrawerButton.tsx) sets no
- *     accessibilityLabel anywhere in its chain (IconButton -> BaseButton ->
- *     Pressable), and km.json has no drawer-toggle string to borrow either
- *     — confirmed live against the running dev build (a Pressable there
- *     carries no `role` attribute at all on web). What IS discoverable,
- *     confirmed the same way, is @react-navigation/drawer's own hardcoded
- *     (non-localized) accessibility label on its Overlay component —
- *     "Close drawer" (node_modules/@react-navigation/drawer/.../Overlay.js)
- *     — which only exists in the DOM at all when some Drawer navigator is
- *     mounted (confirmed present for the kids theme's CustomDrawer, absent
- *     for corporate's phone Tabs). Asserting its absence is what actually
- *     catches "a Drawer leaked back into the corporate phone shell", which
- *     is the regression this test is named for.
+ *     A drawer in this shell brings two things with it: the app's menu, which
+ *     stays in the page while closed (testID "kids-menu", the one menu every
+ *     drawer shell shows at this width), and a menu button in the headers
+ *     (testID "menu-button"). A closed drawer has no close layer in the page,
+ *     so neither is judged by that. Both must be absent, counted on Home and
+ *     on Profile, the tab with a header of its own.
  *
  *     Also asserts no 'No route named' console message — expo-router logs
  *     exactly that when a Tabs.Screen or Drawer.Screen name does not match
@@ -383,13 +375,19 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     // moment the shell is anything other than a bottom bar.
     expect(tabHomeBox!.y).toBeGreaterThan(700);
 
-    // See header comment: this is @react-navigation/drawer's own Overlay
-    // accessibility label, not DrawerButton's (which has none) — it is
-    // present in the DOM whenever any Drawer navigator is mounted, and is
-    // absent for the corporate phone Tabs shell.
+    // See header comment (a): no drawer menu and no button to open one.
+    const expectNoDrawer = async () => {
+      await expect(page.getByTestId("kids-menu")).toHaveCount(0);
+      await expect(page.getByTestId("menu-button")).toHaveCount(0);
+    };
+    await expectNoDrawer();
+    await tabProfile.click();
     await expect(
-      page.getByRole("button", { name: "Close drawer" })
-    ).toHaveCount(0);
+      page.getByRole("heading", { name: KM.profileHeader })
+    ).toBeVisible();
+    await expectNoDrawer();
+    await tabHome.click();
+    await expect(homeGreeting(page)).toBeVisible();
 
     // expo-router logs exactly this when a Tabs.Screen/Drawer.Screen name
     // doesn't match a real route — the kind of mistake a shell-swap

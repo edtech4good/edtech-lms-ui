@@ -20,8 +20,6 @@ import { expectInWindow, expectNoOverlap } from "./layout";
 
 /** Strings copied from edtech-expo/src/locales/km.json. */
 const K = {
-  // The menu button's spoken name starts with Home and ends with Profile.
-  drawerButton: /^ទំព័រដើម,.*ប្រវត្តិរូប$/, // drawer.home, drawer.profile
   myProgress: "វឌ្ឍនភាពរបស់ខ្ញុំ", // screen.myProgress.title
   profile: "ប្រវត្តិរូប", // drawer.profile
   logout: "ចាកចេញ", // drawer.logout
@@ -184,7 +182,7 @@ async function answer(page: Page, question: Question, right: boolean) {
 }
 
 async function openMenu(page: Page) {
-  await page.getByRole("button", { name: K.drawerButton }).last().click();
+  await page.locator('[data-testid="menu-button"]:visible').last().click();
   return page.getByTestId("kids-menu");
 }
 
