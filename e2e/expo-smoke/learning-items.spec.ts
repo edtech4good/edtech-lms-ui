@@ -270,8 +270,20 @@ for (const { theme, account } of THEMES) {
       await expect(card(gallery)).toBeDisabled();
       await expect(card(gallery).getByText(KM.unsupportedItem)).toBeVisible();
       for (const video of [video1, video3]) await expect(card(video)).toBeEnabled();
-      // No picture on it (a video card has the lesson's picture, where there is one).
-      await expect(card(gallery).locator('img, [style*="background-image"]')).toHaveCount(0);
+      // Its picture box is not drawn like a video card's (a play button, over
+      // the lesson's picture where there is one; pictures are left out here).
+      const well = (item: Item) =>
+        card(item).evaluate((el) => {
+          const box = Array.from(el.querySelectorAll<HTMLElement>('div')).find(
+            (d) => d.offsetWidth === 96 && d.offsetHeight === 72
+          )!.cloneNode(true) as HTMLElement;
+          for (const child of Array.from(box.children))
+            if (child.matches('img') || child.querySelector('img')) child.remove();
+          return box.innerHTML;
+        });
+      const videoWell = await well(video1);
+      expect(videoWell).not.toBe('');
+      expect(await well(gallery)).not.toBe(videoWell);
 
       // Nothing on it is faded: not the card, the title or the notice.
       const opacityChain = (text: string) =>

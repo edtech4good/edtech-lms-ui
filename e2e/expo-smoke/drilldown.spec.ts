@@ -34,8 +34,7 @@ test.describe('expo web drilldown (corporate / DCRS)', () => {
 
   test('home renders corporate structure, not kids', async () => {
     // This is the assertion the uitheme mutation proof targets: flipping
-    // schools.uitheme to 'kids' for "Mekong Inclusive Ventures" removes both
-    // of these (SubjectSelectionScreen's isCorporate branch and the (home)
+    // the school's uitheme to 'kids' removes both of these (SubjectSelectionScreen's isCorporate branch and the (home)
     // layout's isRail nav rail) in favour of the kids DashboardCard grid and
     // CustomDrawer.
     await expect(homeGreeting(page)).toBeVisible();

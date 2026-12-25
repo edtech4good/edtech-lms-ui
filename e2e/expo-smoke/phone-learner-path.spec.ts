@@ -137,29 +137,12 @@
  *     32px H3 fallback (`fontSizes.h3`) that branch used to collapse to —
  *     confirmed live against the seeded q1 heading text.
  *
- *     Extended for the child app bar rework (edtech-expo
- *     app/(app)/(home)/home/_layout.tsx, `childHeaderTitleStyle`): on
- *     corporate, the react-navigation screen title above the question — a
- *     distinct `role="heading"` from PracticeHeading.tsx's own, confirmed
- *     live as two separate elements — now renders at
- *     `theme.fontSizes.subtitle` (18px) in the display-bold face instead of
- *     the Stack's own default `fontSizes.h4` (28px) SemiBold. Confirmed live
- *     at 390x844: the title element's computed `fontFamily` is
- *     `NotoSansKhmerBold` (matches /Bold/, not /SemiBold/) at `fontSize:
- *     18px`. A second, weaker assertion checks the title isn't truncated
- *     *worse* than this fixed build already renders it — it is NOT
- *     asserting zero truncation, because live measurement shows the fixed
- *     18px title still overflows its ~230px header slot (react-navigation
- *     centers the title symmetrically around the back button's reserved
- *     width, regardless of font size): `scrollWidth` 278 vs `clientWidth`
- *     230, an ellipsis-truncated ~48px short. What the fix actually buys is
- *     a much smaller shortfall than the pre-fix 28px SemiBold render, which
- *     a detached-clone probe at the same 230px slot measured at
- *     `scrollWidth` 421 (~191px short, the "Why direction matter…" cutoff
- *     the corporate handoff flagged). The assertion below bounds the
- *     overflow well above the fixed build's ~48px but well below the
- *     28px-regression's ~191px, so it still goes red on that regression
- *     without asserting something false about the current, passing build.
+ *     The child app bar's own title above the question (home/_layout.tsx,
+ *     `childHeaderTitleStyle`) has no heading role (the question is the
+ *     screen's heading), so it is found by its text: 18px in the Bold
+ *     display face. It shares the bar with the back button and the "N of M"
+ *     counter: it clears both, keeps to one line and ends in an ellipsis,
+ *     and the counter keeps to one line as well.
  *
  *     Extended again for the WCAG contrast pass (U-23): QuizOption.tsx's
  *     24x24 radio ring View gets `borderWidth: 6, borderColor:
@@ -193,32 +176,11 @@
  *     branch: in phone portrait the video must be a full-width 16:9 box,
  *     not the full-window player landscape/tablet gets.
  *
- *     Extended for the U-11 corporate-portrait canvas fix: LessonScreen.tsx's
- *     `isCorporatePortrait` branch now paints the canvas
- *     `theme.colors.background` (v2.1: `#FFFFFF`, `rgb(255, 255, 255)` —
- *     the "white page" rework, edtech-expo #93/#94) and top-aligns the
- *     16:9 box (`canvasJustify: 'flex-start'`) instead of the black,
- *     vertically-centred canvas every other combination (landscape, kids)
- *     still gets. Two things are asserted: the box's own `y`, and the
- *     colour of its nearest non-transparent ancestor. box.y is 0, confirmed
- *     live at 390x844 (this route runs with `headerShown: false`, so
- *     there's no header offset above the box); the colour is
- *     `rgb(255, 255, 255)`, confirmed against the running localhost:8091
- *     v2.1 build (theme.colors.background is `#FFFFFF` in corporate.ts —
- *     re-pinned from the `#F3F5FF` cool paper it was set to on 22 Sep 2026,
- *     as part of the v2.1 "white page" rework) — it lives on
- *     LayoutScrollView's `StyledSafeArea` (LayoutScrollView.tsx:
- *     `styled(SafeAreaView)`, binding `background-color` to
- *     `backgroundColor ?? theme.colors.background`), not on the video
- *     element or its immediate parent (confirmed live that parent computes
- *     fully transparent) — the assertion walks up from the video to the
- *     first ancestor with a non-transparent computed backgroundColor rather
- *     than asserting a fixed DOM depth. Mutation-proved: forcing
- *     `canvasColor` to always `'black'` and `canvasJustify` to always
- *     `'center'` for the corporate-portrait case turns both assertions red
- *     — the y assertion against the pre-fix centred layout (≈312 in an 844
- *     viewport, well past the 120 ceiling) and the colour assertion against
- *     opaque black.
+ *     In corporate portrait the video and the controls under it sit
+ *     together, centred in the space above the tab bar, on the page
+ *     background rather than black (the colour of the video's nearest
+ *     non-transparent ancestor, so an added wrapper does not matter).
+ *     Landscape and kids keep the black, full-window canvas.
  *
  *  f) 'profile tab navigates and comes back' (continued, same test) also
  *     guards app/(app)/(home)/_layout.tsx's Tabs branch `headerRight`
@@ -262,40 +224,10 @@
  *     [authTransform]` from Store.ts fails the before-logout
  *     no-accessToken check.
  *
- *     Extended once more for the WCAG target-size pass (audit U-12/U-20,
- *     edtech-expo Chip.tsx): the login screen the learner lands on right
- *     after this logout is where the language-toggle chips actually get
- *     covered, so the assertion lives at the end of this test rather than
- *     in login.spec.ts. Which theme's login screen renders here is not
- *     obvious from this file alone — SettingSlice's `theme` key
- *     (kids/corporate, set from the login JWT's uithemeClaim) is its own
- *     whitelisted redux-persist slice, separate from `authentication`, and
- *     clearAllData's extraReducers only clears the latter (see this test's
- *     own logout-bug paragraph above) — so a corporate learner's
- *     post-logout /login keeps rendering the corporate layout, chips
- *     included, confirmed live by running this exact corporate
- *     login -> logout cycle at 390x844. (The kids theme's login has no
- *     language chips at all — confirmed by reading LoginScreen.tsx's kids
- *     branch — so this assertion would need to move to login.spec.ts's own
- *     corporate-login test if that persistence behaviour ever changed.)
- *     Chip.tsx's Pressable wrapper around the "English"/"ភាសាខ្មែរ" pills
- *     now carries `style={{ minHeight: 44, justifyContent: 'center' }}`
- *     while the pill itself stays the original 32dp
- *     (`useBreakpoint({ mobile: 32, ... })`) — the Pressable grew, not the
- *     visible pill. Chip.tsx sets accessibilityRole="button" but no
- *     accessibilityLabel, so react-native-web derives the accessible name
- *     from the pill's own Text child, the same subtree-text accname
- *     Playwright's getByRole already relies on for the plain-text login
- *     button and other chips in this suite — confirmed live: the chip's
- *     `[role="button"]` element carries no aria-label, and
- *     getByRole('button', { name: 'English' }) still resolves it. Confirmed
- *     live at 390x844: the chip's own bounding box is
- *     `{width: 72.17, height: 44}`, and scanning its descendants for
- *     computed `height` turns up exactly one match at `32px` (the pill's
- *     Animated.View) — proving the pill itself did not also grow to 44.
- *     Mutation-proved: deleting Chip.tsx's `minHeight: 44,` line turns the
- *     height assertion red (the Pressable collapses back to the pill's own
- *     32px, since nothing else in the tree enforces a taller hit box).
+ *     The test ends on the login screen's language choice: a two-part
+ *     switch whose parts are radios 38 high, inside a control at least the
+ *     44dp target. The corporate theme survives logout (only the session is
+ *     cleared), so this is the corporate login screen.
  */
 import { test, expect, Page, ConsoleMessage } from "@playwright/test";
 import {
@@ -700,6 +632,9 @@ test.describe("expo web phone learner path (corporate / DCRS)", () => {
     expect(titleBox.x).toBeGreaterThanOrEqual(barBackBox.x + barBackBox.width);
     expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(counterBox.x);
     expect(titleBox.height).toBeLessThan(2 * 18);
+    // The counter keeps to one line too: squeezed, it wraps and still clears
+    // the title.
+    expect(counterBox.height).toBeLessThan(40);
     expect(
       await headerTitle.evaluate((el) => getComputedStyle(el).textOverflow)
     ).toBe("ellipsis");

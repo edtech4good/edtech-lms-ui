@@ -1,7 +1,9 @@
 /**
  * The kids menu, while closed, is out of sight: not visible, said to be
- * collapsed by its button, and nowhere in the window after the window
- * changes shape (it is only parked off screen, so a resize can strand it).
+ * collapsed by its button, and taking no room anywhere in the window, also
+ * after the window changes shape. On the web a closed menu is not displayed
+ * at all; one that is displayed but hidden still paints its panel over the
+ * page.
  */
 import { test, expect, Page } from "@playwright/test";
 import { KIDS_STUDENT, KM, loginViaExpoUi } from "./fixtures";
@@ -9,14 +11,13 @@ import { expectInWindow } from "./layout";
 
 const CLOSE = "បិទ"; // button.close, the name of the drawer's close layer
 
-/** How many parts of the menu can be seen somewhere in the window. */
+/** How many parts of the menu, seen or not, have a box inside the window. */
 const partsInView = (page: Page) =>
   page.getByTestId("kids-menu").evaluate(
     (menu) =>
       [menu, ...Array.from(menu.querySelectorAll("*"))].filter((el) => {
         const box = el.getBoundingClientRect();
         return (
-          getComputedStyle(el).visibility === "visible" &&
           box.width > 0 &&
           box.height > 0 &&
           box.right > 0 &&

@@ -78,13 +78,9 @@ export const KM = {
   correctButton: "បន្ទាប់", // screen.practice.correctButton
   incorrectButton: "សូមព្យាយាមម្តងទៀត", // screen.practice.incorrectButton
   correctTitle: "អបអរសាទរ!", // screen.practice.correctTitle
-  incorrectTitle: "អូទេ!", // screen.practice.incorrectTitle
-  // Generic ResultPopUp body copy (screen.practice.correctMessage /
-  // incorrectMessage) — what a learner sees when the answered question has
-  // no questionfeedback of its own. ResultPopUp.tsx only reaches these when
-  // customMessages is undefined or its corresponding field is falsy.
+  // screen.practice.correctMessage: the result strip's words for a correct
+  // answer to a question with no questionfeedback of its own.
   genericCorrectMessage: "ល្អណាស់!", // screen.practice.correctMessage
-  genericIncorrectMessage: "ចម្លើយរបស់អ្នកមិនត្រឹមត្រូវទេ", // screen.practice.incorrectMessage
   stripIncorrectTitle: "មិនទាន់ត្រូវទេ", // kit.result.incorrectTitle
   stripSummaryWrong: "ចម្លើយនេះមិនត្រឹមត្រូវទេ។", // kit.result.summaryWrong
   stepLearning: "កំពុងសិក្សា", // screen.lesson.stepType.learning
@@ -93,12 +89,11 @@ export const KM = {
   resultHeader: "លទ្ធផល", // screen.result.header
   finishButton: "រួចរាល់", // screen.result.finishButton
   back: "ត្រឡប់ក្រោយ", // button.back
-  // edtech-expo/src/locales/km.json's screen.library.unavailable — what
-  // LibraryScreen renders (testID library-unavailable) when useLibrary has
-  // no cached entry for this user and the level/library fetch fails.
   invalidCredentials:
     "ឈ្មោះអ្នកប្រើ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ។ សូមព្យាយាមម្តងទៀត។", // screen.login.invalidCredentialsError
   subjectHeader: "មុខវិជ្ជា", // screen.subject.header
+  // What LibraryScreen renders (testID library-unavailable) when useLibrary
+  // has no cached entry for this user and the level/library fetch fails.
   libraryUnavailable:
     "បណ្ណាល័យរបស់អ្នកនឹងបង្ហាញនៅពេលអ្នកភ្ជាប់អ៊ីនធឺណិត។", // screen.library.unavailable
 } as const;
@@ -134,11 +129,6 @@ export function homeGreeting(page: Page): Locator {
 export async function waitForQuestionToArm(page: Page): Promise<void> {
   await page.waitForTimeout(600);
 }
-
-/** Matches whichever of the two ResultPopUp buttons is currently showing. */
-export const RESULT_POPUP_BUTTON = new RegExp(
-  `^(${KM.correctButton}|${KM.incorrectButton})$`
-);
 
 /** Any back control: the app's own labelled BackButton (button.back, Khmer)
  *  or react-navigation's stock web header button, whose accessible name is

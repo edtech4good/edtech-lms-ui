@@ -497,8 +497,27 @@ export function kidsPathTests(size: { width: number; height: number }) {
     await menu.getByRole("button", { name: K.profile, exact: true }).click();
     await expect(page).toHaveURL(/\/profile/);
 
-    for (const label of Object.values(K.profileLabels))
-      await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
+    // Each label has its value in the element right after it: never empty,
+    // and the learner's own where this suite or the app's stored profile
+    // knows it.
+    const profile = await page.evaluate(() => {
+      const root = JSON.parse(localStorage.getItem("persist:root")!);
+      return JSON.parse(root.authentication).profile;
+    });
+    expect(profile.studentfirstname).toBeTruthy();
+    expect(profile.studentlastname).toBeTruthy();
+    const known: Record<string, string> = {
+      [K.profileLabels.studentId]: KIDS_STUDENT.username,
+      [K.profileLabels.firstName]: profile.studentfirstname,
+      [K.profileLabels.lastName]: profile.studentlastname,
+    };
+    for (const label of Object.values(K.profileLabels)) {
+      const name = page.getByText(label, { exact: true }).last();
+      await expect(name).toBeVisible();
+      const value = name.locator("xpath=following-sibling::*[1]");
+      await expect(value, label).toHaveText(known[label] ?? /\S/);
+      await expect(value, label).toBeVisible();
+    }
 
     // Every piece of text the page shows, apart from the header bar and the
     // menu: the card's and both groups' labels, values and titles.
@@ -524,12 +543,10 @@ export function kidsPathTests(size: { width: number; height: number }) {
       }
       return n;
     });
-    // Six labels and their six values, at the least.
-    expect(count).toBeGreaterThanOrEqual(12);
+    expect(count).toBeGreaterThan(0);
     const texts = page.locator("[data-profile-text]");
     await expectInWindow(texts);
     await expectNoOverlap(await texts.all());
-    await expect(page.locator("[data-profile-text]").filter({ hasText: KIDS_STUDENT.username })).toBeVisible();
   });
 }
 

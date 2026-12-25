@@ -1226,6 +1226,17 @@ test.describe("expo web lesson status icons — intercepted /steps (#97 proof)",
         return { ...real, lessons: mutatedLessons };
       });
 
+      // The seeded module leads to no certificate, so this case says it does,
+      // to see the certificate wording on the module screen.
+      await page.route(/\/student\/awards\/overview(\?|$)/, async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const c of body.data.curricula)
+          c.recognition = { ...c.recognition, level: "certificate" };
+        await route.fulfill({ response, json: body });
+      });
+
       await loginViaExpoUi(page, CORPORATE_STUDENT.username, CORPORATE_STUDENT.password);
       const { apiLessons, openedLevelId } = await openModule1AndCaptureResponses(page);
       const { levelId: mutatedLevelId, body: mutatedStepsBody } = await mutatedPromise;
@@ -1233,6 +1244,14 @@ test.describe("expo web lesson status icons — intercepted /steps (#97 proof)",
         mutatedLevelId,
         "the intercepted /steps request's level id should equal the level actually opened"
       ).toBe(openedLevelId);
+
+      // The wording, whatever the counts in it.
+      const [before, between, after] = PROGRESS_WITH_CERTIFICATE_TEMPLATE.split(
+        /\{\{(?:done|total)\}\}/
+      );
+      await expect(
+        page.getByText(new RegExp(`^${before}\\d+${between}\\d+${after}$`))
+      ).toBeVisible();
 
       // eslint-disable-next-line no-console
       console.log(`[lesson-status:case-c] mutated lesson: ${mutatedLessonId}`);

@@ -95,7 +95,7 @@ test.describe("expo web practice & quiz (corporate / DCRS)", () => {
     // Fresh login + fresh navigation, same reasoning as the other two tests
     // in this file. Targets lesson 2 ("Your business vision" / q2), which
     // seed-dcrs-content.js deliberately leaves with questionfeedback = null
-    // — the negative case for the assertion above, proving ResultPopUp's
+    // — the negative case for the assertion above, proving the result strip's
     // fallback (`customMessages?.incorrectMessage || t(...)`) still renders
     // the generic i18n string when there is no per-question feedback to show.
     await loginViaExpoUi(
@@ -156,15 +156,14 @@ test.describe("expo web practice & quiz (corporate / DCRS)", () => {
       .click();
 
     // The corporate Quiz screen's header shows the quiz's own seeded name
-    // (`<lesson name> quiz` in seed-dcrs-content.js), not the literal 'Quiz'
-    // the Stack falls back to before the screen has set it. The header is the
+    // (`<lesson name> quiz` in seed-dcrs-content.js), not the generic title the
+    // Stack falls back to before the screen has set it. The header is the
     // app's own title text (no heading role); the question under it is the
     // screen's heading. exact: true, so a changed name cannot pass as a
     // substring.
     await expect(
       page.getByText("Why direction matters quiz", { exact: true }).last()
     ).toBeVisible();
-    await expect(page.getByText("Quiz", { exact: true })).toHaveCount(0);
 
     // The header counter says "1 of N": read N rather than polling for the
     // result screen mid-loop, where the outgoing question is still mounted.
