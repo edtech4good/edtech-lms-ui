@@ -955,11 +955,20 @@ export function teacherPathTests(size: { width: number; height: number }, widths
             return words.filter((word) => all.includes(word));
           }, A.FIRST_ONLY);
 
+        const drawn = page
+          .locator(
+            '[data-testid="teacher-loading"], [data-testid="teacher-class-stats"], ' +
+              '[data-testid^="teacher-learner-a1"], [data-testid="module-choice"]'
+          )
+          .filter({ visible: true })
+          .first();
         const pages: Section[] = ["class", "learners", "scores", "profile", "class"];
         for (const section of pages) {
           await go(page, second, section);
-          if (section !== "profile") await expect(see(page, "teacher-loading")).toBeVisible();
+          // Once the page has drawn something of its own, waiting or not.
+          if (section !== "profile") await expect(drawn).toBeVisible();
           expect(await leftOver(), `${section}, before the answers`).toEqual([]);
+          if (section !== "profile") await expect(see(page, "teacher-loading")).toBeVisible();
         }
         server.held = null;
         release();
