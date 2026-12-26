@@ -8,6 +8,9 @@ import { test } from "@playwright/test";
 import { teacherPathTests, teacherRealServerTests } from "./teacherPath";
 import { teacherPreviewTests, teacherPreviewRealServerTests } from "./teacherPreview";
 
+// A zone without clock changes: the pages count days on the calendar.
+test.use({ timezoneId: "Asia/Phnom_Penh" });
+
 test.describe("expo web teacher pages (wide)", () => {
   teacherPathTests({ width: 1280, height: 800 }, [820, 1280]);
 });

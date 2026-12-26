@@ -57,20 +57,20 @@ const encode = (value: object) => Buffer.from(JSON.stringify(value), "utf8").toS
 const claimsOf = (header: string | undefined): any =>
   JSON.parse(Buffer.from((header ?? "").split(".")[1] ?? "e30", "base64url").toString("utf8"));
 
-function tokenFor(teacher: A.Teacher, design: Design): string {
+function tokenFor(who: Omit<A.Teacher, "classes" | "learnersOf">, design: Design, role: 3 | 4 = 3): string {
   return [
     encode({ alg: "HS256", typ: "JWT" }),
     encode({
-      sub: teacher.schooluserid,
-      schooluserid: teacher.schooluserid,
-      studentid: teacher.schooluserid,
-      schoolusername: teacher.username,
-      schooluserrole: 3,
-      studentfirstname: teacher.firstname,
-      studentlastname: "Teacher",
-      schoolname: teacher.schoolname,
+      sub: who.schooluserid,
+      schooluserid: who.schooluserid,
+      studentid: who.schooluserid,
+      schoolusername: who.username,
+      schooluserrole: role,
+      studentfirstname: who.firstname,
+      studentlastname: role === 3 ? "Teacher" : "Learner",
+      schoolname: who.schoolname,
       uitheme: design,
-      is_teacher_acc: true,
+      is_teacher_acc: role === 3,
       exp: Math.floor(Date.now() / 1000) + 3600,
     }),
     "invented",
@@ -104,7 +104,10 @@ export async function inventServer(page: Page, design: Design): Promise<Invented
         return route.abort("internetdisconnected").catch(() => undefined);
 
       if (path.endsWith("/auth/login")) {
-        const found = teachers.find((x) => x.teacher.username === request.postDataJSON()?.studentusername);
+        const typed = request.postDataJSON()?.studentusername;
+        if (typed === A.INVENTED_LEARNER.username)
+          return send(route, { accessToken: tokenFor(A.INVENTED_LEARNER, design, 4) });
+        const found = teachers.find((x) => x.teacher.username === typed);
         if (!found) return send(route, false, 401);
         return send(route, { accessToken: tokenFor(found.teacher, found.design) });
       }
@@ -114,7 +117,11 @@ export async function inventServer(page: Page, design: Design): Promise<Invented
       }
       // The lesson's own routes, as the preview reads them.
       const [, first, second, third, fourth] = path.split("/");
-      if (first === "lesson" && third === "learning") return send(route, A.lessonContent(second));
+      if (first === "lesson" && third === "learning") {
+        const lesson = A.lessonContent(second);
+        server.change?.(path, lesson);
+        return send(route, lesson);
+      }
       if (first === "question" && second === "practice") return send(route, A.practiceQuestions());
       if (first === "question" && second === "quiz") return send(route, A.quizQuestions(third));
       if (first === "question" && second === "level") return send(route, A.levelQuestions(fourth ?? third));
@@ -150,18 +157,38 @@ export const see = (page: Page, testid: string): Locator => page.getByTestId(tes
 export const startingWith = (page: Page, prefix: string): Locator =>
   page.locator(`[data-testid^="${prefix}"]`).filter({ visible: true });
 
-/** The first part of each element's spoken sentence: who or what the row is. */
+/**
+ * The first part of each row's spoken sentence, who or what the row is, where
+ * the row also draws it; else what it draws instead.
+ */
 export const firstWords = (rows: Locator) =>
-  rows.evaluateAll((all) => all.map((el) => (el.getAttribute("aria-label") ?? "").split(", ")[0]));
+  rows.evaluateAll((all) =>
+    all.map((el) => {
+      const said = (el.getAttribute("aria-label") ?? "").split(", ")[0];
+      const shown = (el as HTMLElement).innerText.split("\n").map((line) => line.trim());
+      return shown.includes(said) ? said : `${said}, but shown: ${shown.slice(0, 3).join(" / ")}`;
+    })
+  );
+
+/**
+ * What the eye gets of something read as one sentence: its texts, without the
+ * sentence a screen reader is given instead.
+ */
+export const drawn = (box: Locator) => box.locator('[aria-hidden="true"]').first();
+/** A number, a name or a word, drawn as a text of its own. */
+const expectDrawn = (box: Locator, text: string) =>
+  expect(box.getByText(text, { exact: true }).first()).toBeVisible();
+const idsOf = (rows: Locator) =>
+  rows.evaluateAll((all) => all.map((el) => el.getAttribute("data-testid")!.slice(-36)));
 
 export const learnerRow = (page: Page, who: { studentid: string }) => see(page, `teacher-learner-${who.studentid}`);
 export const learnerRows = (page: Page) => startingWith(page, "teacher-learner-a1");
 
 /** The names listed, top to bottom. A long list draws its last rows once it is scrolled to them. */
-async function listed(page: Page) {
+async function listed(page: Page, read: (rows: Locator) => Promise<string[]> = firstWords) {
   const rows = learnerRows(page);
   if ((await rows.count()) > 0) await rows.last().scrollIntoViewIfNeeded({ timeout: 1_000 }).catch(() => undefined);
-  return firstWords(rows);
+  return read(rows);
 }
 
 export type Section = "class" | "learners" | "scores" | "profile";
@@ -262,6 +289,18 @@ export async function choose(page: Page, chooser: string, option: string) {
   await expect(page.getByTestId(`${chooser}-dialog`)).toHaveCount(0);
 }
 
+/** The time of day in the line at the foot of a page, which says how old its answer is. */
+export async function clockOfPage(page: Page) {
+  const line = see(page, "teacher-as-of");
+  await expect(line).toHaveText(/\d{1,2}:\d{2}/);
+  return (await line.innerText()).match(/\d{1,2}:\d{2}/)![0];
+}
+
+/** Nothing that plays is ever asked for, whatever a page holds. */
+export async function neverPlay(page: Page) {
+  await page.route(/\.(mp4|m4v|webm|mov|mp3|m4a|wav|ogg)(\?|$)/i, (route) => route.abort());
+}
+
 const quizRowsOf = (page: Page) => startingWith(page, "quiz-learner-");
 const questionNumbers = (page: Page) =>
   startingWith(page, "quiz-question-")
@@ -298,9 +337,10 @@ export async function expectTidy(page: Page) {
           // What a scroller has cut away covers nothing.
           let { left, top, right, bottom } = box;
           // A Khmer text keeps room below for its lowest signs: a padding, and
-          // the same as a negative margin so that nothing moves. That room lies
-          // under the next text on purpose.
-          bottom += Math.min(0, parseFloat(getComputedStyle(el).marginBottom) || 0);
+          // the same as a negative margin so that nothing moves. That room, and
+          // no more, lies under the next text on purpose.
+          const { paddingBottom, marginBottom } = getComputedStyle(el);
+          bottom -= Math.min(parseFloat(paddingBottom) || 0, Math.max(0, -(parseFloat(marginBottom) || 0)));
           for (let up = el.parentElement; up; up = up.parentElement) {
             const style = getComputedStyle(up);
             if (style.overflowX === "visible" && style.overflowY === "visible") continue;
@@ -377,11 +417,11 @@ export function teacherPathTests(size: { width: number; height: number }, widths
 
       test("My class: three numbers, those to look at, a learner and back, and See all", async ({ page }) => {
         await openMyClass(page);
-        await expect(see(page, "teacher-stat-learners")).toContainText("12");
-        await expect(see(page, "teacher-stat-active")).toContainText("7");
-        await expect(see(page, "teacher-stat-done")).toContainText("42%");
-        await expect(see(page, "teacher-recent-lessons")).toContainText("9");
-        await expect(see(page, "teacher-recent-quizzes")).toContainText("14");
+        await expectDrawn(see(page, "teacher-stat-learners"), "12");
+        await expectDrawn(see(page, "teacher-stat-active"), "7");
+        await expectDrawn(see(page, "teacher-stat-done"), "42%");
+        await expectDrawn(see(page, "teacher-recent-lessons"), "9");
+        await expectDrawn(see(page, "teacher-recent-quizzes"), "14");
 
         const look = startingWith(page, "teacher-look-a1");
         await expect.poll(() => look.evaluateAll((all) => all.map((el) => el.getAttribute("data-testid")))).toEqual(
@@ -426,38 +466,52 @@ export function teacherPathTests(size: { width: number; height: number }, widths
           "Anna", "Bora", "dina.nofirst", "Maximiliana Alexandrina Montgomery-Featherstonehaugh", "រិទ្ធី", "សុខា",
           "សុខា", "ចាន់ថា", "Vuthy", "Mony", "Kanha", "Pisey",
         ];
-        const [anna, bora, dina, long, rithy, sokhaK, sokhaM, chantha, vuthy, mony, kanha, pisey] = byName;
         await expect.poll(names).toEqual(byName);
+        // Each row draws when the learner was last active and how far they are.
+        const rows: Array<[{ studentid: string }, string, number, number]> = [
+          [L.anna, T["teacher.when.yesterday"], 8, 10],
+          [L.bora, t("teacher.when.daysAgo", { count: 12 }), 3, 10],
+          [L.long, T["teacher.when.never"], 0, 10],
+        ];
+        for (const [who, when, done, total] of rows) {
+          const row = see(page, `teacher-learner-${who.studentid}`);
+          await expectDrawn(row, when);
+          await expectDrawn(row, t("screen.myProgress.lessonsOfTotal", { done, total }));
+        }
 
+        const [a, b, d, lo, r, k, m, c, v, mo, ka, p] = Object.values(L).map((l) => l.studentid);
+        const ids = () => listed(page, idsOf);
+        const inNameOrder = [a, b, d, lo, r, k, m, c, v, mo, ka, p];
         const orders: Array<[string, string[]]> = [
           // Stuck (most tries first), then inactive (longest first), then not started; then everybody else.
-          ["look", [sokhaK, sokhaM, vuthy, bora, long, chantha, anna, dina, rithy, mony, kanha, pisey]],
+          ["look", [k, m, v, b, lo, c, a, d, r, mo, ka, p]],
           // The smallest part of their own lessons first; without lessons last.
-          ["progress", [long, chantha, pisey, vuthy, bora, sokhaM, dina, sokhaK, mony, anna, rithy, kanha]],
+          ["progress", [lo, c, p, v, b, m, d, k, mo, a, r, ka]],
           // Never first of all, then the longest ago.
-          ["active", [long, chantha, kanha, vuthy, bora, mony, pisey, sokhaM, dina, sokhaK, anna, rithy]],
-          ["name", byName],
+          ["active", [lo, c, ka, v, b, mo, p, m, d, k, a, r]],
+          ["name", inNameOrder],
         ];
         for (const [sort, expected] of orders) {
           await see(page, `teacher-sort-${sort}`).click();
-          await expect.poll(names, sort).toEqual(expected);
+          await expect.poll(ids, sort).toEqual(expected);
         }
+        await expect.poll(names).toEqual(byName);
 
         await see(page, "teacher-sort-progress").click();
-        await expect.poll(names).toEqual(orders[1][1]);
+        await expect.poll(ids).toEqual(orders[1][1]);
         await learnerRows(page).first().scrollIntoViewIfNeeded();
         await learnerRows(page).first().click();
         await expect(page).toHaveURL(/\/teacher\/learners\/a1/);
         await back(page);
         await expect(page).toHaveURL(/\/teacher\/learners\/?$/);
         await expect(see(page, "teacher-sort-progress")).toHaveAttribute("aria-checked", "true");
-        await expect.poll(names).toEqual(orders[1][1]);
+        await expect.poll(ids).toEqual(orders[1][1]);
       });
 
       test("One learner: where they are, a module that is done, the quizzes newest first", async ({ page }) => {
         await openLearner(page, design, L.sokhaK);
         await expect(see(page, "teacher-learner-percent")).toHaveText("57%");
-        const summary = see(page, "teacher-learner-summary");
+        const summary = drawn(see(page, "teacher-learner-summary"));
         await expect(summary).toContainText(t("screen.myProgress.lessonsOfTotal", { done: 8, total: 14 }));
         await expect(summary).toContainText(
           t("teacher.lastActive", { when: t("teacher.when.daysAgo", { count: 2 }) })
@@ -468,10 +522,10 @@ export function teacherPathTests(size: { width: number; height: number }, widths
 
         const modules = see(page, "teacher-module-row");
         await expect(modules).toHaveCount(3);
-        await expect(modules.nth(0)).toContainText(MODULE.first.levelname);
-        await expect(modules.nth(0)).toContainText(T["screen.lesson.status.done"]);
+        await expect(drawn(modules.nth(0))).toContainText(MODULE.first.levelname);
+        await expect(drawn(modules.nth(0))).toContainText(T["screen.lesson.status.done"]);
         await expect(modules.nth(1)).not.toContainText(T["screen.lesson.status.done"]);
-        await expect(modules.nth(2)).toContainText(T["screen.lesson.status.todo"]);
+        await expect(drawn(modules.nth(2))).toContainText(T["screen.lesson.status.todo"]);
 
         const quizzes = see(page, "teacher-quiz-row");
         const chip = T["screen.level.moduleQuiz.chip"];
@@ -482,23 +536,25 @@ export function teacherPathTests(size: { width: number; height: number }, widths
         ];
         const startingEach = (names: string[]) => names.map((name) => new RegExp(`^${name}`));
         await expect(quizzes).toHaveText(startingEach(newestFirst.slice(0, 10)));
-        await expect(quizzes.first()).toContainText("40%");
-        await expect(quizzes.first()).toContainText(T["teacher.notYet"]);
-        await expect(quizzes.nth(3)).toContainText("90%");
-        await expect(quizzes.nth(3)).toContainText(T["teacher.passed"]);
+        await expect(drawn(quizzes.first())).toContainText("40%");
+        await expect(drawn(quizzes.first())).toContainText(T["teacher.notYet"]);
+        await expect(drawn(quizzes.nth(3))).toContainText("90%");
+        await expect(drawn(quizzes.nth(3))).toContainText(T["teacher.passed"]);
 
         await expect(see(page, "teacher-quiz-show-all")).toContainText(t("teacher.showAll", { count: 12 }));
         await see(page, "teacher-quiz-show-all").click();
         await expect(quizzes).toHaveText(startingEach(newestFirst));
-        await expect(see(page, "teacher-learner-awards")).toContainText(MODULE.first.levelname);
-        await expect(see(page, "teacher-learner-certificates")).toContainText(MODULE.first.levelname);
+        for (const list of ["teacher-learner-awards", "teacher-learner-certificates"]) {
+          const rows = see(page, list).locator('[aria-hidden="true"]');
+          await expect(rows.filter({ hasText: MODULE.first.levelname }).first()).toBeVisible();
+        }
       });
 
       test("One learner: two quizzes of one lesson each start with their own name", async ({ page }) => {
         await openLearner(page, design, L.sokhaK);
         const quizzes = see(page, "teacher-quiz-row");
-        await expect(quizzes.nth(1)).toContainText(QUIZ_NAME.twoA);
-        await expect(quizzes.nth(2)).toContainText(QUIZ_NAME.twoB);
+        await expect(drawn(quizzes.nth(1))).toContainText(QUIZ_NAME.twoA);
+        await expect(drawn(quizzes.nth(2))).toContainText(QUIZ_NAME.twoB);
         // A lesson of which only one quiz was tried adds no name.
         await expect(quizzes.nth(0)).not.toContainText("Invented hard quiz");
       });
@@ -506,9 +562,9 @@ export function teacherPathTests(size: { width: number; height: number }, widths
       test("One learner: a module says Not started only when no quiz of it was tried", async ({ page }) => {
         await openLearner(page, design, L.sokhaK);
         const modules = see(page, "teacher-module-row");
-        await expect(modules.nth(1)).toContainText(t("screen.myProgress.lessonsOfTotal", { done: 0, total: 4 }));
+        await expect(drawn(modules.nth(1))).toContainText(t("screen.myProgress.lessonsOfTotal", { done: 0, total: 4 }));
         await expect(modules.nth(1)).not.toContainText(T["screen.lesson.status.todo"]);
-        await expect(modules.nth(2)).toContainText(T["screen.lesson.status.todo"]);
+        await expect(drawn(modules.nth(2))).toContainText(T["screen.lesson.status.todo"]);
       });
 
       test("Scores: where most learners are, another choice kept, a hard lesson, one without a quiz", async ({ page }) => {
@@ -536,6 +592,12 @@ export function teacherPathTests(size: { width: number; height: number }, widths
       test("One lesson: the four choices, the hardest questions, a learner and back", async ({ page }) => {
         await openLesson(page, design, LESSON.counting);
         const names = () => firstWords(quizRowsOf(page));
+        const ids = () => idsOf(quizRowsOf(page));
+        const idOf = (l: { studentid: string }) => l.studentid;
+        const passed = [L.anna, L.rithy, L.pisey, L.mony, L.dina].map(idOf);
+        const notYet = [L.sokhaM, L.bora].map(idOf);
+        const untried = [L.long, L.sokhaK, L.chantha, L.vuthy, L.kanha].map(idOf);
+        const byId = { all: [...passed, ...notYet, ...untried], passed, notYet, notTried: untried };
         const anna = "Anna", rithy = L.rithy.firstname, pisey = "Pisey", mony = "Mony", dina = "dina.nofirst";
         const sokha = "សុខា", bora = "Bora";
         const notTried = [L.long.firstname, sokha, L.chantha.firstname, "Vuthy", "Kanha"];
@@ -550,6 +612,7 @@ export function teacherPathTests(size: { width: number; height: number }, widths
           await expect(chip).toHaveText(t(`teacher.filter.${key}`, { count: expected.length }));
           await chip.click();
           await expect.poll(names, id).toEqual(expected);
+          await expect.poll(ids, id).toEqual(byId[key]);
         }
         await see(page, "quiz-filter-all").click();
         // 79.6 is not a pass, and does not read as one.
@@ -650,11 +713,11 @@ export function teacherPathTests(size: { width: number; height: number }, widths
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("class-choice-dialog")).toHaveCount(0);
         await expect(chooser).toContainText(CLASS.a.standardname);
-        await expect(see(page, "teacher-stat-learners")).toContainText("12");
+        await expectDrawn(see(page, "teacher-stat-learners"), "12");
 
         await choose(page, "class-choice", CLASS.b.standardid);
         await expect(chooser).toContainText(CLASS.b.standardname);
-        await expect(see(page, "teacher-stat-learners")).toContainText("2");
+        await expectDrawn(see(page, "teacher-stat-learners"), "2");
         await expect(see(page, "teacher-look")).toContainText(T["teacher.look.none"]);
         await go(page, design, "learners");
         await expect.poll(() => firstWords(learnerRows(page))).toEqual(["Thida", "Narin"]);
@@ -685,11 +748,14 @@ export function teacherPathTests(size: { width: number; height: number }, widths
 
       for (const width of widths) {
         test(`every page is inside a window ${width} wide and no text lies over another`, async ({ page }) => {
-          await page.setViewportSize({ width, height: width < 768 ? 844 : 800 });
+          // Tall: a text the page's scroller has cut off is not looked at.
+          await page.setViewportSize({ width, height: 4000 });
           await openMyClass(page);
           if (width >= 768) await expect(see(page, "teacher-glance")).toContainText("Invented counting");
-          await expectTidy(page);
+          // The grey placeholder carries the same id as the numbers.
           await expectInWindow(startingWith(page, "teacher-look-a1"));
+          await expect(page.getByTestId("teacher-loading")).toHaveCount(0);
+          await expectTidy(page);
 
           await go(page, design, "learners");
           await see(page, "teacher-sort-look").click();
@@ -732,13 +798,15 @@ export function teacherPathTests(size: { width: number; height: number }, widths
       test("the connection goes: what was seen stays, what was not asks for it", async ({ page, context }) => {
         await openLearners(page, design);
         await go(page, design, "class");
+        const savedAt = await clockOfPage(page);
 
         server.down = /./;
         await context.setOffline(true);
         await see(page, "teacher-refresh").click();
         const note = see(page, "teacher-saved-note");
         await expect(note).toContainText(T["teacher.saved"].split("{{")[0]);
-        await expect(see(page, "teacher-stat-learners")).toContainText("12");
+        await expect(note).toContainText(savedAt);
+        await expectDrawn(see(page, "teacher-stat-learners"), "12");
 
         await go(page, design, "learners");
         await expect.poll(async () => (await listed(page)).length).toBe(12);
@@ -812,18 +880,18 @@ export function teacherPathTests(size: { width: number; height: number }, widths
           await expect(cell(page, L.anna, LESSON.counting.lessonid)).toContainText(
             sentenceOf("Anna", lessonLabel(1), T["teacher.passed"])
           );
-          await expect(cell(page, L.bora, LESSON.counting.lessonid)).toContainText("60%");
+          await expectDrawn(cell(page, L.bora, LESSON.counting.lessonid), "60%");
           await expect(cell(page, L.bora, LESSON.counting.lessonid)).toContainText(
             sentenceOf("Bora", lessonLabel(1), t("teacher.grid.cellBest", { best: 60 }))
           );
-          await expect(cell(page, L.long, LESSON.counting.lessonid)).toContainText("–");
+          await expectDrawn(cell(page, L.long, LESSON.counting.lessonid), "–");
           await expect(cell(page, L.long, LESSON.counting.lessonid)).toContainText(
             sentenceOf(L.long.firstname, lessonLabel(1), T["teacher.notTried"])
           );
-          await expect(cell(page, L.anna, LESSON.twoQuizzes.lessonid)).toContainText(
+          await expect(drawn(cell(page, L.anna, LESSON.twoQuizzes.lessonid))).toHaveText(
             t("teacher.grid.of", { passed: 1, total: 2 })
           );
-          await expect(page.getByTestId(`glance-passed-${LESSON.counting.lessonid}`)).toContainText(
+          await expect(drawn(page.getByTestId(`glance-passed-${LESSON.counting.lessonid}`))).toContainText(
             t("teacher.grid.of", { passed: 5, total: 12 })
           );
 
@@ -892,18 +960,21 @@ export function teacherPathTests(size: { width: number; height: number }, widths
       if (wide) {
         test("two learners with one first name carry their usernames in the table and the new lists", async ({ page }) => {
           await openMyClass(page);
-          for (const who of [L.sokhaK, L.sokhaM]) {
+          for (const [who, module] of [
+            [L.sokhaK, MODULE.first],
+            [L.sokhaM, MODULE.noQuiz],
+          ] as const) {
             const name = see(page, `glance-name-${who.studentid}`);
             await expect(name).toContainText(who.username);
             await expect(name).toHaveAttribute("aria-label", new RegExp(who.username));
             await expectUsername(
-              see(page, `glance-earned-${who.studentid}-${MODULE.first.levelid}`),
+              see(page, `glance-earned-${who.studentid}-${module.levelid}`),
               who.username,
               true
             );
           }
           await expectUsername(
-            see(page, `glance-earned-${L.sokhaM.studentid}-level-${MODULE.first.levelid}`),
+            see(page, `glance-earned-${L.sokhaM.studentid}-level-${MODULE.noQuiz.levelid}`),
             L.sokhaM.username,
             true
           );
@@ -1077,6 +1148,12 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
   test.use({ viewport: size });
   test.describe.configure({ timeout: 120_000 });
 
+  test.beforeEach(async ({ page }) => {
+    await neverPlay(page);
+  });
+
+  // The test takes a quiz as the learner the suite shares: it stores results
+  // for that learner, as no seed makes a learner for this test alone.
   for (const design of DESIGNS) {
     test(`${design}: the teacher sees what the learner sees`, async ({ page, browser, baseURL }) => {
       const teacher = design === "kids" ? KIDS_TEACHER : CORPORATE_TEACHER;
@@ -1093,10 +1170,33 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       test.skip((await classes).status() === 404, "this student API has no teacher routes");
       await expect(see(page, "teacher-class-stats")).toBeVisible();
 
-      const theirs = await browser.newContext({ baseURL, viewport: size });
+      const openTheLearner = async () => {
+        await go(page, design, "learners");
+        await page.getByTestId("teacher-search").filter({ visible: true }).fill(learner.username);
+        const row = startingWith(page, "teacher-learner-").and(page.getByRole("button"));
+        await expect(row).toHaveCount(1);
+        await row.click();
+        await expect(see(page, "teacher-learner-percent")).toBeVisible();
+      };
+      // How often each quiz has been tried, by the name it is listed under.
+      const triesByTitle = async () => {
+        const all = see(page, "teacher-quiz-show-all");
+        if (await all.count()) await all.click();
+        await expect(all).toHaveCount(0);
+        const counted = new RegExp(T["teacher.tries"].replace("{{count}}", "(\\d+)"));
+        const lines = await see(page, "teacher-quiz-row").evaluateAll((rows) =>
+          rows.map((row) => (row.querySelector('[aria-hidden="true"]') as HTMLElement).innerText.split("\n"))
+        );
+        return new Map(lines.map(([title, detail]) => [title, Number(detail.match(counted)![1])]));
+      };
+      await openTheLearner();
+      const before = await triesByTitle();
+
+      const theirs = await browser.newContext({ baseURL, viewport: size, timezoneId: "Asia/Phnom_Penh" });
       let own: Awaited<ReturnType<typeof readMyProgress>>;
       try {
         const mine = await theirs.newPage();
+        await neverPlay(mine);
         await mine.goto("/");
         await mine.locator('input[type="text"]').first().fill(learner.username);
         await mine.locator('input[type="password"]').first().fill(learner.password);
@@ -1112,23 +1212,22 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       expect(own.total).toBeGreaterThan(0);
 
       // A reload, so that no earlier answer is shown.
-      await page.reload();
+      await page.goto("/teacher");
       await expect(see(page, "teacher-class-stats")).toBeVisible();
-      await go(page, design, "learners");
-      await page.getByTestId("teacher-search").filter({ visible: true }).fill(learner.username);
-      const row = startingWith(page, "teacher-learner-").and(page.getByRole("button"));
-      await expect(row).toHaveCount(1);
-      await row.click();
+      await openTheLearner();
 
       await expect(see(page, "teacher-learner-percent")).toHaveText(own.percent);
-      await expect(see(page, "teacher-learner-summary")).toContainText(
+      await expect(drawn(see(page, "teacher-learner-summary"))).toContainText(
         t("screen.myProgress.lessonsOfTotal", { done: own.done, total: own.total })
       );
       // The quiz just taken is the newest.
-      const quiz = see(page, "teacher-quiz-row").first();
+      const quiz = drawn(see(page, "teacher-quiz-row").first());
       await expect(quiz).toContainText(t("screen.level.lessonChip", { n: 1 }));
       await expect(quiz).toContainText("100%");
       await expect(quiz).toContainText(T["teacher.passed"]);
+      // And it is one try more than before: an old pass cannot stand for it.
+      const title = (await quiz.innerText()).split("\n")[0];
+      await expect.poll(async () => (await triesByTitle()).get(title)).toBe((before.get(title) ?? 0) + 1);
     });
   }
 }

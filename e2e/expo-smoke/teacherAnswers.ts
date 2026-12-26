@@ -2,7 +2,12 @@
  * Invented answers of the six teacher routes of the student API, as functions
  * of "now" so that no date goes stale. The shapes are those of the learner
  * app's src/models/Teacher.ts (and of the server's `lessonquiz` on a tried
- * quiz). Two answers about the same learner agree with each other.
+ * quiz). What two answers say about one learner comes from the same constants:
+ * when they were last active (no try, award or certificate is newer), their
+ * tries (TRIES, which also gives "stuck"), and their awards and certificates.
+ * One thing is not modelled: a learner with ten lessons in all shows them in
+ * the first and the third module, also where they have tried quizzes of the
+ * second.
  *
  * Two teachers: the first has three classes (one of them empty), the second one
  * class of its own with no name in common with the first.
@@ -114,23 +119,26 @@ export const QUIZ_NAME = { twoA: "Invented quiz A", twoB: "សាកល្បង
 /** [learner, best, tries]. */
 type Try = [Learner, number, number?];
 
-const results = (tries: Try[], now: number) =>
+/** Where sokha.k's try of a quiz stands among their others: 0 is the newest. */
+const triedAt = (who: Learner, place: number) => who.days! + (who === L.sokhaK ? place : 0);
+
+const results = (tries: Try[], now: number, place: number) =>
   tries.map(([who, best, count]) => ({
     studentid: who.studentid,
     tries: count ?? 1,
     best,
     passed: best >= PASS,
-    lasttry: new Date(now - DAY).toISOString(),
+    lasttry: new Date(now - triedAt(who, place) * DAY).toISOString(),
   }));
 
-const standing = (tries: Try[], now: number) => {
+const standing = (tries: Try[], now: number, place = 0) => {
   const passed = tries.filter(([, best]) => best >= PASS).length;
   return {
     tried: tries.length,
     passed,
     average: tries.length ? tries.reduce((sum, [, best]) => sum + best, 0) / tries.length : null,
     hard: tries.length >= 3 && (tries.length - passed) * 3 >= tries.length,
-    results: results(tries, now),
+    results: results(tries, now, place),
   };
 };
 
@@ -174,14 +182,40 @@ const two = (from: number, a: string, b: string, right: [number, number]): Asked
   [2, right[1], question(from + 1, 1, b)],
 ];
 
+/** The quizzes of two questions, as the scores and the learner's quiz page list them. */
+const twoQuestions = {
+  twoA: two(20, "Quiz A, first question", "Quiz A, second question", [1, 3]),
+  twoB: two(30, "Quiz B, first question", "Quiz B, second question", [1, 2]),
+  hard: two(40, "A hard question", "Another hard question", [1, 2]),
+};
+
 const person = ({ studentid, firstname, username }: Person) => ({ studentid, firstname, username });
 const ago = (now: number, days: number | null) =>
   days === null ? null : new Date(now - days * DAY).toISOString();
 
+/** The lesson quizzes of TRIES, in the order sokha.k last tried them. */
+const TRIED_QUIZZES = () =>
+  [
+    { key: "hard", lesson: LESSON.hard, lessonquizid: QUIZ.hard, lessonquizname: "Invented hard quiz" },
+    { key: "twoA", lesson: LESSON.twoQuizzes, lessonquizid: QUIZ.twoA, lessonquizname: QUIZ_NAME.twoA },
+    { key: "twoB", lesson: LESSON.twoQuizzes, lessonquizid: QUIZ.twoB, lessonquizname: QUIZ_NAME.twoB },
+    { key: "counting", lesson: LESSON.counting, lessonquizid: QUIZ.counting, lessonquizname: "Invented counting quiz" },
+  ] as const;
+
+/** A learner's try of one quiz of TRIES. */
+const triesOf = (who: Learner, key: keyof typeof TRIES) => {
+  const found = TRIES[key].find(([other]) => other === who);
+  return found && { best: found[1], tries: found[2] ?? 1 };
+};
+
 function reasonsOf(who: Learner) {
   if (who.reason === "stuck") {
-    const [tries, best] = who === L.sokhaK ? [5, 40] : [4, 55];
-    return [{ reason: "stuck", level: MODULE.main, lesson: LESSON.hard, tries: Math.max(tries, STUCK), best }];
+    // The quiz with the most tries and no pass.
+    const worst = TRIED_QUIZZES()
+      .map(({ key, lesson }) => ({ lesson, ...triesOf(who, key)! }))
+      .filter((quiz) => quiz.tries >= STUCK && quiz.best < PASS)
+      .sort((a, b) => b.tries - a.tries || a.best - b.best)[0];
+    return [{ reason: "stuck", level: MODULE.main, lesson: worst.lesson, tries: worst.tries, best: worst.best }];
   }
   if (who.reason === "inactive") return [{ reason: "inactive", days: who.days }];
   return who.reason ? [{ reason: who.reason }] : [];
@@ -195,17 +229,27 @@ const listed = (who: Learner, now: number) => ({
   reasons: reasonsOf(who),
 });
 
-const award = (who: Learner, now: number, days: number, module = MODULE.first) => ({
+/**
+ * Awards and certificates of the first class, newest first: [learner, days
+ * ago, module]. The learner has finished every lesson of that module, and was
+ * active no longer ago.
+ */
+const earned = (): Array<[Learner, number, typeof MODULE.main]> => [
+  [L.sokhaK, 2, MODULE.first],
+  [L.anna, 3, MODULE.first],
+  [L.sokhaM, 4, MODULE.noQuiz],
+];
+const award = ([who, days, module]: [Learner, number, typeof MODULE.main], now: number) => ({
   studentid: who.studentid,
   earnedat: ago(now, days),
   level: module,
 });
-const certificate = (who: Learner, now: number, days: number) => ({
+const certificate = ([who, days, module]: [Learner, number, typeof MODULE.main], now: number) => ({
   studentid: who.studentid,
   issuedat: ago(now, days),
   scope: "level",
-  scopeid: MODULE.first.levelid,
-  name: MODULE.first.levelname,
+  scopeid: module.levelid,
+  name: module.levelname,
 });
 
 const overviewModule = (module: typeof MODULE.main, learners: number, current: number) => ({
@@ -247,6 +291,14 @@ export const SECOND_TEACHER: Teacher = {
   learnersOf: { [CLASS.z.standardid]: CLASS_Z },
 };
 
+/** A learner who can sign in, to type a teacher's address with. */
+export const INVENTED_LEARNER = {
+  username: "invented.learner",
+  schooluserid: "a3000000-0000-4000-8000-000000000001",
+  firstname: "Invented",
+  schoolname: "Invented School",
+};
+
 /** Every word of the first teacher's classes that must not outlive a sign-out. */
 export const FIRST_ONLY = [
   CLASS.a.standardname,
@@ -280,8 +332,8 @@ export function overviewAnswer(teacher: Teacher, standardid: string, now: number
               overviewModule(MODULE.noQuiz, learners.length, 0),
             ]
           : [overviewModule(MODULE.main, learners.length, 2)];
-  const newawards = first ? [award(L.sokhaK, now, 1), award(L.sokhaM, now, 2), award(L.anna, now, 3)] : [];
-  const newcertificates = first ? [certificate(L.sokhaM, now, 2), certificate(L.anna, now, 3)] : [];
+  const newawards = first ? earned().map((one) => award(one, now)) : [];
+  const newcertificates = first ? earned().map((one) => certificate(one, now)) : [];
   return {
     asof: new Date(now).toISOString(),
     recent: {
@@ -324,7 +376,22 @@ function quizzesOfSokha(now: number) {
     ...[...FIRST_LESSONS]
       .reverse()
       .map((lesson) => entry(MODULE.first, lesson, 100, 1, quizOf(`e1000000-0000-4000-8000-0000000001${lesson.lessonorder}0`, `Invented quiz ${lesson.lessonorder}`))),
-  ].map((quiz, i) => ({ ...quiz, lasttry: ago(now, i + 1) }));
+  ].map((quiz, i) => ({ ...quiz, lasttry: ago(now, triedAt(L.sokhaK, i)) }));
+}
+
+/** The quizzes of any other learner of the first class, all from their last day. */
+function quizzesFromTries(who: Learner, now: number) {
+  const lessons = TRIED_QUIZZES().flatMap(({ key, lesson, lessonquizid, lessonquizname }) => {
+    const tried = triesOf(who, key);
+    return tried ? [{ lesson, lessonquiz: { lessonquizid, lessonquizname }, ...tried }] : [];
+  });
+  const own = triesOf(who, "module");
+  return [...lessons, ...(own ? [{ lesson: null, lessonquiz: null, ...own }] : [])].map((quiz) => ({
+    level: MODULE.main,
+    ...quiz,
+    passed: quiz.best >= PASS,
+    lasttry: ago(now, who.days),
+  }));
 }
 
 const learnerModule = (module: typeof MODULE.main, done: number, total: number) => ({
@@ -341,6 +408,10 @@ export function learnerAnswer(teacher: Teacher, studentid: string, now: number) 
   )!;
   const who = learners.find((l) => l.studentid === studentid)!;
   const stuck = who === L.sokhaK;
+  const mine = earned().filter(([other]) => other === who);
+  const inFirst = standardid === CLASS.a.standardid;
+  // In the first class: eight lessons of the first module and two of the third.
+  const third = mine.some(([, , module]) => module === MODULE.noQuiz) ? 2 : Math.max(0, who.done - 8);
   const modules = stuck
     ? [
         learnerModule(MODULE.first, 8, 8),
@@ -349,7 +420,11 @@ export function learnerAnswer(teacher: Teacher, studentid: string, now: number) 
         // Nothing finished and nothing tried.
         learnerModule(MODULE.noQuiz, 0, 2),
       ]
-    : [learnerModule(MODULE.main, who.done, who.total)];
+    : !inFirst
+      ? [learnerModule(standardid === CLASS.z.standardid ? MODULE.other : MODULE.main, who.done, who.total)]
+      : who.total === 0
+        ? []
+        : [learnerModule(MODULE.first, who.done - third, 8), learnerModule(MODULE.noQuiz, third, 2)];
   return {
     asof: new Date(now).toISOString(),
     learner: {
@@ -360,9 +435,9 @@ export function learnerAnswer(teacher: Teacher, studentid: string, now: number) 
     totals: { lessonsCompleted: who.done, lessonsTotal: who.total },
     reasons: reasonsOf(who),
     modules,
-    quizzes: stuck ? quizzesOfSokha(now) : [],
-    awards: stuck ? [{ earnedat: ago(now, 1), approximate: false, level: MODULE.first }] : [],
-    certificates: stuck ? [{ ...certificate(who, now, 1), studentid: undefined }] : [],
+    quizzes: stuck ? quizzesOfSokha(now) : inFirst ? quizzesFromTries(who, now) : [],
+    awards: mine.map((one) => ({ ...award(one, now), studentid: undefined, approximate: false })),
+    certificates: mine.map((one) => ({ ...certificate(one, now), studentid: undefined })),
   };
 }
 
@@ -370,10 +445,10 @@ export function moduleAnswer(teacher: Teacher, standardid: string, levelid: stri
   const klass = teacher.classes.find((c) => c.standardid === standardid)!;
   const module = Object.values(MODULE).find((m) => m.levelid === levelid)!;
   const main = module === MODULE.main && standardid === CLASS.a.standardid;
-  const quiz = (lessonquizid: string, lessonquizname: string, tries: Try[]) => ({
+  const quiz = (lessonquizid: string, lessonquizname: string, tries: Try[], place = 0) => ({
     lessonquizid,
     lessonquizname,
-    ...standing(tries, now),
+    ...standing(tries, now, place),
   });
   const lessons =
     module === MODULE.main
@@ -382,8 +457,8 @@ export function moduleAnswer(teacher: Teacher, standardid: string, levelid: stri
           {
             ...LESSON.twoQuizzes,
             quizzes: [
-              quiz(QUIZ.twoA, QUIZ_NAME.twoA, main ? TRIES.twoA : []),
-              quiz(QUIZ.twoB, QUIZ_NAME.twoB, main ? TRIES.twoB : []),
+              quiz(QUIZ.twoA, QUIZ_NAME.twoA, main ? TRIES.twoA : [], 1),
+              quiz(QUIZ.twoB, QUIZ_NAME.twoB, main ? TRIES.twoB : [], 2),
             ],
           },
           { ...LESSON.noQuiz, quizzes: [] },
@@ -398,7 +473,9 @@ export function moduleAnswer(teacher: Teacher, standardid: string, levelid: stri
               quiz(
                 `e1000000-0000-4000-8000-0000000001${l.lessonorder}0`,
                 `Invented quiz ${l.lessonorder}`,
-                standardid === CLASS.a.standardid ? [[L.sokhaK, 100]] : []
+                standardid === CLASS.a.standardid ? [[L.sokhaK, 100]] : [],
+                // Lesson 8 first: after the module's own quiz (place 3).
+                4 + FIRST_LESSONS.length - l.lessonorder
               ),
             ],
           }));
@@ -413,7 +490,8 @@ export function moduleAnswer(teacher: Teacher, standardid: string, levelid: stri
         ? null
         : standing(
             main ? TRIES.module : module === MODULE.first && standardid === CLASS.a.standardid ? [[L.sokhaK, 90]] : [],
-            now
+            now,
+            3
           ),
   };
 }
@@ -423,11 +501,12 @@ const quizStanding = (
   lessonquizname: string | null,
   tries: Try[],
   questions: Asked[],
-  now: number
+  now: number,
+  place = 0
 ) => ({
   lessonquizid,
   lessonquizname,
-  ...standing(tries, now),
+  ...standing(tries, now, place),
   questions: tries.length ? asked(questions, tries.length) : [],
 });
 
@@ -441,11 +520,11 @@ export function lessonAnswer(teacher: Teacher, standardid: string, lessonid: str
       ? [quizStanding(QUIZ.counting, "Invented counting quiz", tries("counting"), COUNTING_QUESTIONS, now)]
       : lesson === LESSON.twoQuizzes
         ? [
-            quizStanding(QUIZ.twoA, QUIZ_NAME.twoA, tries("twoA"), two(20, "Quiz A, first question", "Quiz A, second question", [1, 3]), now),
-            quizStanding(QUIZ.twoB, QUIZ_NAME.twoB, tries("twoB"), two(30, "Quiz B, first question", "Quiz B, second question", [1, 2]), now),
+            quizStanding(QUIZ.twoA, QUIZ_NAME.twoA, tries("twoA"), twoQuestions.twoA, now, 1),
+            quizStanding(QUIZ.twoB, QUIZ_NAME.twoB, tries("twoB"), twoQuestions.twoB, now, 2),
           ]
         : lesson === LESSON.hard
-          ? [quizStanding(QUIZ.hard, "Invented hard quiz", tries("hard"), two(40, "A hard question", "Another hard question", [1, 2]), now)]
+          ? [quizStanding(QUIZ.hard, "Invented hard quiz", tries("hard"), twoQuestions.hard, now)]
           : [];
   return {
     asof: new Date(now).toISOString(),
@@ -526,7 +605,9 @@ function quizWords(lessonquizid: string): Asked_[] {
       .sort((a, b) => a[0] - b[0])
       .map(([, , q]) => said(q.templatetypeid === 1 ? q.questiontext : `Counting, ${q.questionid.slice(-2)}`, q.questionid));
   }
-  return [];
+  const two =
+    lessonquizid === QUIZ.twoA ? twoQuestions.twoA : lessonquizid === QUIZ.twoB ? twoQuestions.twoB : twoQuestions.hard;
+  return two.map(([, , q]) => said(q.questiontext, q.questionid));
 }
 
 export function lessonContent(lessonid: string) {
@@ -534,9 +615,14 @@ export function lessonContent(lessonid: string) {
   const quizzes =
     lesson === LESSON.counting
       ? [[QUIZ.counting, "Invented counting quiz"]]
-      : lesson === LESSON.noQuiz
-        ? []
-        : [[QUIZ.hard, "Invented hard quiz"]];
+      : lesson === LESSON.twoQuizzes
+        ? [
+            [QUIZ.twoA, QUIZ_NAME.twoA],
+            [QUIZ.twoB, QUIZ_NAME.twoB],
+          ]
+        : lesson === LESSON.noQuiz
+          ? []
+          : [[QUIZ.hard, "Invented hard quiz"]];
   return {
     ...lesson,
     lessonheading: lesson.lessonname,

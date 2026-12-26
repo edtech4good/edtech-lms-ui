@@ -13,6 +13,7 @@ export const T = {
   "screen.myProgress.retry": "ព្យាយាមម្តងទៀត",
   "screen.lesson.status.todo": "មិនទាន់ចាប់ផ្តើម",
   "screen.lesson.status.done": "បានបញ្ចប់",
+  "screen.lesson.status.quizTodo": "មិនទាន់ចាប់ផ្ដើម · ត្រូវប្រឡងឱ្យជាប់ដើម្បីបញ្ចប់មេរៀន",
   "screen.level.lessonChip": "មេរៀនទី {{n}}",
   "screen.level.moduleQuiz.chip": "តេស្តម៉ូឌុល",
   "screen.offline.needsConnection": "ទំព័រនេះត្រូវការអ៊ីនធឺណិតនៅពេលបើកលើកដំបូង។ សូមភ្ជាប់អ៊ីនធឺណិត រួចព្យាយាមម្តងទៀត។",
