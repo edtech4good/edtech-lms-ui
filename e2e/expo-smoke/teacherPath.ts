@@ -876,6 +876,9 @@ export function teacherPathTests(size: { width: number; height: number }, widths
               )
             );
           await expect(startingWith(page, "glance-row-")).toHaveCount(10);
+          // The names are drawn, not only read out.
+          for (const who of [L.anna, L.bora, L.long])
+            await expectDrawn(see(page, `glance-name-${who.studentid}`), who.firstname);
 
           await expect(cell(page, L.anna, LESSON.counting.lessonid)).toContainText(
             sentenceOf("Anna", lessonLabel(1), T["teacher.passed"])
@@ -1153,7 +1156,10 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
   });
 
   // The test takes a quiz as the learner the suite shares: it stores results
-  // for that learner, as no seed makes a learner for this test alone.
+  // for that learner, as no seed makes a learner for this test alone. After a
+  // pass the server stores no further try of a quiz, so on a database where the
+  // learner has passed it already the test is skipped: an earlier run's result
+  // could not be told from this one's.
   for (const design of DESIGNS) {
     test(`${design}: the teacher sees what the learner sees`, async ({ page, browser, baseURL }) => {
       const teacher = design === "kids" ? KIDS_TEACHER : CORPORATE_TEACHER;
@@ -1191,6 +1197,15 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       };
       await openTheLearner();
       const before = await triesByTitle();
+      // triesByTitle has shown every row.
+      const rows = await see(page, "teacher-quiz-row").evaluateAll((all) =>
+        all.map((row) => (row as HTMLElement).textContent + "\n" + (row as HTMLElement).innerText)
+      );
+      const passedAlready = rows.some((row) => {
+        const lines = row.split("\n");
+        return row.includes(t("screen.level.lessonChip", { n: 1 })) && lines.includes(T["teacher.passed"]);
+      });
+      test.skip(passedAlready, "the learner has passed this quiz: reset the database to run this test");
 
       const theirs = await browser.newContext({ baseURL, viewport: size, timezoneId: "Asia/Phnom_Penh" });
       let own: Awaited<ReturnType<typeof readMyProgress>>;
