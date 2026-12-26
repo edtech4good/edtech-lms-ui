@@ -99,7 +99,9 @@ export async function inventServer(page: Page, design: Design): Promise<Invented
       const path = url.pathname;
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
       server.requests.push({ method: request.method(), path });
-      if (server.down?.test(path)) return route.abort("internetdisconnected").catch(() => undefined);
+      // A teacher route that is down is counted as asked for first (below).
+      if (server.down?.test(path) && !path.startsWith("/teacher/"))
+        return route.abort("internetdisconnected").catch(() => undefined);
 
       if (path.endsWith("/auth/login")) {
         const found = teachers.find((x) => x.teacher.username === request.postDataJSON()?.studentusername);
@@ -120,6 +122,7 @@ export async function inventServer(page: Page, design: Design): Promise<Invented
 
       server.asked.push(path);
       if (server.held) await server.held;
+      if (server.down?.test(path)) return route.abort("internetdisconnected").catch(() => undefined);
       const who = claimsOf(request.headers()["authorization"]).sub;
       const teacher = teachers.find((x) => x.teacher.schooluserid === who)?.teacher;
       if (!teacher) return send(route, false, 401);
