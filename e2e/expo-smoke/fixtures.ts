@@ -70,11 +70,12 @@ export const KIDS_TEACHERS_LEARNER = {
 };
 
 /**
- * The learner of the preview's tests against the real student API: one of the
- * learners `seed:dcrs` makes that no other spec signs in.
+ * The learner of the preview's test against the real student API: a corporate
+ * learner no other spec signs in as. The seeds make no such learner, so none is
+ * named here: set E2E_EXPO_PREVIEW_LEARNER, or the test is skipped.
  */
 export const PREVIEW_LEARNER = {
-  username: process.env.E2E_EXPO_PREVIEW_LEARNER ?? "corp.three",
+  username: process.env.E2E_EXPO_PREVIEW_LEARNER,
   password: process.env.E2E_EXPO_CORPORATE_PASS ?? DEFAULT_PASSWORD,
 };
 

@@ -4,7 +4,7 @@
  * lessons have none, and against the real student API only the practice and
  * quiz rows are tapped.
  */
-import { test, expect, Page, Request } from "@playwright/test";
+import { test, expect, Page, Locator, Request } from "@playwright/test";
 import {
   CORPORATE_TEACHER,
   KM,
@@ -18,6 +18,8 @@ import {
   Invented,
   back,
   choose,
+  clockOfPage,
+  drawn,
   fillSignIn,
   firstWords,
   go,
@@ -25,6 +27,7 @@ import {
   inventServer,
   learnerRow,
   learnerRows,
+  neverPlay,
   openLearners,
   openLesson,
   openModuleQuiz,
@@ -32,6 +35,7 @@ import {
   openScores,
   otherDesign,
   readMyProgress,
+  sectionName,
   see,
   startingWith,
 } from "./teacherPath";
@@ -40,11 +44,6 @@ import * as A from "./teacherAnswers";
 import type { Design } from "./teacherAnswers";
 
 const { L, CLASS, MODULE, LESSON, QUIZ } = A;
-
-/** Nothing that plays is ever asked for, whatever a page holds. */
-async function neverPlay(page: Page) {
-  await page.route(/\.(mp4|m4v|webm|mov|mp3|m4a|wav|ogg)(\?|$)/i, (route) => route.abort());
-}
 
 const address = (rest: string) => new RegExp(`/teacher/${rest}`);
 const lessonPage = (lessonid: string) => address(`preview/?\\?.*lessonid=${lessonid}`);
@@ -83,6 +82,38 @@ async function answerAll(page: Page, questions: Question[], oneWrong = false) {
 
 const close = (page: Page) => see(page, "preview-close").click();
 
+/** Answers a module quiz: nothing says right or wrong along the way. */
+async function answerModuleQuiz(page: Page, questions: Question[]) {
+  for (let i = 0; i < questions.length; i++) {
+    await expect(counter(page)).toHaveText(new RegExp(`^${i + 1}\\D+${questions.length}$`));
+    await expectStrip(page);
+    await answer(page, await questionOnScreen(page, () => questions), true);
+  }
+  await expect(page).toHaveURL(address("preview/result"));
+  await expectStrip(page);
+}
+
+/** Collects the messages the app shows the person, such as "saved on this device". */
+function messagesOf(page: Page) {
+  const messages: string[] = [];
+  page.on("dialog", (dialog) => {
+    messages.push(dialog.message());
+    void dialog.dismiss();
+  });
+  return messages;
+}
+
+/** What the app keeps for later: results not yet sent, and marks of progress. */
+const keptForLater = (page: Page) =>
+  page.evaluate(() => {
+    const root = JSON.parse(localStorage.getItem("persist:root") ?? "{}");
+    return {
+      queued: root.pendingResult ? JSON.parse(root.pendingResult).items : "not kept",
+      marks: root.activityProgress ? JSON.parse(root.activityProgress).byUser : "not kept",
+    };
+  });
+const NOTHING_KEPT = { queued: [], marks: {} };
+
 /** What the browser keeps, as one text: the teacher's answers are in the tab's own storage. */
 const stored = (page: Page) =>
   page.evaluate(() => [...Object.entries(localStorage), ...Object.entries(sessionStorage)].join("\n"));
@@ -100,6 +131,24 @@ async function logOut(page: Page, design: Design) {
   await page.getByTestId("logout-confirm").click();
   await expect(page).toHaveURL(/\/login/);
 }
+
+/** The sign-in form that is on screen, filled for the invented learner. */
+async function fillLearnerSignIn(page: Page) {
+  await page.locator('input[type="text"]').filter({ visible: true }).first().fill(A.INVENTED_LEARNER.username);
+  await page.locator('input[type="password"]').filter({ visible: true }).first().fill("invented");
+  const words = new RegExp(`^(${T["screen.login.loginButton"]}|${T["screen.login.signInButton"]})$`);
+  await page.getByText(words).filter({ visible: true }).click();
+  await page.waitForURL(/\/home/, { timeout: 15_000 });
+}
+
+async function signInInventedLearner(page: Page) {
+  await page.goto("/");
+  await fillLearnerSignIn(page);
+}
+
+/** A number or a word, drawn as a text of its own. */
+const expectDrawn = (box: Locator, text: string) =>
+  expect(box.getByText(text, { exact: true }).first()).toBeVisible();
 
 export function teacherPreviewTests(size: { width: number; height: number }) {
   test.use({ viewport: size });
@@ -119,6 +168,7 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
       });
 
       test("preview: a lesson, its practice and its quiz are gone through and nothing is saved", async ({ page }) => {
+        const messages = messagesOf(page);
         await openLesson(page, design, LESSON.counting);
         await see(page, "quiz-filter-notYet").click();
         await expect(see(page, "quiz-filter-notYet")).toHaveAttribute("aria-checked", "true");
@@ -142,6 +192,10 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         await page.getByRole("button", { name: KM.finishButton, exact: true }).filter({ visible: true }).click();
         await expect(page).toHaveURL(lessonPage(LESSON.counting.lessonid));
         await expectStrip(page);
+        // The rows stand as before.
+        await expect(practiceRow(page)).toContainText(T["screen.lesson.status.todo"]);
+        await expect(quizRow(page)).toContainText(T["screen.lesson.status.quizTodo"]);
+        await expect(quizRow(page)).not.toContainText(T["screen.lesson.status.done"]);
 
         await close(page);
         await expect(page).toHaveURL(address(`scores/${LESSON.counting.lessonid}`));
@@ -154,7 +208,125 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
           expect(paths).toContain(asked);
         }
         expect(walk.filter((r) => r.method !== "GET")).toEqual([]);
-        expect(paths).not.toContain("/lesson/learning/");
+        expect(messages).toEqual([]);
+        expect(await keptForLater(page)).toEqual(NOTHING_KEPT);
+      });
+
+      test("preview: the module quiz is finished, nothing is saved, and its result loaded again leads to Scores", async ({
+        page,
+      }) => {
+        const messages = messagesOf(page);
+        await openModuleQuiz(page, design);
+        const from = server.requests.length;
+        await see(page, "quiz-preview").click();
+        await answerModuleQuiz(page, questionsIn({ data: A.levelQuestions(MODULE.main.levelid) }));
+        expect(server.requests.slice(from).filter((r) => r.method !== "GET")).toEqual([]);
+        expect(messages).toEqual([]);
+        expect(await keptForLater(page)).toEqual(NOTHING_KEPT);
+
+        await page.reload();
+        await expect(page).toHaveURL(address("scores"));
+        await expect(page).not.toHaveURL(address("preview"));
+        await expect(see(page, "quiz-learners").or(see(page, "module-choice")).first()).toBeVisible();
+        await expect(page.getByTestId("preview-strip")).toHaveCount(0);
+      });
+
+      test("preview: a result loaded again shows the lesson, not a result of nothing", async ({ page }) => {
+        await openLesson(page, design, LESSON.counting);
+        await see(page, "quiz-preview").click();
+        await quizRow(page).click();
+        await answerAll(page, questionsIn({ data: A.quizQuestions(QUIZ.counting) }));
+        await expect(page).toHaveURL(address("preview/result"));
+        await page.reload();
+        await expect(page).toHaveURL(lessonPage(LESSON.counting.lessonid));
+        await expectStrip(page);
+        await expect(quizRow(page)).toBeVisible();
+        await expect(page.getByTestId("result-picture")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: KM.finishButton, exact: true })).toHaveCount(0);
+      });
+
+      test("preview: its address without a lesson shows Scores, and the menu works", async ({ page }) => {
+        await openMyClass(page);
+        await page.goto("/teacher/preview");
+        await expect(page).toHaveURL(/\/teacher\/scores\/?$/);
+        await expect(see(page, `scores-lesson-${LESSON.counting.lessonid}`)).toBeVisible();
+        await expect(page.getByTestId("preview-strip")).toHaveCount(0);
+        await go(page, design, "class");
+        await expectDrawn(see(page, "teacher-stat-learners"), "12");
+      });
+
+      test("preview: a page that cannot be drawn says so, with Back and Retry", async ({ page }) => {
+        await openLesson(page, design, LESSON.counting);
+        let broken = true;
+        server.change = (path, data) => {
+          if (broken && path.endsWith("/learning")) data.lessonpractices = 5;
+        };
+        const message = see(page, "teacher-unavailable-message");
+        await see(page, "quiz-preview").click();
+        await expect(message).toHaveText(T["screen.offline.unavailable"]);
+        await expect(see(page, "teacher-unavailable-retry")).toBeVisible();
+        // The corporate menu is not part of the page that failed. The kids menu
+        // is opened from a header, which a page of the preview has of its own.
+        if (design === "corporate") {
+          const place = hasTabs(page, design)
+            ? page.getByTestId("tab-teacher-class")
+            : page.getByRole("button", { name: sectionName(design, "class"), exact: true }).filter({ visible: true });
+          await expect(place).toBeVisible();
+        }
+
+        await see(page, "teacher-unavailable-back").click();
+        await expect(page).toHaveURL(address(`scores/${LESSON.counting.lessonid}`));
+        await expect(see(page, "quiz-learners")).toBeVisible();
+
+        await see(page, "quiz-preview").click();
+        await expect(message).toBeVisible();
+        broken = false;
+        // The app first draws what it kept of the answer that failed, while it
+        // asks again: the lesson can take a second press of Retry.
+        await expect(async () => {
+          const retry = see(page, "teacher-unavailable-retry");
+          if (await retry.count()) await retry.click({ timeout: 1_000 });
+          await expect(see(page, "preview-strip")).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 15_000 });
+        await expectStrip(page);
+        await expect(practiceRow(page)).toBeVisible();
+        await close(page);
+        await expect(page).toHaveURL(address(`scores/${LESSON.counting.lessonid}`));
+
+        // What was seen before is still there without the server.
+        server.down = /./;
+        await go(page, design, "class");
+        await expectDrawn(see(page, "teacher-stat-learners"), "12");
+      });
+
+      test("preview address: a signed-in learner who types it lands on a page of their own", async ({ page }) => {
+        await signInInventedLearner(page);
+        for (const rest of [
+          `?lessonid=${LESSON.counting.lessonid}`,
+          `/quiz?kind=level&levelid=${MODULE.main.levelid}`,
+        ]) {
+          await page.goto(`/teacher/preview${rest}`);
+          await expect(page).toHaveURL(/\/home/);
+          await expect(page.getByTestId("preview-strip")).toHaveCount(0);
+          await expect(page.getByTestId("question-heading")).toHaveCount(0);
+        }
+      });
+
+      test("preview address: a learner who signs in after a teacher cannot go back into it", async ({ page }) => {
+        await openLesson(page, design, LESSON.counting);
+        await see(page, "quiz-preview").click();
+        await expectStrip(page);
+        await close(page);
+        await go(page, design, "class");
+        await logOut(page, design);
+        // Without loading the app anew: the browser still has the teacher's addresses.
+        await fillLearnerSignIn(page);
+        for (let step = 0; step < 2; step++) {
+          await page.goBack();
+          await page.waitForLoadState("networkidle");
+          await expect(page).toHaveURL(/\/home/);
+          await expect(page.getByTestId("preview-strip")).toHaveCount(0);
+        }
       });
 
       test("preview: a hard question opens the quiz at that question, and Close leads back", async ({ page }) => {
@@ -204,12 +376,16 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         await quizRow(page).click();
         await expect(page).toHaveURL(address("preview/quiz"));
         await expectStrip(page);
+        await expect(page.getByTestId("question-heading").last()).toHaveText("A hard question");
+        await expect(counter(page)).toHaveText(/^1\D+2$/);
       });
 
       test("kept answers: after a reload with no server, what was seen shows and says so", async ({ page }) => {
         await openLearners(page, design);
+        const listAt = await clockOfPage(page);
         await learnerRow(page, L.anna).click();
         await expect(see(page, "teacher-learner-percent")).toHaveText("80%");
+        const learnerAt = await clockOfPage(page);
         await expect.poll(() => stored(page)).toContain(`learner/${L.anna.studentid}`);
 
         server.down = /./;
@@ -218,12 +394,15 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         const saved = T["teacher.saved"].split("{{")[0];
         await expect(see(page, "teacher-learner-percent")).toHaveText("80%");
         await expect(note).toContainText(saved);
+        await expect(note).toContainText(learnerAt);
         await go(page, design, "class");
-        await expect(see(page, "teacher-stat-learners")).toContainText("12");
+        await expect(drawn(see(page, "teacher-stat-learners"))).toContainText("12");
         await expect(note).toContainText(saved);
+        await expect(note).toContainText(listAt);
         await go(page, design, "learners");
         await expect(learnerRows(page).first()).toBeVisible();
         await expect(note).toContainText(saved);
+        await expect(note).toContainText(listAt);
         await learnerRow(page, L.bora).click();
         await expect(see(page, "teacher-unavailable-message")).toHaveText(T["screen.offline.needsConnection"]);
 
@@ -233,8 +412,6 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         await back(page);
         await go(page, design, "class");
         await expect(see(page, "teacher-class-stats")).toBeVisible();
-        const retry = see(page, "teacher-saved-retry");
-        if (await retry.isVisible()) await retry.click();
         await expect(note).toHaveCount(0);
       });
 
@@ -273,8 +450,8 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
 
 // ---- against the real student API ---------------------------------------------------------------------------------
 
-/** The seed's lesson that both tests below open. */
-const DCRS_LESSON = { lessonid: "c0000000-0000-4000-8000-000000000008", name: "Why direction matters" };
+/** The seed's lesson that the test below opens. */
+const SEED_LESSON = { lessonid: "c0000000-0000-4000-8000-000000000008" };
 
 /** The corporate design only: the seed's kids teachers have no module to open. */
 export function teacherPreviewRealServerTests(size: { width: number; height: number }) {
@@ -287,25 +464,17 @@ export function teacherPreviewRealServerTests(size: { width: number; height: num
 
   async function signInLearner(page: Page) {
     await page.goto("/");
-    await page.locator('input[type="text"]').filter({ visible: true }).first().fill(PREVIEW_LEARNER.username);
+    await page.locator('input[type="text"]').filter({ visible: true }).first().fill(PREVIEW_LEARNER.username!);
     await page.locator('input[type="password"]').filter({ visible: true }).first().fill(PREVIEW_LEARNER.password);
     const words = new RegExp(`^(${T["screen.login.loginButton"]}|${T["screen.login.signInButton"]})$`);
     await page.getByText(words).filter({ visible: true }).click();
     await page.waitForURL(/\/home/, { timeout: 15_000 });
   }
 
-  test("preview address: a signed-in learner who types it lands on a page of their own", async ({ page }) => {
-    await signInLearner(page);
-    for (const rest of [`?lessonid=${DCRS_LESSON.lessonid}`, "/quiz?kind=level&levelid=c0000000-0000-4000-8000-000000000006"]) {
-      await page.goto(`/teacher/preview${rest}`);
-      await expect(page).toHaveURL(/\/home/);
-      await expect(page.getByTestId("preview-strip")).toHaveCount(0);
-      await expect(page.getByTestId("question-heading")).toHaveCount(0);
-    }
-  });
-
+  // The preview is the teacher's: nothing here stores a result for the learner.
   test("preview: after it, a learner on the same browser finds nothing of it", async ({ page }) => {
     test.skip(!CORPORATE_TEACHER.username, "E2E_EXPO_CORPORATE_TEACHER is not set");
+    test.skip(!PREVIEW_LEARNER.username, "E2E_EXPO_PREVIEW_LEARNER is not set: the seeds make no learner of its own");
     const requests: Request[] = [];
     page.on("request", (request) => requests.push(request));
 
@@ -322,6 +491,10 @@ export function teacherPreviewRealServerTests(size: { width: number; height: num
       return { rows, progress };
     };
     const before = await theirs();
+    // Against before alone, a mark left by an earlier run would pass for good.
+    expect(before.rows[0]).toContain(T["screen.lesson.status.todo"]);
+    expect(before.rows[1]).toContain(T["screen.lesson.status.quizTodo"]);
+    expect(before.progress.done).toBe(0);
 
     const loaded: { practice: Question[]; quiz: Question[] } = { practice: [], quiz: [] };
     await page.route(/\/question\/(practice|quiz)\/[^/?]+(\?|$)/, async (route) => {
@@ -339,19 +512,19 @@ export function teacherPreviewRealServerTests(size: { width: number; height: num
     await expect(see(page, "teacher-class-stats")).toBeVisible();
     const from = requests.length;
     await go(page, "corporate", "scores");
-    await see(page, `scores-lesson-${DCRS_LESSON.lessonid}`).click();
+    await see(page, `scores-lesson-${SEED_LESSON.lessonid}`).click();
     await see(page, "quiz-preview").click();
-    await expect(page).toHaveURL(lessonPage(DCRS_LESSON.lessonid));
+    await expect(page).toHaveURL(lessonPage(SEED_LESSON.lessonid));
     await practiceRow(page).click();
     await expect.poll(() => loaded.practice.length).toBeGreaterThan(0);
     await answerAll(page, loaded.practice);
-    await expect(page).toHaveURL(lessonPage(DCRS_LESSON.lessonid));
+    await expect(page).toHaveURL(lessonPage(SEED_LESSON.lessonid));
     await quizRow(page).click();
     await expect.poll(() => loaded.quiz.length).toBeGreaterThan(0);
     await answerAll(page, loaded.quiz);
     await expect(page).toHaveURL(address("preview/result"));
     await close(page);
-    await expect(page).toHaveURL(address(`scores/${DCRS_LESSON.lessonid}`));
+    await expect(page).toHaveURL(address(`scores/${SEED_LESSON.lessonid}`));
 
     const appOrigin = new URL(page.url()).origin;
     const walk = requests
@@ -359,7 +532,6 @@ export function teacherPreviewRealServerTests(size: { width: number; height: num
       .filter((r) => new URL(r.url()).origin !== appOrigin && r.method() !== "OPTIONS");
     expect(walk.length).toBeGreaterThan(3);
     expect(walk.filter((r) => r.method() !== "GET").map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([]);
-    expect(walk.filter((r) => r.url().includes("/lesson/learning/"))).toEqual([]);
 
     await logOut(page, "corporate");
     await page.unrouteAll({ behavior: "ignoreErrors" });
