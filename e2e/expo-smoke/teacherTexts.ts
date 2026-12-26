@@ -114,6 +114,10 @@ export const T = {
   "teacher.grid.noQuiz": "ម៉ូឌុលនេះមិនមានតេស្តទេ",
   "teacher.loading": "កំពុងផ្ទុក",
   "teacher.refresh": "ផ្ទុកឡើងវិញ",
+  "teacher.preview.openLesson": "បើកមើលមេរៀននេះ ដូចដែលសិស្សឃើញ",
+  "teacher.preview.openQuiz": "បើកមើលតេស្តនេះ ដូចដែលសិស្សឃើញ",
+  "teacher.preview.openQuestion": "បើកមើលសំណួរនេះ ដូចដែលសិស្សឃើញ",
+  "teacher.preview.note": "នេះជាអ្វីដែលសិស្សឃើញ។ គ្មានអ្វីត្រូវបានរក្សាទុកទេ។",
 } as const;
 
 export type TextKey = keyof typeof T;

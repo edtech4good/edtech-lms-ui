@@ -6,6 +6,7 @@
  */
 import { test } from "@playwright/test";
 import { teacherPathTests, teacherRealServerTests } from "./teacherPath";
+import { teacherPreviewTests, teacherPreviewRealServerTests } from "./teacherPreview";
 
 test.describe("expo web teacher pages (wide)", () => {
   teacherPathTests({ width: 1280, height: 800 }, [820, 1280]);
@@ -13,4 +14,12 @@ test.describe("expo web teacher pages (wide)", () => {
 
 test.describe("expo web teacher pages, real student API", () => {
   teacherRealServerTests({ width: 1280, height: 800 });
+});
+
+test.describe("expo web teacher preview (wide)", () => {
+  teacherPreviewTests({ width: 1280, height: 800 });
+});
+
+test.describe("expo web teacher preview, real student API", () => {
+  teacherPreviewRealServerTests({ width: 1280, height: 800 });
 });

@@ -25,14 +25,14 @@ import { T, t } from "./teacherTexts";
 import * as A from "./teacherAnswers";
 import type { Design } from "./teacherAnswers";
 
-const DESIGNS: Design[] = ["kids", "corporate"];
-const otherDesign = (design: Design): Design => (design === "kids" ? "corporate" : "kids");
+export const DESIGNS: Design[] = ["kids", "corporate"];
+export const otherDesign = (design: Design): Design => (design === "kids" ? "corporate" : "kids");
 
 const { L, CLASS, MODULE, LESSON, QUIZ, QUIZ_NAME } = A;
 
 // ---- the server, invented -----------------------------------------------------------------------------------------
 
-interface Invented {
+export interface Invented {
   /** While set, the teacher routes that match it get no answer at all. */
   down: RegExp | null;
   /** Ids that are answered "not found". */
@@ -43,6 +43,8 @@ interface Invented {
   change: ((path: string, data: any) => void) | null;
   /** The teacher routes asked for, in order. */
   asked: string[];
+  /** Every request that left the app's own address, in order (no preflights). */
+  requests: { method: string; path: string }[];
 }
 
 const CORS = {
@@ -79,8 +81,8 @@ function tokenFor(teacher: A.Teacher, design: Design): string {
  * Answers every request that leaves the app's own address. Nothing reaches the
  * student API, so no sign-in of the suite's accounts is ended.
  */
-async function inventServer(page: Page, design: Design): Promise<Invented> {
-  const server: Invented = { down: null, gone: new Set(), held: null, change: null, asked: [] };
+export async function inventServer(page: Page, design: Design): Promise<Invented> {
+  const server: Invented = { down: null, gone: new Set(), held: null, change: null, asked: [], requests: [] };
   const teachers = [
     { teacher: A.FIRST_TEACHER, design },
     { teacher: A.SECOND_TEACHER, design: otherDesign(design) },
@@ -96,6 +98,8 @@ async function inventServer(page: Page, design: Design): Promise<Invented> {
       const url = new URL(request.url());
       const path = url.pathname;
       if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+      server.requests.push({ method: request.method(), path });
+      if (server.down?.test(path)) return route.abort("internetdisconnected").catch(() => undefined);
 
       if (path.endsWith("/auth/login")) {
         const found = teachers.find((x) => x.teacher.username === request.postDataJSON()?.studentusername);
@@ -106,11 +110,16 @@ async function inventServer(page: Page, design: Design): Promise<Invented> {
         const found = teachers.find((x) => x.teacher.schoolname === url.searchParams.get("schoolname"));
         return send(route, { uitheme: found?.design ?? design, brandingconfig: null });
       }
+      // The lesson's own routes, as the preview reads them.
+      const [, first, second, third, fourth] = path.split("/");
+      if (first === "lesson" && third === "learning") return send(route, A.lessonContent(second));
+      if (first === "question" && second === "practice") return send(route, A.practiceQuestions());
+      if (first === "question" && second === "quiz") return send(route, A.quizQuestions(third));
+      if (first === "question" && second === "level") return send(route, A.levelQuestions(fourth ?? third));
       if (!path.startsWith("/teacher/")) return send(route, {});
 
       server.asked.push(path);
       if (server.held) await server.held;
-      if (server.down?.test(path)) return route.abort("internetdisconnected").catch(() => undefined);
       const who = claimsOf(request.headers()["authorization"]).sub;
       const teacher = teachers.find((x) => x.teacher.schooluserid === who)?.teacher;
       if (!teacher) return send(route, false, 401);
@@ -134,16 +143,16 @@ async function inventServer(page: Page, design: Design): Promise<Invented> {
 
 // ---- the app ------------------------------------------------------------------------------------------------------
 
-const see = (page: Page, testid: string): Locator => page.getByTestId(testid).filter({ visible: true });
-const startingWith = (page: Page, prefix: string): Locator =>
+export const see = (page: Page, testid: string): Locator => page.getByTestId(testid).filter({ visible: true });
+export const startingWith = (page: Page, prefix: string): Locator =>
   page.locator(`[data-testid^="${prefix}"]`).filter({ visible: true });
 
 /** The first part of each element's spoken sentence: who or what the row is. */
-const firstWords = (rows: Locator) =>
+export const firstWords = (rows: Locator) =>
   rows.evaluateAll((all) => all.map((el) => (el.getAttribute("aria-label") ?? "").split(", ")[0]));
 
-const learnerRow = (page: Page, who: { studentid: string }) => see(page, `teacher-learner-${who.studentid}`);
-const learnerRows = (page: Page) => startingWith(page, "teacher-learner-a1");
+export const learnerRow = (page: Page, who: { studentid: string }) => see(page, `teacher-learner-${who.studentid}`);
+export const learnerRows = (page: Page) => startingWith(page, "teacher-learner-a1");
 
 /** The names listed, top to bottom. A long list draws its last rows once it is scrolled to them. */
 async function listed(page: Page) {
@@ -152,9 +161,9 @@ async function listed(page: Page) {
   return firstWords(rows);
 }
 
-type Section = "class" | "learners" | "scores" | "profile";
+export type Section = "class" | "learners" | "scores" | "profile";
 
-const sectionName = (design: Design, section: Section) =>
+export const sectionName = (design: Design, section: Section) =>
   section === "class"
     ? T[design === "kids" ? "teacher.nav.class" : "teacher.nav.cohort"]
     : section === "profile"
@@ -162,7 +171,7 @@ const sectionName = (design: Design, section: Section) =>
       : T[`teacher.nav.${section}`];
 
 /** The corporate design on a narrow window has a tab bar; kids always a menu. */
-const hasTabs = (page: Page, design: Design) => design === "corporate" && page.viewportSize()!.width < 768;
+export const hasTabs = (page: Page, design: Design) => design === "corporate" && page.viewportSize()!.width < 768;
 
 /** A button of the corporate design's side menu. */
 function sideButton(page: Page, design: Design, section: Section) {
@@ -171,12 +180,12 @@ function sideButton(page: Page, design: Design, section: Section) {
   return page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
 }
 
-async function openMenu(page: Page) {
+export async function openMenu(page: Page) {
   await page.getByTestId("menu-button").filter({ visible: true }).last().click();
   return page.getByTestId("kids-menu");
 }
 
-async function go(page: Page, design: Design, section: Section) {
+export async function go(page: Page, design: Design, section: Section) {
   if (design === "kids") {
     const menu = await openMenu(page);
     await menu.getByRole("button", { name: sectionName(design, section), exact: true }).click();
@@ -189,10 +198,10 @@ async function go(page: Page, design: Design, section: Section) {
   await expect(page).toHaveURL(new RegExp(`${path[section]}/?(\\?.*)?$`));
 }
 
-const back = (page: Page) => page.getByRole("button", { name: ANY_BACK }).filter({ visible: true }).first().click();
+export const back = (page: Page) => page.getByRole("button", { name: ANY_BACK }).filter({ visible: true }).first().click();
 
 /** Fills the sign-in form that is on screen, without loading the app anew. */
-async function fillSignIn(page: Page, username: string, password: string) {
+export async function fillSignIn(page: Page, username: string, password: string) {
   await page.locator('input[type="text"]').filter({ visible: true }).first().fill(username);
   await page.locator('input[type="password"]').filter({ visible: true }).first().fill(password);
   // The sign-in button is worded by the design the device was last left in.
@@ -201,18 +210,18 @@ async function fillSignIn(page: Page, username: string, password: string) {
   await page.waitForURL(/\/teacher$/, { timeout: 15_000 });
 }
 
-async function signIn(page: Page, teacher: A.Teacher = A.FIRST_TEACHER) {
+export async function signIn(page: Page, teacher: A.Teacher = A.FIRST_TEACHER) {
   await page.goto("/");
   await fillSignIn(page, teacher.username, "invented");
 }
 
 /** Signs the first invented teacher in and waits for My class. */
-async function openMyClass(page: Page) {
+export async function openMyClass(page: Page) {
   await signIn(page);
   await expect(see(page, "teacher-class-stats")).toBeVisible();
 }
 
-async function openLearners(page: Page, design: Design) {
+export async function openLearners(page: Page, design: Design) {
   await openMyClass(page);
   await go(page, design, "learners");
   await expect(learnerRows(page).first()).toBeVisible();
@@ -224,27 +233,27 @@ async function openLearner(page: Page, design: Design, who: { studentid: string 
   await expect(page).toHaveURL(new RegExp(`/teacher/learners/${who.studentid}`));
 }
 
-async function openScores(page: Page, design: Design) {
+export async function openScores(page: Page, design: Design) {
   await openMyClass(page);
   await go(page, design, "scores");
   await expect(see(page, `scores-lesson-${LESSON.counting.lessonid}`)).toBeVisible();
 }
 
-async function openLesson(page: Page, design: Design, lesson: { lessonid: string }) {
+export async function openLesson(page: Page, design: Design, lesson: { lessonid: string }) {
   await openScores(page, design);
   await see(page, `scores-lesson-${lesson.lessonid}`).click();
   await expect(page).toHaveURL(new RegExp(`/teacher/scores/${lesson.lessonid}`));
   await expect(see(page, "quiz-learners")).toBeVisible();
 }
 
-async function openModuleQuiz(page: Page, design: Design) {
+export async function openModuleQuiz(page: Page, design: Design) {
   await openScores(page, design);
   await see(page, "scores-module-quiz").click();
   await expect(page).toHaveURL(new RegExp(`/teacher/scores/module/${MODULE.main.levelid}`));
   await expect(see(page, "quiz-learners")).toBeVisible();
 }
 
-async function choose(page: Page, chooser: string, option: string) {
+export async function choose(page: Page, chooser: string, option: string) {
   await see(page, chooser).click();
   await page.getByTestId(`${chooser}-dialog-option-${option}`).click();
   await expect(page.getByTestId(`${chooser}-dialog`)).toHaveCount(0);
@@ -261,7 +270,7 @@ const questionNumbers = (page: Page) =>
  * text, or spills out of its own box. What scrolls sideways on purpose (the
  * table of a module) may continue beyond the window.
  */
-async function expectTidy(page: Page) {
+export async function expectTidy(page: Page) {
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -285,6 +294,10 @@ async function expectTidy(page: Page) {
           }
           // What a scroller has cut away covers nothing.
           let { left, top, right, bottom } = box;
+          // A Khmer text keeps room below for its lowest signs: a padding, and
+          // the same as a negative margin so that nothing moves. That room lies
+          // under the next text on purpose.
+          bottom += Math.min(0, parseFloat(getComputedStyle(el).marginBottom) || 0);
           for (let up = el.parentElement; up; up = up.parentElement) {
             const style = getComputedStyle(up);
             if (style.overflowX === "visible" && style.overflowY === "visible") continue;
@@ -507,11 +520,7 @@ export function teacherPathTests(size: { width: number; height: number }, widths
         await expect(counting).toContainText(t("teacher.scores.average", { average: 87 }));
         const without = see(page, `scores-lesson-${LESSON.noQuiz.lessonid}`);
         await expect(without).toContainText(T["teacher.scores.noQuiz"]);
-        await expect(without.getByRole("button")).toHaveCount(0);
-        await expect(without).not.toHaveAttribute("role", "button");
         await expect(counting).toHaveAttribute("role", "button");
-        await without.click();
-        await expect(page).toHaveURL(/\/teacher\/scores\/?$/);
 
         await choose(page, "module-choice", MODULE.first.levelid);
         await expect(chooser).toContainText(MODULE.first.levelname);
@@ -997,7 +1006,7 @@ export function teacherPathTests(size: { width: number; height: number }, widths
 // ---- against the real server --------------------------------------------------------------------------------------
 
 /** The percent and the lessons done, as the learner's own My progress says them. */
-async function readMyProgress(page: Page, design: Design) {
+export async function readMyProgress(page: Page, design: Design) {
   if (design === "kids") {
     const menu = await openMenu(page);
     await menu.getByRole("button", { name: T["screen.myProgress.title"], exact: true }).click();

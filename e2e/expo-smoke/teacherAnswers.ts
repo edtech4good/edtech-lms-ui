@@ -472,3 +472,124 @@ export function moduleQuizAnswer(teacher: Teacher, standardid: string, levelid: 
     ],
   };
 }
+
+// ---- what the preview reads: a lesson, its practice and its quizzes -----------------------------------------------
+// The shapes are those of the student API's lesson and question routes. No
+// lesson here has a video or a sound.
+
+export const PRACTICE_ID = "f2000000-0000-4000-8000-000000000001";
+
+interface Asked_ {
+  id: string;
+  text: string;
+  right: string;
+  wrong: string;
+}
+
+const asQuestion = ({ id, text, right, wrong }: Asked_) => {
+  const option = (n: number, words: string, correct: boolean) => ({
+    questionoptionid: `${id}-opt-${n}`,
+    questionoptiontext: words,
+    questionoptionvalue: words,
+    questionoptionfile: null,
+    questionoptionistext: true,
+    questionoptionsequence: n,
+    questionoptioniscorrect: correct,
+    questionoptionisfraction: false,
+    questionoptionisstaticfile: false,
+  });
+  const body = {
+    questiontext: text,
+    questionheading: { headingtext: text, headingfile: null },
+    questionoptions: [option(1, right, true), option(2, wrong, false)],
+    questionfile: null,
+    questiondistractors: [],
+    questioncorrectvalue: null,
+    questionfeedback: null,
+  };
+  return {
+    ...body,
+    questionobject: body,
+    questionid: id,
+    templatetypeid: 1,
+    isdeleted: false,
+    questionstatus: true,
+  };
+};
+
+const said = (text: string, id: string): Asked_ => ({ id, text, right: `Right: ${text}`, wrong: `Wrong: ${text}` });
+
+/** The questions of each quiz, in the quiz's order. */
+function quizWords(lessonquizid: string): Asked_[] {
+  if (lessonquizid === QUIZ.counting) {
+    return [...COUNTING_QUESTIONS]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, , q]) => said(q.templatetypeid === 1 ? q.questiontext : `Counting, ${q.questionid.slice(-2)}`, q.questionid));
+  }
+  return [];
+}
+
+export function lessonContent(lessonid: string) {
+  const lesson = Object.values(LESSON).find((l) => l.lessonid === lessonid)!;
+  const quizzes =
+    lesson === LESSON.counting
+      ? [[QUIZ.counting, "Invented counting quiz"]]
+      : lesson === LESSON.noQuiz
+        ? []
+        : [[QUIZ.hard, "Invented hard quiz"]];
+  return {
+    ...lesson,
+    lessonheading: lesson.lessonname,
+    levelid: MODULE.main.levelid,
+    lessondescription: "An invented lesson.",
+    practicecount: 1,
+    quizcount: quizzes.length,
+    lessonpasspercentage: PASS,
+    lessonstatus: true,
+    isdeleted: false,
+    lessonlearnings: [],
+    lessonplans: [],
+    lessonpractices: [{ lessonpracticeid: PRACTICE_ID, lessonpracticename: "Invented practice", lessonpracticeorder: 1 }],
+    lessonquizzes: quizzes.map(([lessonquizid, lessonquizname], i) => ({
+      lessonquizid,
+      lessonquizname,
+      lessonquizorder: i + 1,
+    })),
+  };
+}
+
+export const practiceQuestions = () =>
+  [said("Practice question one", "f2000000-0000-4000-8000-000000000011"), said("Practice question two", "f2000000-0000-4000-8000-000000000012")].map(
+    (q, i) => ({
+      lessonpracticeid: PRACTICE_ID,
+      lessonpracticequestionid: `${q.id}-row`,
+      lessonpracticequestionorder: i + 1,
+      lessonpracticequestionstatus: true,
+      questionid: q.id,
+      question: asQuestion(q),
+    })
+  );
+
+export const quizQuestions = (lessonquizid: string) =>
+  quizWords(lessonquizid).map((q, i) => ({
+    lessonquizid,
+    lessonquizquestionid: `${q.id}-row`,
+    lessonquizquestionorder: i + 1,
+    lessonquizquestionstatus: true,
+    questionid: q.id,
+    question: asQuestion(q),
+  }));
+
+export const levelQuestions = (levelid: string) => ({
+  levelquizquestions: [1, 2].map((n) => {
+    const q = said(n === 1 ? "Module question one" : "Module question two", `f1000000-0000-4000-8000-0000000000${50 + n - 1}`);
+    return {
+      levelid,
+      levelquizquestionid: `${q.id}-row`,
+      levelquizquestionorder: n,
+      levelquizquestionstatus: true,
+      questionid: q.id,
+      question: asQuestion(q),
+    };
+  }),
+});

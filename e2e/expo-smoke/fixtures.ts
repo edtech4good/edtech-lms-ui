@@ -70,6 +70,15 @@ export const KIDS_TEACHERS_LEARNER = {
 };
 
 /**
+ * The learner of the preview's tests against the real student API: one of the
+ * learners `seed:dcrs` makes that no other spec signs in.
+ */
+export const PREVIEW_LEARNER = {
+  username: process.env.E2E_EXPO_PREVIEW_LEARNER ?? "corp.three",
+  password: process.env.E2E_EXPO_CORPORATE_PASS ?? DEFAULT_PASSWORD,
+};
+
+/**
  * Strings copied verbatim from edtech-expo/src/locales/km.json — never
  * hand-typed. The app defaults to Khmer, so these are what a real learner
  * session actually renders.
