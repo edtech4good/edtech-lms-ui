@@ -46,6 +46,40 @@ export const CORPORATE_STUDENT = {
 };
 
 /**
+ * The teachers. The kids teacher is the one the student API's `seed:content`
+ * makes. The corporate teacher that `seed:dcrs` makes is not named here: set
+ * E2E_EXPO_CORPORATE_TEACHER, or the test that needs it is skipped.
+ */
+export const KIDS_TEACHER = {
+  username: process.env.E2E_EXPO_KIDS_TEACHER ?? "demo.numeracy.teacher",
+  password: process.env.E2E_EXPO_KIDS_PASS ?? DEFAULT_PASSWORD,
+};
+
+export const CORPORATE_TEACHER = {
+  username: process.env.E2E_EXPO_CORPORATE_TEACHER,
+  password: process.env.E2E_EXPO_CORPORATE_PASS ?? DEFAULT_PASSWORD,
+};
+
+/**
+ * The learners of the test that compares what a learner and their teacher see.
+ * Kids: a learner of the kids teacher's class that no other spec signs in as.
+ */
+export const KIDS_TEACHERS_LEARNER = {
+  username: process.env.E2E_EXPO_TEACHERS_LEARNER ?? "demo.dara",
+  password: process.env.E2E_EXPO_KIDS_PASS ?? DEFAULT_PASSWORD,
+};
+
+/**
+ * The learner of the preview's test against the real student API: a corporate
+ * learner no other spec signs in as. The seeds make no such learner, so none is
+ * named here: set E2E_EXPO_PREVIEW_LEARNER, or the test is skipped.
+ */
+export const PREVIEW_LEARNER = {
+  username: process.env.E2E_EXPO_PREVIEW_LEARNER,
+  password: process.env.E2E_EXPO_CORPORATE_PASS ?? DEFAULT_PASSWORD,
+};
+
+/**
  * Strings copied verbatim from edtech-expo/src/locales/km.json — never
  * hand-typed. The app defaults to Khmer, so these are what a real learner
  * session actually renders.

@@ -137,11 +137,11 @@ async function openLesson(page: Page, name = LESSONS[0]) {
   await expect(page).toHaveURL(/\/home\/lessons/);
 }
 
-type Option = { questionoptiontext: string; questionoptioniscorrect: boolean };
-type Question = { text: string; options: Option[] };
+export type Option = { questionoptiontext: string; questionoptioniscorrect: boolean };
+export type Question = { text: string; options: Option[] };
 
 /** The questions of a practice or quiz answer, whatever wraps the list. */
-function questionsIn(body: any): Question[] {
+export function questionsIn(body: any): Question[] {
   const data = body.data;
   const list: any[] = Array.isArray(data)
     ? data
@@ -153,7 +153,7 @@ function questionsIn(body: any): Question[] {
 }
 
 /** The question on screen, matched by its heading. */
-async function questionOnScreen(page: Page, loaded: () => Question[]) {
+export async function questionOnScreen(page: Page, loaded: () => Question[]) {
   const heading = page.getByTestId("question-heading").last();
   await expect(heading).toBeVisible();
   const text = (await heading.innerText()).trim();
@@ -165,7 +165,7 @@ async function questionOnScreen(page: Page, loaded: () => Question[]) {
 }
 
 /** Taps every option that is (or one that is not) correct, then submits. */
-async function answer(page: Page, question: Question, right: boolean) {
+export async function answer(page: Page, question: Question, right: boolean) {
   const picks = right
     ? question.options.filter((o) => o.questionoptioniscorrect)
     : question.options.filter((o) => !o.questionoptioniscorrect).slice(0, 1);
