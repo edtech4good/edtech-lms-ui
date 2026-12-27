@@ -390,6 +390,8 @@ async function expectTidyAtBothHeights(page: Page, width: number) {
   await page.setViewportSize({ width, height: width < 768 ? 844 : 800 });
   for (const end of [false, true]) {
     await scrollAll(page, end);
+    // Two drawn frames: by then the app has heard of the new height.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
     await expectTidy(page);
   }
   await scrollAll(page, false);
@@ -1134,6 +1136,9 @@ export async function readMyProgress(page: Page, design: Design) {
   return { percent: (await ring.innerText()).match(/^\d+%/)![0], done: Number(done), total: Number(ofTotal.replace(/\D/g, "")) };
 }
 
+/** The lesson whose quiz the learner of each design takes, by its name in the seeds. */
+const FIRST_LESSON = { kids: "Counting to ten", corporate: "Why direction matters" };
+
 /** Takes the first lesson's quiz on screen, every question right. */
 async function passFirstQuiz(page: Page, design: Design) {
   let questions: Question[] = [];
@@ -1148,12 +1153,12 @@ async function passFirstQuiz(page: Page, design: Design) {
   await page.route(/\/student\/awards\/overview/, (route) => route.abort());
 
   if (design === "kids") {
-    for (const name of ["Demo Curriculum", "Grade 1", "Level 1", "Counting to ten"]) {
+    for (const name of ["Demo Curriculum", "Grade 1", "Level 1", FIRST_LESSON.kids]) {
       await page.getByRole("button").filter({ hasText: name }).last().click();
     }
     await expect(page).toHaveURL(/\/home\/lessons/);
   } else {
-    await goToFirstDcrsLessonActivities(page);
+    await goToFirstDcrsLessonActivities(page, FIRST_LESSON.corporate);
   }
   await page.locator('[data-testid^="activity-row-quiz-"]').click();
   await expect(page).toHaveURL(/\/home\/quizzes/);
@@ -1226,14 +1231,14 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       };
       await openTheLearner();
       const before = await triesByTitle();
-      // Lesson 1, and not lesson 10.
-      const chip = new RegExp(`(?<!\\d)${t("screen.level.lessonChip", { n: 1 })}(?!\\d)`);
-      const passedLessonOne = see(page, "teacher-quiz-row")
+      // By the lesson's name: another module has a lesson 1 too.
+      const lesson = page.getByText(FIRST_LESSON[design], { exact: true });
+      const passedBefore = see(page, "teacher-quiz-row")
         .locator('[aria-hidden="true"]')
-        .filter({ hasText: chip })
+        .filter({ has: lesson })
         .filter({ has: page.getByText(T["teacher.passed"], { exact: true }) });
       // triesByTitle has shown every row.
-      const passedAlready = (await passedLessonOne.count()) > 0;
+      const passedAlready = (await passedBefore.count()) > 0;
       if (passedAlready)
         test.info().annotations.push({
           type: "left out",
@@ -1259,22 +1264,24 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       }
       expect(own.total).toBeGreaterThan(0);
 
-      // Loaded anew, the pages show the answers they kept and then ask again:
-      // the checks below wait for the new ones.
+      // Loaded anew, the pages show the answers they kept and then ask again.
       await page.goto("/teacher");
       await expect(see(page, "teacher-class-stats")).toBeVisible();
       await openTheLearner();
 
+      // The quiz just taken is the newest; one passed before stands where it was.
+      const quiz = passedAlready ? passedBefore.first() : drawn(see(page, "teacher-quiz-row").first());
+      if (passedAlready) await triesByTitle();
+      await expect(quiz.filter({ has: lesson })).toHaveCount(1);
+      await expect(quiz).toContainText("100%");
+      await expect(quiz).toContainText(T["teacher.passed"]);
+      // The figures after the quiz's row: a try just taken is only in the new
+      // answer, so by now that one is shown. Without a new try nothing has
+      // changed on the teacher's side since the answer kept.
       await expect(see(page, "teacher-learner-percent")).toHaveText(own.percent);
       await expect(drawn(see(page, "teacher-learner-summary"))).toContainText(
         t("screen.myProgress.lessonsOfTotal", { done: own.done, total: own.total })
       );
-      // The quiz just taken is the newest; one passed before stands where it was.
-      const quiz = passedAlready ? passedLessonOne.first() : drawn(see(page, "teacher-quiz-row").first());
-      if (passedAlready) await triesByTitle();
-      await expect(quiz).toContainText(chip);
-      await expect(quiz).toContainText("100%");
-      await expect(quiz).toContainText(T["teacher.passed"]);
       if (passedAlready) return;
       // And it is one try more than before: an old pass cannot stand for it.
       const title = (await quiz.innerText()).split("\n")[0];
