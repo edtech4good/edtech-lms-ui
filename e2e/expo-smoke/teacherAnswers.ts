@@ -358,6 +358,16 @@ export function overviewAnswer(teacher: Teacher, standardid: string, now: number
   };
 }
 
+/**
+ * The tries of a module's own quiz: the main module's in the first class, and
+ * sokha.k's of the first module.
+ */
+function moduleQuizTries(module: typeof MODULE.main, standardid: string): Try[] {
+  if (standardid !== CLASS.a.standardid) return [];
+  if (module === MODULE.main) return TRIES.module;
+  return module === MODULE.first ? [[L.sokhaK, 90]] : [];
+}
+
 /** sokha.k's quizzes, newest first: twelve, two of them of one lesson. */
 function quizzesOfSokha(now: number) {
   const entry = (
@@ -369,10 +379,16 @@ function quizzesOfSokha(now: number) {
   ) => ({ level: module, lesson, lessonquiz, tries, best, passed: best >= PASS });
   const quizOf = (lessonquizid: string, lessonquizname: string) => ({ lessonquizid, lessonquizname });
   return [
-    entry(MODULE.main, LESSON.hard, 40, 5, quizOf(QUIZ.hard, "Invented hard quiz")),
-    entry(MODULE.main, LESSON.twoQuizzes, 30, 2, quizOf(QUIZ.twoA, QUIZ_NAME.twoA)),
-    entry(MODULE.main, LESSON.twoQuizzes, 0, 1, quizOf(QUIZ.twoB, QUIZ_NAME.twoB)),
-    entry(MODULE.first, null, 90, 1, null),
+    ...TRIED_QUIZZES().flatMap(({ key, lesson, lessonquizid, lessonquizname }) => {
+      const tried = triesOf(L.sokhaK, key);
+      return tried
+        ? [entry(MODULE.main, lesson, tried.best, tried.tries, quizOf(lessonquizid, lessonquizname))]
+        : [];
+    }),
+    // The first module's own quiz.
+    ...moduleQuizTries(MODULE.first, CLASS.a.standardid).map(([, best, tries]) =>
+      entry(MODULE.first, null, best, tries ?? 1, null)
+    ),
     ...[...FIRST_LESSONS]
       .reverse()
       .map((lesson) => entry(MODULE.first, lesson, 100, 1, quizOf(`e1000000-0000-4000-8000-0000000001${lesson.lessonorder}0`, `Invented quiz ${lesson.lessonorder}`))),
@@ -488,11 +504,7 @@ export function moduleAnswer(teacher: Teacher, standardid: string, levelid: stri
     levelquiz:
       module === MODULE.noQuiz
         ? null
-        : standing(
-            main ? TRIES.module : module === MODULE.first && standardid === CLASS.a.standardid ? [[L.sokhaK, 90]] : [],
-            now,
-            3
-          ),
+        : standing(moduleQuizTries(module, standardid), now, 3),
   };
 }
 
@@ -512,7 +524,9 @@ const quizStanding = (
 
 export function lessonAnswer(teacher: Teacher, standardid: string, lessonid: string, now: number) {
   const klass = teacher.classes.find((c) => c.standardid === standardid)!;
-  const lesson = Object.values(LESSON).find((l) => l.lessonid === lessonid)!;
+  const lesson = Object.values(LESSON).find((l) => l.lessonid === lessonid);
+  // The other modules' lessons have no answer of their own here.
+  if (!lesson) throw new Error(`no invented answer for the lesson ${lessonid}`);
   const main = standardid === CLASS.a.standardid;
   const tries = (key: keyof typeof TRIES) => (main ? TRIES[key] : []);
   const quizzes =
@@ -539,7 +553,6 @@ export function lessonAnswer(teacher: Teacher, standardid: string, lessonid: str
 export function moduleQuizAnswer(teacher: Teacher, standardid: string, levelid: string, now: number) {
   const klass = teacher.classes.find((c) => c.standardid === standardid)!;
   const module = Object.values(MODULE).find((m) => m.levelid === levelid)!;
-  const main = module === MODULE.main && standardid === CLASS.a.standardid;
   return {
     asof: new Date(now).toISOString(),
     class: klass,
@@ -547,7 +560,14 @@ export function moduleQuizAnswer(teacher: Teacher, standardid: string, levelid: 
     lesson: null,
     learners: teacher.learnersOf[standardid].map(person),
     quizzes: [
-      quizStanding(null, null, main ? TRIES.module : [], two(50, "Module question one", "Module question two", [1, 2]), now),
+      quizStanding(
+        null,
+        null,
+        moduleQuizTries(module, standardid),
+        two(50, "Module question one", "Module question two", [1, 2]),
+        now,
+        3
+      ),
     ],
   };
 }

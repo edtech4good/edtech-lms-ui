@@ -212,7 +212,7 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         expect(await keptForLater(page)).toEqual(NOTHING_KEPT);
       });
 
-      test("preview: the module quiz is finished, nothing is saved, and its result loaded again leads to Scores", async ({
+      test("preview: the module quiz is finished, nothing is saved, and its result loaded again leads to its page", async ({
         page,
       }) => {
         const messages = messagesOf(page);
@@ -225,9 +225,8 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         expect(await keptForLater(page)).toEqual(NOTHING_KEPT);
 
         await page.reload();
-        await expect(page).toHaveURL(address("scores"));
-        await expect(page).not.toHaveURL(address("preview"));
-        await expect(see(page, "quiz-learners").or(see(page, "module-choice")).first()).toBeVisible();
+        await expect(page).toHaveURL(address(`scores/module/${MODULE.main.levelid}`));
+        await expect(see(page, "quiz-learners")).toBeVisible();
         await expect(page.getByTestId("preview-strip")).toHaveCount(0);
       });
 
@@ -281,13 +280,7 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         await see(page, "quiz-preview").click();
         await expect(message).toBeVisible();
         broken = false;
-        // The app first draws what it kept of the answer that failed, while it
-        // asks again: the lesson can take a second press of Retry.
-        await expect(async () => {
-          const retry = see(page, "teacher-unavailable-retry");
-          if (await retry.count()) await retry.click({ timeout: 1_000 });
-          await expect(see(page, "preview-strip")).toBeVisible({ timeout: 2_000 });
-        }).toPass({ timeout: 15_000 });
+        await see(page, "teacher-unavailable-retry").click();
         await expectStrip(page);
         await expect(practiceRow(page)).toBeVisible();
         await close(page);
@@ -381,6 +374,8 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
       });
 
       test("kept answers: after a reload with no server, what was seen shows and says so", async ({ page }) => {
+        // So that the clock can be moved: a saved answer's time is not the present.
+        await page.clock.install();
         await openLearners(page, design);
         const listAt = await clockOfPage(page);
         await learnerRow(page, L.anna).click();
@@ -388,6 +383,7 @@ export function teacherPreviewTests(size: { width: number; height: number }) {
         const learnerAt = await clockOfPage(page);
         await expect.poll(() => stored(page)).toContain(`learner/${L.anna.studentid}`);
 
+        await page.clock.fastForward("07:00");
         server.down = /./;
         await page.reload();
         const note = see(page, "teacher-saved-note");

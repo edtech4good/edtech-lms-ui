@@ -370,6 +370,32 @@ export async function expectTidy(page: Page) {
     .toEqual([]);
 }
 
+/** Every scroller of the page, and the window, to the top or to the end. */
+const scrollAll = (page: Page, end: boolean) =>
+  page.evaluate((toEnd) => {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("*"))) {
+      if (el.scrollHeight <= el.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+      el.scrollTop = toEnd ? el.scrollHeight : 0;
+    }
+    window.scrollTo(0, toEnd ? document.body.scrollHeight : 0);
+  }, end);
+
+/**
+ * The page in a tall window, where a scroller cuts no text off, and then at the
+ * height a person has: at its top and at its end, where a line pinned to the
+ * window lies over the page.
+ */
+async function expectTidyAtBothHeights(page: Page, width: number) {
+  await expectTidy(page);
+  await page.setViewportSize({ width, height: width < 768 ? 844 : 800 });
+  for (const end of [false, true]) {
+    await scrollAll(page, end);
+    await expectTidy(page);
+  }
+  await scrollAll(page, false);
+  await page.setViewportSize({ width, height: 4000 });
+}
+
 // ---- the path -----------------------------------------------------------------------------------------------------
 
 export function teacherPathTests(size: { width: number; height: number }, widths: number[]) {
@@ -755,51 +781,54 @@ export function teacherPathTests(size: { width: number; height: number }, widths
           // The grey placeholder carries the same id as the numbers.
           await expectInWindow(startingWith(page, "teacher-look-a1"));
           await expect(page.getByTestId("teacher-loading")).toHaveCount(0);
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
 
           await go(page, design, "learners");
           await see(page, "teacher-sort-look").click();
           await expectInWindow(learnerRows(page));
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
 
           await learnerRow(page, L.sokhaK).click();
           await expect(see(page, "teacher-learner-percent")).toBeVisible();
           await expectInWindow(see(page, "teacher-quiz-row"));
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
           await back(page);
           await learnerRow(page, L.long).click();
           await expect(see(page, "teacher-learner-percent")).toBeVisible();
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
 
           await go(page, design, "scores");
           await expect(see(page, `scores-lesson-${LESSON.hard.lessonid}`)).toBeVisible();
           await expectInWindow(startingWith(page, "scores-lesson-").and(page.getByRole("button")));
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
 
           await see(page, `scores-lesson-${LESSON.twoQuizzes.lessonid}`).click();
           await expectInWindow(quizRowsOf(page));
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
           await back(page);
           await see(page, `scores-lesson-${LESSON.counting.lessonid}`).click();
           await expectInWindow(quizRowsOf(page));
           await expectInWindow(startingWith(page, "quiz-filter-"));
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
           await back(page);
           await see(page, "scores-module-quiz").click();
           await expectInWindow(quizRowsOf(page));
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
 
           await go(page, design, "profile");
           await expect(page.getByText(A.FIRST_TEACHER.username).filter({ visible: true }).first()).toBeVisible();
-          await expectTidy(page);
+          await expectTidyAtBothHeights(page, width);
         });
       }
 
       test("the connection goes: what was seen stays, what was not asks for it", async ({ page, context }) => {
+        // So that the clock can be moved: a saved answer's time is not the present.
+        await page.clock.install();
         await openLearners(page, design);
         await go(page, design, "class");
         const savedAt = await clockOfPage(page);
 
+        await page.clock.fastForward("07:00");
         server.down = /./;
         await context.setOffline(true);
         await see(page, "teacher-refresh").click();
@@ -1140,6 +1169,7 @@ async function passFirstQuiz(page: Page, design: Design) {
   await page.getByRole("button", { name: KM.finishButton, exact: true }).click();
   await expect(page).toHaveURL(/\/home\/lessons/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
+  await neverPlay(page);
 }
 
 /**
@@ -1157,9 +1187,8 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
 
   // The test takes a quiz as the learner the suite shares: it stores results
   // for that learner, as no seed makes a learner for this test alone. After a
-  // pass the server stores no further try of a quiz, so on a database where the
-  // learner has passed it already the test is skipped: an earlier run's result
-  // could not be told from this one's.
+  // pass the server stores no further try of a quiz: where the learner has
+  // passed it already, the quiz is not taken again and no new try is looked for.
   for (const design of DESIGNS) {
     test(`${design}: the teacher sees what the learner sees`, async ({ page, browser, baseURL }) => {
       const teacher = design === "kids" ? KIDS_TEACHER : CORPORATE_TEACHER;
@@ -1197,15 +1226,19 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       };
       await openTheLearner();
       const before = await triesByTitle();
+      // Lesson 1, and not lesson 10.
+      const chip = new RegExp(`(?<!\\d)${t("screen.level.lessonChip", { n: 1 })}(?!\\d)`);
+      const passedLessonOne = see(page, "teacher-quiz-row")
+        .locator('[aria-hidden="true"]')
+        .filter({ hasText: chip })
+        .filter({ has: page.getByText(T["teacher.passed"], { exact: true }) });
       // triesByTitle has shown every row.
-      const rows = await see(page, "teacher-quiz-row").evaluateAll((all) =>
-        all.map((row) => (row as HTMLElement).textContent + "\n" + (row as HTMLElement).innerText)
-      );
-      const passedAlready = rows.some((row) => {
-        const lines = row.split("\n");
-        return row.includes(t("screen.level.lessonChip", { n: 1 })) && lines.includes(T["teacher.passed"]);
-      });
-      test.skip(passedAlready, "the learner has passed this quiz: reset the database to run this test");
+      const passedAlready = (await passedLessonOne.count()) > 0;
+      if (passedAlready)
+        test.info().annotations.push({
+          type: "left out",
+          description: "one try more: the learner had passed this quiz, and the server stores no further try of it",
+        });
 
       const theirs = await browser.newContext({ baseURL, viewport: size, timezoneId: "Asia/Phnom_Penh" });
       let own: Awaited<ReturnType<typeof readMyProgress>>;
@@ -1217,7 +1250,7 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
         await mine.locator('input[type="password"]').first().fill(learner.password);
         await mine.getByText(T["screen.login.loginButton"], { exact: true }).click();
         await mine.waitForURL(/\/home/, { timeout: 15_000 });
-        await passFirstQuiz(mine, design);
+        if (!passedAlready) await passFirstQuiz(mine, design);
         // The course, not the lesson, is where both designs' menus are.
         await mine.goto("/home/courses");
         own = await readMyProgress(mine, design);
@@ -1226,7 +1259,8 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       }
       expect(own.total).toBeGreaterThan(0);
 
-      // A reload, so that no earlier answer is shown.
+      // Loaded anew, the pages show the answers they kept and then ask again:
+      // the checks below wait for the new ones.
       await page.goto("/teacher");
       await expect(see(page, "teacher-class-stats")).toBeVisible();
       await openTheLearner();
@@ -1235,11 +1269,13 @@ export function teacherRealServerTests(size: { width: number; height: number }) 
       await expect(drawn(see(page, "teacher-learner-summary"))).toContainText(
         t("screen.myProgress.lessonsOfTotal", { done: own.done, total: own.total })
       );
-      // The quiz just taken is the newest.
-      const quiz = drawn(see(page, "teacher-quiz-row").first());
-      await expect(quiz).toContainText(t("screen.level.lessonChip", { n: 1 }));
+      // The quiz just taken is the newest; one passed before stands where it was.
+      const quiz = passedAlready ? passedLessonOne.first() : drawn(see(page, "teacher-quiz-row").first());
+      if (passedAlready) await triesByTitle();
+      await expect(quiz).toContainText(chip);
       await expect(quiz).toContainText("100%");
       await expect(quiz).toContainText(T["teacher.passed"]);
+      if (passedAlready) return;
       // And it is one try more than before: an old pass cannot stand for it.
       const title = (await quiz.innerText()).split("\n")[0];
       await expect.poll(async () => (await triesByTitle()).get(title)).toBe((before.get(title) ?? 0) + 1);
